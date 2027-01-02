@@ -25,7 +25,7 @@ Keep this terminal open. Address, key and password are new at every start. The `
 
 1. Open the address behind `Page:` in a browser on this computer, and type the password.
 2. The page shows what **STOP** does and where the robot has a button of its own. Press **Continue**.
-3. Slide the switch from **Lying** to **Standing**, all the way. The robot stands up. Its motors were off before, and it lay on its belly.
+3. Press **Stand up**, the first sign in the row at the bottom. The robot stands up. Its motors were off before, and it lay on its belly.
 4. Hold the key W: the robot walks for as long as you hold it. A and D go sideways, Q and E turn, S goes back.
    Or drag a joystick, farther for faster. Choose **Keyboard** to see every key on its button: R and F raise and lower the body, the arrow keys tilt it. Click **Reach forward** and the arm goes
    there; Y, H, I and K move its hand, N and M open and close the gripper. **Esc** and the space bar are **STOP**.

@@ -616,26 +616,17 @@ test.describe('four joysticks', () => {
     await finger.lift(1);
     await still(server);
   });
-  test('the switch answers to a finger that slides its knob all the way, and to nothing less', async ({
+  test('a finger stands the robot up or lays it down only when it is let go on the button', async ({
     page,
     server,
   }) => {
-    const [knob, track] = [
-      await page.locator('.psw .knob').boundingBox(),
-      await page.locator('.psw .track').boundingBox(),
-    ];
-    if (!knob || !track) throw new Error('no switch');
-    const [x, y, way] = [knob.x + knob.width / 2, knob.y + knob.height / 2, track.width - knob.width];
-    for (const part of [0, 0.5, 0.8]) {
-      await finger.down(1, [x, y]);
-      await finger.move(1, [x - part * way, y]);
-      await finger.lift(1);
-    }
-    await pass(300);
-    expect(server.robot.playing).toBeUndefined();
+    const [x, y] = await middle(page, 'Lie down');
     await finger.down(1, [x, y]);
-    await finger.move(1, [x - way, y]);
+    await finger.move(1, [x, y - 120]);
     await finger.lift(1);
+    await pass(300);
+    expect(server.robot.status).toBe('ready');
+    await finger.tap(1, [x, y]);
     await expect.poll(() => server.robot.state().force).toBe('limp');
   });
 });

@@ -38,6 +38,22 @@ test('two panels share a corner where there is room, and change places where the
   const [map, robot] = Object.values(arrange(moved(both, 'map', { tall: false, room: 424 }, 1), desk).panels);
   expect(map && robot && Math.abs(map.top - robot.top)).toBeGreaterThanOrEqual(120);
 }); // prettier-ignore
+test('of two in one corner the one whose size was changed last gets its height, and both stay whole', () => {
+  for (const corner of ['l', 'r'] as const)
+    for (const [name, other] of [['map', 'robot'], ['robot', 'map']] as const) {
+      const at = (more: Partial<Kept>) => {
+        const { panels } = arrange([panel(name, { corner, ...more }), panel(other, { corner, at: 1, sized: 1 })], desk);
+        const [mine, its] = [panels[name], panels[other]];
+        if (!mine || !its) throw new Error('both have room');
+        expect(its.height).toBeGreaterThanOrEqual(88);
+        expect(mine.top + mine.height + 8).toBeLessThanOrEqual(its.top);
+        expect(its.top + its.height).toBeLessThanOrEqual(432);
+        return mine.height;
+      };
+      expect(at({ size: 'l', sized: 2 })).toBeGreaterThan(at({}) + 40);
+      expect(at({ h: 100, sized: 2 })).toBe(100);
+    }
+}); // prettier-ignore
 
 test('upright the panel that was moved stays in sight', () => {
   const upright = { ...phone, width: 390, height: 700, tall: true, middle: [240] };

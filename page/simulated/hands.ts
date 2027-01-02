@@ -1,7 +1,7 @@
 // What a person does at the simulated robot and on its page.
 import { connect } from 'node:net';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import { slide } from '../browser/setup.ts';
+import { turn } from '../browser/setup.ts';
 
 export { goTo } from '../browser/setup.ts';
 
@@ -32,12 +32,12 @@ export async function enter(page: Page) {
   await expect(state(page)).toContainText('Motors off');
 }
 export async function stand(page: Page) {
-  await slide(page, 'stand up');
+  await turn(page, 'Stand up');
   await expect(state(page)).toContainText('Standing up');
   await expect(state(page)).toHaveText('Standing');
 }
 export async function lie(page: Page) {
-  await slide(page, 'lie down');
+  await turn(page, 'Lie down');
   await expect(state(page)).toContainText('Lying down');
   await expect(state(page)).toContainText('Motors off');
 }

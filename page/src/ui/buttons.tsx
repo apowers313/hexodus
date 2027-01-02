@@ -34,7 +34,8 @@ export function Button({ children, act, look = '', why, busy, rests, submit, nam
       aria-disabled={off || busy || rests || undefined}
       aria-label={name}
       aria-expanded={open}
-      {...(look.startsWith('tool') ? { 'data-tip': name } : { title: name })}
+      aria-busy={busy || undefined}
+      {...(look.startsWith('tool') ? { 'data-tip': busy ? undefined : name } : { title: name })}
       onClick={(e) => {
         if (off || busy || rests) {
           e.preventDefault();

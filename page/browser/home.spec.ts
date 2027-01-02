@@ -147,6 +147,41 @@ test('the corner of a panel resizes it, and moves nothing', async ({ page, open,
   expect(await page.evaluate(() => String(getSelection()))).toBe('');
 });
 
+// both in their own corners, each in the other's, and both in one
+for (const [mapAt, robotAt] of [['l', 'r'], ['r', 'l'], ['l', 'l'], ['r', 'r']] as const)
+  for (const by of ['a mouse', 'a finger'])
+    test.describe(`map ${mapAt}, robot ${robotAt}`, () => {
+      test.use({ hasTouch: by === 'a finger', viewport: { width: 1366, height: 768 } });
+      test(`each panel is resized by its corner and by its button, laid out for ${by}`, async ({ page, open }) => {
+        const at = (corner: string, n: number) => JSON.stringify({ open: true, corner, at: n });
+        await open('/', 'standing', { controls: 'joysticks', stored: { 'panel map': at(mapAt, 1), 'panel robot': at(robotAt, 2) } });
+        await keepStanding(page);
+        for (const [panel, what, corner] of [[map(page), 'map', mapAt], [model(page), 'robot model', robotAt]] as const) {
+          const size = async () => { await pass(200); const b = await panel.boundingBox(); return b ? [b.width, b.height] as const : ([0, 0] as const); };
+          for (const way of [-1, 1]) { // smaller, then larger
+            const before = await size();
+            const grip = await panel.locator('.grip').boundingBox();
+            if (!grip) throw new Error('no corner');
+            const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+            expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [x, y] as const)).toBe('grip'); // nothing lies over it
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + (corner === 'l' ? 40 : -40) * way, y + 30 * way, { steps: 5 });
+            await page.mouse.up();
+            const after = await size();
+            expect((after[0] - before[0]) * way, `${what}, width`).toBeGreaterThan(20);
+            expect((after[1] - before[1]) * way, `${what}, height`).toBeGreaterThan(15);
+          }
+          const heights = new Set<number>();
+          for (let i = 0; i < 3; i++) {
+            await press(page, `Resize ${what}`);
+            heights.add(Math.round((await size())[1]));
+          }
+          expect(heights.size, `${what}, by its button`).toBe(3);
+        }
+      });
+    }); // prettier-ignore
+
 test('a panel keeps its new size when the browser was too busy to draw it before the corner was let go', async ({ page, open }) => {
   await open('/', 'lying');
   const before = await width(model(page));
@@ -218,9 +253,9 @@ for (const [width, height, hasTouch] of [[1440, 900, false], [1366, 768, false],
       await expect(tools).toHaveCount(7);
       const boxes = await tools.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
       expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
-      for (const b of boxes) expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(hasTouch ? 44 : 36);
+      for (const b of boxes) expect([b.width, b.height]).toEqual(hasTouch ? [44, 44] : [36, 36]);
       expect(await page.locator('.dash .group').filter({ visible: true }).count()).toBe(0);
-      for (const name of ['Speed: Slow', 'Take photo', 'Record video', 'Body', 'Arm and gripper', 'More'])
+      for (const name of ['Lie down', 'Speed: Slow', 'Take photo', 'Record video', 'Body', 'Arm and gripper', 'More'])
         await expect(page.locator('.tools').getByRole('button', { name, exact: true })).toHaveAttribute('data-tip', name);
       // the tip comes with the keyboard, too
       const tip = () => page.locator('.tools [data-tip="Take photo"]').evaluate((e) => getComputedStyle(e, '::after').display);

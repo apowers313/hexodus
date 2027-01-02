@@ -32,7 +32,7 @@
   grid-column: 2;
   position: relative;
 }
-/* one row, never two: the switch gives way, the signs do not */
+/* one row, never two */
 .rows {
   max-width: 100%;
 }
@@ -312,7 +312,11 @@
   border-color: #ff7b72;
   box-shadow: inset 0 0 0 1px #ff7b72;
 }
-.dash .tool[aria-expanded='true'] {
+/* while it works only the turning sign is there */
+.dash .tool.busy b {
+  display: none;
+}
+.dash .tool:is([aria-expanded='true'], .up) {
   background: var(--bright);
   color: #0d1b21;
 }
@@ -465,43 +469,6 @@
 }
 .dash .next .two {
   justify-content: center;
-}
-
-.dash .psw {
-  --knob: calc(var(--ctl) - 10px);
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 72px;
-  height: var(--ctl);
-  padding: 0 2px;
-  background: var(--dark);
-  color: #b4c1c8;
-  border-color: #ffffff80;
-  border-radius: 6px;
-}
-.dash .psw .now {
-  color: #fff;
-}
-.dash .psw .track {
-  background: #ffffff38;
-  box-shadow: inset 0 0 0 1px #ffffff80;
-}
-.dash .psw .knob {
-  background: #eef3f5;
-  border-color: #16212a;
-  color: #16212a;
-}
-/* the bar above says it in words; here they stand where there is room */
-.dash .psw > span:not(.track) {
-  display: none;
-}
-@media (min-width: 1000px) {
-  .dash .psw {
-    padding: 0 10px;
-  }
-  .dash .psw > span:not(.track) {
-    display: block;
-  }
 }
 
 kbd {

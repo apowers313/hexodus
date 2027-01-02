@@ -424,8 +424,15 @@ test.describe('a tab that is left behind while it walks', () => {
     const left = (await chrome.targets()).find(({ url }) => url.startsWith(server.url));
     await chrome.send('Target.activateTarget', { targetId: left?.targetId });
     const back = await chrome.enter(left?.targetId ?? '');
-    await expect.poll(() => back.value('document.title')).toContain('does not answer');
-    expect(await back.value('document.wasDiscarded')).toBe(true);
+    await expect.poll(() => back.value('document.wasDiscarded')).toBe(true);
+    // The browser may have fetched the page again while the robot was still on. Then it is asked for once more.
+    await expect
+      .poll(async () => {
+        const title = await back.value('document.title');
+        if (title === 'Hexodus') await back.send('Page.reload');
+        return title;
+      })
+      .toContain('does not answer');
     server = await serve(undefined, undefined, server.port);
     await expect.poll(() => back.value(text)).toContain('Motors off');
     expect(await back.value('location.pathname')).toBe('/');
@@ -433,53 +440,26 @@ test.describe('a tab that is left behind while it walks', () => {
   });
 });
 
-test.describe('the help to install it', () => {
-  test('stands at the end of This device, and opens when it is asked for', async ({ page, open, browserName }) => {
-    await open('/settings/device');
-    await expect(page.locator('ol.steps')).toHaveCount(0);
-    await page.getByRole('button', { name: 'How to install' }).click();
-    if (browserName === 'firefox') await expect(page.getByText('Firefox supports this only on Windows.')).toBeVisible();
-    else {
-      await expect(page.locator('ol.steps li').first()).toContainText(
-        "If the browser warned about the robot's certificate",
-      );
-      await expect(page.locator('ol.steps')).toContainText(
-        browserName === 'webkit' ? 'Add to Dock' : 'Install page as',
-      );
-    }
-  });
-  test("is one button where the browser makes an offer, and shows the browser's question", async ({ page, open }) => {
-    await open('/settings/device');
-    await page.evaluate(() => {
-      const offer = new Event('beforeinstallprompt');
-      Object.assign(offer, { prompt: () => Promise.resolve((document.title = 'asked')) });
-      dispatchEvent(offer);
+test('offers to install it only where the browser does, and then opens the question of the browser', async ({ page, open }) => {
+  const button = page.getByRole('button', { name: /Install (app|\.\.\.)|^Install/ });
+  const offer = () =>
+    page.evaluate(() => {
+      const made = new Event('beforeinstallprompt');
+      Object.assign(made, { prompt: () => Promise.resolve((document.title = 'asked')) });
+      dispatchEvent(made);
     });
-    await page.getByRole('button', { name: 'Install...' }).click();
+  for (const path of ['/settings/device', '/']) {
+    await open(path);
+    if (path === '/') await page.getByRole('button', { name: 'More' }).click();
+    await expect(page.getByText(path === '/' ? 'Keyboard shortcuts' : 'Keep screen awake')).toBeVisible();
+    await expect(page.getByText(/install/i)).toHaveCount(0);
+    await offer();
+    await button.click();
     await expect(page).toHaveTitle('asked');
+    if (path === '/') await page.getByRole('button', { name: 'More' }).click();
+    await offer(); // it is made again after a "no"
+    await expect(button).toBeVisible();
     await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
-    await expect(page.getByText('Installed', { exact: true })).toBeVisible();
-  });
-  test('stands behind the three dots of Home, too, as long as it is not installed', async ({ page, open }) => {
-    await open('/');
-    const more = page.getByRole('button', { name: 'More' });
-    const entry = page.getByRole('button', { name: 'Install app' });
-    await more.click();
-    await entry.click();
-    await expect(page.getByRole('dialog')).toContainText(/Install as an app.*(certificate|only on Windows)/s);
-    await page.keyboard.press('Escape');
-    await page.evaluate(() => {
-      const offer = new Event('beforeinstallprompt');
-      Object.assign(offer, { prompt: () => Promise.resolve((document.title = 'asked')) });
-      dispatchEvent(offer);
-    });
-    await more.click();
-    await entry.click();
-    await expect(page).toHaveTitle('asked');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
-    await more.click();
-    await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeVisible();
-    await expect(entry).toHaveCount(0);
-  });
-});
+    await expect(button).toHaveCount(0);
+  }
+}); // prettier-ignore
