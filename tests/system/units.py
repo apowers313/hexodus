@@ -198,7 +198,8 @@ class Computer:
             if (self.base / source.lstrip("/")).exists():  # not the journal: nobody listens to it here
                 shown.append(f"{source}:{target or source}")
         time = {name: os.environ[name] for name in ("LD_PRELOAD", "SIMULATED_TIME")}
-        environment = ["PATH=/usr/sbin:/usr/bin", *(f"{k}={v}" for k, v in time.items())]
+        # One thread for numpy, as in session.py: with one for each processor here the conductor looks at hundreds.
+        environment = ["PATH=/usr/sbin:/usr/bin", "OPENBLAS_NUM_THREADS=1", *(f"{k}={v}" for k, v in time.items())]
         environment += [*(v.strip('"') for v in found.get("Environment", []))]
         if found["Type"] == ["notify"]:
             environment.append("NOTIFY_SOCKET=/run/systemd/notify")

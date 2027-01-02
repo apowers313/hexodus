@@ -10,9 +10,12 @@ import sys
 import threading
 import time
 import tty
+from pathlib import Path
 
 import pytest
+from _pytest import timing
 
+from patience import HANG
 from session import PROGRAM
 
 SOON = 1e-4  # seconds: real programs and the kernel need longer than this for every answer below
@@ -84,6 +87,13 @@ def test_all_ways_to_wait_end_at_their_moment() -> None:
         assert time.time() - wall == pytest.approx(1000, abs=0.1)
 
 
+def test_pytest_tells_real_seconds() -> None:
+    """Else its --durations and "passed in" hide what is slow."""
+    begun = timing.perf_counter()
+    time.sleep(1e6)
+    assert timing.perf_counter() - begun < HANG
+
+
 def test_time_goes_on_past_a_program_that_was_stopped() -> None:
     with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"]) as program:
         time.sleep(1)  # it sleeps now
@@ -126,19 +136,20 @@ def test_nobody_is_overlooked_while_others_end() -> None:
 
 BESIDE = """
 import time
-real = lambda: float(open("/proc/uptime").read().split()[0])
-begun, ours = real(), time.monotonic()
+ours = time.monotonic()
 time.sleep(0.5)
 sum(range(3_000_000))  # work: our clock waits for it
 time.sleep(0.5)
-print(time.monotonic() - ours, real() - begun)
+print(time.monotonic() - ours, float(open("/proc/uptime").read().split()[0]))
 """
 
 
 def test_beside_the_real_clock_it_waits_and_is_never_ahead() -> None:
     outside = {name: value for name, value in os.environ.items() if name not in ("LD_PRELOAD", "SIMULATED_TIME")}
     command = [str(PROGRAM), "--beside-real", sys.executable, "-c", BESIDE]
+    # From before its start: what it is behind since then, because a slow computer needs long for that, it may catch up.
+    begun = float(Path("/proc/uptime").read_text().split()[0])
     said = subprocess.run(command, env=outside, capture_output=True, text=True, check=True).stdout
-    ours, real = map(float, said.split())
+    ours, now = map(float, said.split())
     assert ours == pytest.approx(1.0, abs=0.001)
-    assert real >= ours - 0.03  # the kernel tells its own in hundredths
+    assert now - begun >= ours - 0.01

@@ -126,6 +126,15 @@ class Thread {
     certain_ = then == Does::kSleep;
     before = now;
   }
+  // Whether it has done the same since the last look without a turn in between. If not, the next look is a full one.
+  bool same() {
+    if (then == Does::kEnded) return true;
+    const bool is = does() == then && turns() == before;
+    certain_ = certain_ && is;
+    return is;
+  }
+  // It slept for certain at the last look: `same` tells whether it has slept ever since, and no new look is needed.
+  bool certain() const { return certain_; }
 
   std::uint64_t before = 0;
   Does then = Does::kWork;
@@ -197,8 +206,9 @@ class Conductor {
     }
     hand_on();
     const std::uint32_t births = shared_.births;
-    if (!list()) return false;
+    if (!list(births)) return false;
     for (auto& [number, thread] : threads_) {
+      if (thread.certain()) continue;
       thread.look();
       if (thread.then == Does::kWork || thread.then == Does::kGone) {
         last_ = number;
@@ -208,8 +218,7 @@ class Conductor {
     for (Thread& one : network_)
       if (one.does() == Does::kWork) return false;
     for (auto& [number, thread] : threads_) {
-      if (thread.then == Does::kEnded) continue;
-      if (thread.does() != thread.then || thread.turns() != thread.before) {
+      if (!thread.same()) {
         last_ = number;
         return false;
       }
@@ -252,15 +261,21 @@ class Conductor {
   }
 
   // The threads of all programs. Returns whether all are known: the kernel may pass over one while another one ends.
-  // So one is forgotten only when its own file says that it is gone.
-  bool list() {
+  // So one is forgotten only when its own file says that it is gone. A process that still has as many as it had, and
+  // nobody has started one since, has the same ones: to read its list again would take most of a look.
+  bool list(std::uint32_t births) {
     std::erase_if(threads_, [](const auto& entry) { return entry.second.then == Does::kGone; });
+    const bool started = births != listed_;
     bool all = true;
-    for (auto& place : shared_.processes) {
+    for (std::size_t i = 0; i < std::size(shared_.processes); ++i) {
+      auto& place = shared_.processes[i];
       const int process = place;
       if (process == 0) continue;
       const std::string folder = "/proc/" + std::to_string(process) + "/task";
       std::error_code gone;
+      auto& [known, links] = known_[i];
+      if (!started && known == process && fs::hard_link_count(folder, gone) == links) continue;
+      known = 0;
       std::uintmax_t found = 2;  // links of a folder: two, and one for each in it
       for (const auto& entry : fs::directory_iterator(folder, gone)) {
         const int number = std::stoi(entry.path().filename());
@@ -269,9 +284,12 @@ class Conductor {
       }
       if (gone)
         place = 0;
+      else if (fs::hard_link_count(folder, gone) == found)
+        known = process, links = found;
       else
-        all = all && fs::hard_link_count(folder, gone) == found;
+        all = false;
     }
+    if (all) listed_ = births;
     return all;
   }
 
@@ -308,6 +326,8 @@ class Conductor {
   std::vector<Thread> network_;  // the kernel's own threads that carry packets when a processor has much to do
   int last_ = 0;
   std::uint32_t seen_ = 0;
+  std::uint32_t listed_ = 0;                     // how many births there had been at the last complete list
+  std::pair<int, std::uintmax_t> known_[256]{};  // for each of the processes: its number, links of its folder
 };
 
 }  // namespace
