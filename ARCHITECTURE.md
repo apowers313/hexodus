@@ -2263,7 +2263,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 | Update | The real `gh` with a real signature of GitHub, and what differs in one point from it; a fork, no signature, wrong board, older release, own build and back, malformed requests, robot standing, failing self-check, program cut off at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | every change; on the board per release |
 | Power cut | Section 17.1: what a cut leaves on the card itself | `tools/check power`: after a change of what is written, and before a release |
 | Computer, no motion | Port scan with page off and on, 30 minutes of full load, memory exhaustion 20 times, hung kernel | per release |
-| Robot, by hand | On a stand, by [First start](docs/how-to/first-start.md): all joints with the robot's programs stopped (`tests/robot/joint_check.py`); then through the guard, stand up, walk in the air and lie down (`tests/robot/key_to_servo.py`), and by hand Stop and **Clear stop**. Then on soft floor | per release that touches `guard/` or `motion/` |
+| Robot, by hand | On a stand, by [Check a new version](docs/how-to/check-on-the-robot.md): all joints with the robot's programs stopped (`tests/robot/joint_check.py`); then through the guard, stand up, walk in the air and lie down (`tests/robot/key_to_servo.py`), and by hand Stop and **Clear stop**. Then on soft floor | per release that touches `guard/` or `motion/` |
 
 **One rule makes every test a safety test:** the simulated board fails the run whenever a target breaks a limit, or a target arrives while the robot should be limp, whatever the test is about.
 

@@ -50,7 +50,10 @@ password = 'the password of your Wi-Fi'
 
 ## Open the page
 
-Type the name of the robot and `.local` into the browser: `robot-7f3a.local`. After its first start the robot needs a minute or two.
+Type `http://`, the name of the robot and `.local` into the browser: `http://robot-7f3a.local`. After its first start the robot needs a minute or two.
+
+Why `http://`: on an iPhone or iPad, and in Safari on a Mac, `https://` and the name show no warning and wait for good, as long as the browser does not trust the robot's certificate. The page at `http://` leads
+these browsers to the robot's number, where the warning comes as it should, and all others to the name.
 
 If you do not know the name, look here, in this order:
 
@@ -62,9 +65,7 @@ If you do not know the name, look here, in this order:
 
 - The display shows the number with `:8443` or `port 8443`: the system on the card is an older one. Type `https://robot-7f3a.local:8443`.
 - Names with `.local` work only inside one network. They often fail in a guest network, in some mesh and office networks, and while a VPN is on. Put robot and
-  computer into the same network, or type the number from the display: `https://192.168.1.20`. On an iPhone, iPad or in Safari on
-  a Mac, type `http://` before the name: `http://robot-7f3a.local`. With `https://` and the name these browsers show no warning and wait for good. The page that
-  opens leads them to the robot's number, where the warning comes as it should.
+  computer into the same network, or type the number from the display: `https://192.168.1.20`.
 - The display says "name used twice": another computer in the network had the name first, and the robot now has a number behind its own, such as `robot-7f3a-2`. Its
   certificate does not fit that. Give one of the two another `name`.
 

@@ -11,9 +11,9 @@ for programs and degrees on the website. "--" means: not there, and the last tab
 | Turn rates and acceleration, about 114 samples a second | Sensors, the newest | `state.imu` | `State.imu` | `imu/data_raw` | -- | `Observation.imu` |
 | Battery: charge in percent, about | bar, Home, Sensors | `state.battery.charge` | `State.battery.charge` | `battery_state`, `percentage`, from 0 to 1 as ROS counts | `get_state` | -- |
 | Battery: volts | bar, a click; Sensors | `state.battery.voltage`; `judged`: mean of 10 s | `State.battery.voltage` | `battery_state`, `voltage` | `get_state` | -- |
-| Each servo: angle | Servos | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
-| Each servo: temperature, volts | Servos; the temperatures of all on Home as colors | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
-| Lidar | Lidar, Home | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
+| Each servo: angle | Robot | `state.measured` | `State.joints.measured` | `joint_states` | -- | `Observation.measured` |
+| Each servo: temperature, volts | Robot; the temperatures of all on Home as colors | `state.temperature`, `state.voltage` | `State.joints` | `diagnostics` | warnings only | -- |
+| Lidar | Home, Sensors | sensor `scan` | `Robot.lidar` | `scan` | `look_around` | -- |
 | Camera: color, gray, depth, features | Home, color | sensor `camera` | `Robot.camera` | `camera/...` | `take_picture`, color | -- |
 | Wi-Fi: name, dBm, bars from 1 to 4 | bar, a click; Sensors | `GET computer`, `network` | `Robot.computer()` | -- | -- | -- |
 | Computer: temperature, load, memory, storage | Sensors | `GET computer` | `Robot.computer()` | `diagnostics`, `computer`, without storage | `get_meters` | -- |

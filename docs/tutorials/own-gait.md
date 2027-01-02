@@ -83,7 +83,7 @@ Asked to walk with (0.15, 0.0, 0.0), the robot does not walk that way: ...
 
 ## On a real robot
 
-Nobody has walked a real robot yet, with any gait. When you do, put it on a stand first, with the feet in the air.
+On a real robot only the built-in gait has walked so far, never an own one. Put the robot on a stand first, with the feet in the air.
 
 1. Copy the folder to `/etc/hexodus/gaits/lean/` on the robot. Only the administrator can write there.
 2. In `/etc/hexodus/robot.toml` write:

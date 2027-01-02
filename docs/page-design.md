@@ -15,8 +15,8 @@ How to read it:
   after a fact means that the source was opened twice and says what is stated here.
 - "Judgment" marks a choice that no source makes for us.
 - Every number proposed for this robot is a starting value to be tried on the robot.
-- Nothing here has been tried on the robot. Section 18 lists the tests
-  that must come before the design is fixed.
+- The real robot has been set to walk, stopped and watched with the page, up to version 0.1.9 of 2027-01-02. What came later, such as picking up, was
+  tried only with made-up and simulated robots. Section 18 lists the tests that must come before the design is fixed.
 - Names and numbers in examples (robot-7f3a, home-wifi, gait-test, 11.4 V, software 0.4.2, the
   poses, the walking speed) are made up. The thresholds in sections 3 and 12 are the stack's.
 - "The stack" means the whole robot software this page belongs to. Two files describe it: the
@@ -45,15 +45,13 @@ How to read it:
 7. **The robot stops by itself** half a second after the last valid command, and lies down after
    60 s with nothing in control, counted down on every page. It does not lie down for absence after
    STOP was pressed in a browser. A returning connection starts nothing.
-8. **Driving is one composed screen**: camera, and the lidar's top-down picture with the predicted
-   path, side by side. Three ways to walk: arrow buttons or keys that move the robot while pressed,
-   dragging on the lidar picture, and steps.
+8. **Driving is one composed screen**: the camera picture fills it, and over it lie the map of the lidar, the robot in three
+   dimensions and the controls. Four ways to walk: joysticks, buttons or keys that move the robot while pressed, dragging on the map, and steps.
 9. **A button is one line: a verb, or a verb and a noun.** It never holds a status, a reason or a
    consequence. A fact is shown once, and only when it is not normal. Section 11.8 has the rules.
 10. **Few alarms, in two levels**, Warning and Caution. Each says what happened and what to do. A
     value that is no longer fresh says so in words.
-11. **An action that cannot be used is not shown.** A control with a fixed place, such as an arrow,
-    is dimmed and gives its reason when clicked. A value explains itself when clicked.
+11. **An action that cannot be used now stays in its place, dimmed, and a press says why.** What this robot can never do is not shown. A value explains itself when clicked.
 12. **Three layouts of Home, one of every other screen**, for computers, tablets and phones (9.1). Text at 200% and a page
     zoomed to 400% stay usable: the columns then follow each other.
 13. **The page draws what the robot says it has.** One registry of object kinds drives the pages,
@@ -110,13 +108,13 @@ during all of them.
 | Taking control | A page takes free control as part of standing up, "Keep standing" and "Clear stop", and may take it from anything else; the robot stands still first. Every client sees what is in control, since when, and why the last one lost it. The requirements ask that every page shows a change within 1 s | Sections 11.4 and 12.5 |
 | Allowing motion | Holding control moves nothing by itself; a separate request (`arm`) allows motion. It reads all joints first and is refused, with the joint named, if one does not answer | The page never shows this word. It sends the request together with taking control when the robot stands, and with standing up when it lies (judgment). If it was refused when control was taken, for example because the connection was held up, the next press on a control that moves the robot sends it again: once for each press, never by itself, and not while a motor is off. The press then moves the robot, or a note says why not. "On a stand" travels with it (section 11.7) |
 | Programs | Each program of the owner signs in with an application key. A program may take control when it is free, never from another; it may Stop; it may not clear a stop, turn off the motors or allow the assistant | Section 12.7 |
-| Assistant | Connects with a key of its own that can do nothing else. Motion only after the owner has allowed it on a page, for 10 minutes. The permission ends on Stop, when a page takes control, when the robot has lain down, and 3 s after the last visible page is gone. Its tools: read the state, take a picture, read distances around, ask for control (the question waits up to 60 s), walk for at most 10 s after a sound, stand up or lie down, give control back, Stop. No tool moves the arm, clears a stop, turns off the motors or changes a setting | Section 12.6 |
+| Assistant | Connects with a key of its own that can do nothing else. Motion only after the owner has allowed it on a page, for 10 minutes. The permission ends on Stop, when a page takes control, when the robot has lain down, and 3 s after the last visible page is gone. Its tools: read the state and the meters, take a picture, keep a picture or video on the robot, read distances around, ask for control (the question waits up to 60 s), walk for at most 10 s after a sound, stand up or lie down, shut the robot down when a person asks for it, give control back, Stop. No tool moves the arm, clears a stop, turns off the motors or changes a setting | Section 12.6 |
 | Handheld controller | In the stack's first release it is shown and does not drive | Never in control in this design |
 | Rules the robot follows by itself | Section 12 lists them with their numbers: servo heat (70 and 80 C; 55 and 65 C for the four servos at the end of the arm), battery (10.0 and 9.6 V, judged over 10 s), a servo or the walking program gone silent, a joint that does not follow, tilt past 35 degrees. While it is tilted, the robot refuses to clear the stop, to lie down on request and to turn off the motors | Sections 11.3, 12.3 and 12.4 |
 | Old data | A value older than 3 of its periods is marked; older than 10 it is replaced by "no data". The safety program's state reaches the page 10 times a second. A control board silent for 0.25 s gives the state "not known", never the last good state | Sections 11.6 and 12.1 |
 | Pictures | Fetched one at a time on a connection of their own: the page asks for the next picture and gets the newest. All viewers share one JPEG. The camera is told to stop 30 s after the last request | Pictures can never delay state or Stop; a slow viewer delays nobody |
 | Recorder | Records small data (state, joints, temperatures, voltage, tilt, scans; no pictures) while a servo holds and for one minute afterward, events always, in a ring of 4 GB, about 11 hours of standing and walking. After a fault the last 10 minutes are set aside. The last stops are kept with their source and reason | Section 9.9; "why did it stop" is in the log |
-| Access | A fresh robot serves one locked screen, which takes the first password with the code on the robot's display. Without any network it opens a Wi-Fi of its own, and there one plain page takes password and home Wi-Fi. A setup file on the card can do the same. The page is one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP is not offered anywhere else. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
+| Access | A fresh robot serves one locked screen, which takes the first password with the code on the robot's display. Without any network it opens a Wi-Fi of its own, and there one plain page takes password and home Wi-Fi. A setup file on the card can do the same. The page is one HTTPS port with a certificate the robot made; the browser warns until the owner installs it. Plain HTTP otherwise has only the page that prepares for the browser's warning and leads on to HTTPS. One password, no user names, no roles. A browser stays signed in for 90 days after its last use. Changing the password signs out all others; forgotten, it is set again with the setup file | Sections 9.12 to 9.14 |
 | Settings | One file that the owner edits, read at start. A file with a mistake is refused, the last good settings stay in use, the robot does not move until it is corrected, and the page names the line. Limits can only be made tighter than the robot's own file, and no limit is changed by a web request | Limits are shown read-only, with where they are set; a mistake in the file is a Caution with its line |
 | System check, logs, updates | The robot checks itself at every start and when the page asks. The page can fetch the logs, install a newer signed release, go back to the one before, restart the robot's programs, and shut the computer down; the last four only while every motor is off, or the servo supply is off | Section 9.12 |
 | Joint ranges | Built into the release. Nobody sets a joint by hand | The page offers no calibration of joints. What **Check servos** sets by itself it shows, with **Undo** |
@@ -161,7 +159,7 @@ drawn twice, and marks each screen with its step.
 | Step | Screens |
 |---|---|
 | 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Robot; Sensors; Logs; Settings |
-| 2 | Pictures and recordings kept on the robot; changing settings; the list of programs. Charts read the robot's own record from this step on; in step 1 a chart shows what the page has received since it was opened, and says so |
+| 2, built in part: pictures, videos and recordings are kept on the robot, and some settings can be changed | Pictures and recordings kept on the robot; changing settings; the list of programs. Charts read the robot's own record from this step on; in step 1 a chart shows what the page has received since it was opened, and says so |
 | Later | section 16 |
 
 ## 4. Design principles, each with its evidence
@@ -505,6 +503,7 @@ There is one owner and one password. Every signed-in page can do everything in t
 | Stand up, walk | while in control | while in control | while in control; a walk lasts at most 10 s a call |
 | Arm, gripper, body height and tilt | while in control | while in control | no |
 | Lie down | while in control, when nothing is in control, and after a Stop | while in control | while in control |
+| Shut down | yes, unless stopped or somebody else is in control | the same | while the owner allows it to move |
 | Clear stop; turn off motors | yes | no | no |
 | Allow the assistant | yes | no | no |
 | Recordings, pictures and videos on the robot | yes | keep and download | keep only |
@@ -1113,8 +1112,7 @@ Purpose: what is chosen once, in six groups that say what they are about.
   reconnects. While it runs there is a bar and "Don't turn off the robot." After a failure: "Update failed. ... 0.4.1 is running again."
 - **Wi-Fi** lists the networks in reach, strongest first, with bars and a word, and a state: "Connected", "Needs a user name", "Open network,
   not supported". The last two cannot be chosen. "Other network..." is for one that hides its name. Join answers "Connected to "Home". You
-  can unplug the cable.", or why not. A robot that is not in a Wi-Fi though it has a card shows on Home, above the parts: "Finish setup.
-  Connect the robot to Wi-Fi to use it without the cable."
+  can unplug the cable.", or why not.
   Under it are the known networks, also those out of reach, each with "Forget...". It asks once: about the Wi-Fi the robot is in, and about
   the only one it knows, in the words of the robot, which say what follows.
 - **Security** is everything there is to manage about access. There is no list of devices. Changing the password signs out every other
@@ -1251,7 +1249,7 @@ Each step is what the owner does, then what the screen says.
 1. Put the card in the robot and switch it on. The display says what to join and what to open.
 2. "Set up" takes a password for the robot, and the Wi-Fi or the code. The display then shows the address.
 3. "Before first use" says what STOP is and offers to try it.
-4. Home opens: "Motors off", and after setup by cable "Finish setup", for the Wi-Fi.
+4. Home opens: "Motors off". After setup by cable the Wi-Fi is chosen under Settings, System.
 
 **2. See whether everything is all right.** Open the page. Home shows the state, the battery, every
 part with its value, and a mark on whatever is wrong.
@@ -1898,12 +1896,12 @@ zero changed files in the web interface for a new robot or board.
 | Video better than single JPEGs (H.264 over WebRTC from a media server) | raising the camera's rate matters more | the JPEG path is measured and found too slow. Before that step, name the measure of "paused": the browser reports each frame it shows, to be compared with a frame count the robot sends |
 | Comparing sensors side by side; a chart library; a second data cache | no requirement asks for it | asked for |
 | Search | ten entries need none | asked for |
-| Playing a recording back inside the interface | files download and open in a viewer; the page shows a table of contents | asked for |
+| Playing a recording on the robot's own page | the owner's computer plays it, and there the page shows it like a live robot | asked for |
 | Sound in videos | the robot has no microphone | it gets one |
 | Changing limits in the page | the stack allows it only in the owner's file | never, unless the stack changes |
 | Starting and stopping programs from the page | the web program has no such rights in the stack design | the stack offers it |
 | Separate control of legs and arm | they share wire, battery and balance | a program must move the arm while the owner walks the robot |
-| User accounts, roles, a list of signed-in browsers, one key per program | one owner; changing the password signs out every other browser | somebody else must have access without the owner's rights |
+| User accounts, roles, a list of signed-in browsers | one owner; changing the password signs out every other browser | somebody else must have access without the owner's rights |
 | Passkeys, a second sign-in factor, access without a password at home | passkeys need a trusted certificate and a fixed name; other people's devices share the home network | asked for |
 | Making the robot beep and blink to identify it | there is one robot | asked for |
 | Keeping the page itself in the browser; notifications with the page closed | an old page could drive a newer robot; without the robot there is nothing to show but that it is off | a fault must reach a closed page |
@@ -1914,7 +1912,6 @@ zero changed files in the web interface for a new robot or board.
 | Spoken alerts | tones and the robot's buzzer first | after the sound tests |
 | A bridge for outside developer viewers | must be bound to the robot itself and made read-only | a developer asks |
 | Slowing near obstacles | a function of the safety program; the page shows what it reports | the safety program has it |
-| A page for phones or tablets | the owner needs none | the owner asks |
 | Changing SSH in the page | the setup file and the host's own tools do it | asked for |
 | The robot's own Wi-Fi after setup | it would be a way in for everybody in reach of the radio | a classroom without a usable Wi-Fi asks |
 | Microphone pages | only if microphones are fitted | they are |

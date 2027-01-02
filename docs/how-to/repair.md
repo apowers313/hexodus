@@ -1,6 +1,6 @@
 # Replace a servo, or start again on a new card
 
-**Nobody has done this on a real robot** with this software. Unplug the battery before you open anything.
+**Nobody has done any of this on a real robot** with this software. Before you open anything, turn the power switch off and unplug the charger and the battery: the switch alone leaves the sockets on the control board live.
 
 ## Replace a servo
 
@@ -101,13 +101,4 @@ leave the copies empty, and start the robot again.
 
 Password, application keys and certificate are not among them: a new card is [set up in a browser](first-start.md#1-set-it-up-in-a-browser) like a new robot.
 
-## The robot does not start
-
-- **The page is gone, SSH works:** `systemctl --failed` and `journalctl -b -u 'hexodus*'` say what is wrong. Go back to the release
-  before: [which release starts](own-release.md).
-- **SSH does not answer:** the display of the robot shows its name, why the Wi-Fi failed, or the line of `setup.toml` that is wrong. Put the card into a computer
-  and read `result.txt` beside [the setup file](setup-file.md).
-- **Nothing answers:** wait five minutes, because a start after a power cut may have to repair the card. Then switch it off and on once more. When a Nano cannot read its system, it takes the other one on the card by itself, if
-  there is one, and it leaves a new system that never became healthy. If still nothing answers, use a second card.
-- **The page says that the calibration is damaged:** the robot works without it. [Calibrate the IMU](#calibrate-the-imu) again if you had done so, or delete `/var/lib/hexodus/web/calibration.toml`, and restart the programs.
-  If it names one line of that file, only this entry is not in use: correct it, or take it out.
+The robot does not start? [When something does not work](trouble.md#the-robot-does-not-start).

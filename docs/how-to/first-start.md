@@ -1,107 +1,94 @@
 # First start
 
-At the end the robot stands on its own feet. Nothing has to be calibrated. Read [SAFETY.md](../../SAFETY.md) first.
+At the end the robot stands and walks on its own feet. It takes about half an hour. You need the robot with [its new card](jetson-nano.md), its battery, and a computer, tablet or phone
+with a browser, in reach of your Wi-Fi. Nothing has to be calibrated.
 
-**Nobody has done this with a real robot yet.** The page and all its steps were tried with the simulated robot. Be ready for surprises, keep a hand near the power
-switch, and [tell us](../../CONTRIBUTING.md#report-a-fault).
+**Read [SAFETY.md](../../SAFETY.md) first.** The robot is strong enough to pinch, and it falls when its power goes off.
+
+**What is known to work.** The project's own robot stood up and walked on the floor with this software. Setting up in a browser over the robot's own Wi-Fi was tried only with a made-up robot. Be ready for surprises, keep a hand near the
+power switch, and [tell us](../../CONTRIBUTING.md#report-a-fault) what happened.
+
+## Before you switch it on
+
+1. Charge the battery with the charger of the kit, and **unplug the charger**. [More on the battery](../../SAFETY.md#the-battery).
+2. Put the robot on a stand: its body lies on something firm, such as a box, and all feet hang free. It must not be able to tip off. Nothing is within reach of legs and arm.
+3. Find the power switch, S1, on the right side of the robot. Turning it off is the last way to stop the robot.
+
+The software does not ask for a stand. But only on a stand can a leg that is mounted wrongly, or a mistake of ours, do no harm.
 
 ## 1. Set it up in a browser
 
-You need the robot with a [written card](jetson-nano.md#3-write-the-card), a computer with a browser, and your Wi-Fi's name and password. Nothing moves during setup.
+Nothing moves during setup. Turn the power switch on, and wait a minute or two until the small display between the front legs shows what to do next.
 
-1. Switch the robot on. After a minute or two its display shows what to do next.
-2. **Without a cable:** the display says "Join the Wi-Fi", then the robot's name, such as `robot-7f3a`, and a password of 12 signs. Join that Wi-Fi on your computer. It has no internet; stay
-   in it all the same. Then open `http://192.168.7.1`.
-   **With a network cable** between robot and router: the display shows an address and a code. Open that address, for example `robot-7f3a.local`. Your browser warns, because the robot made its certificate itself.
-   For a device in your own home that is expected. The page before the warning says what to press in your browser. In Chrome and Edge choose "Advanced", then "Proceed"; in Firefox "Advanced", then "Accept the Risk and Continue"; in Safari "Show Details", then
-   "visit this website".
-3. Follow the page. You choose a password for the robot, and your Wi-Fi or the code. Write the password down: the robot has no reset button.
-4. Without a cable, now watch the display. When it shows the robot's address, your computer goes back to your own Wi-Fi; open that address, pass the warning as in step 2, and sign in. When it shows "Wi-Fi
-   failed", join the robot's Wi-Fi again. The page then says why, and your password for the robot is kept.
-   **The address never opens?** Some Wi-Fis, above all those for guests, keep their devices apart. Switch the robot off and on: as long as nobody has signed in, it is new again and opens its own Wi-Fi. Choose another one there. If you have signed in over a cable, connect it to another Wi-Fi on the page.
-5. With a cable, Home offers "Finish setup". Connect the robot to your Wi-Fi there, pull the cable, and open the page once more: the robot keeps the Wi-Fi when you reach it there.
+**Without a network cable:**
+
+1. The display says "Join the Wi-Fi", then the robot's name, such as `robot-7f3a`, a password and a code. Join that Wi-Fi on your computer or phone. It has no internet; stay in it all the same.
+2. Open `http://192.168.7.1` in the browser.
+3. The website shows a code. Compare it with the display: it must be the same.
+4. Choose a password for the robot, at least 15 characters, and **write it down**: the robot has no reset button. Choose your home Wi-Fi, and type its password. Press **Set up**.
+5. Now watch the display. When it shows an address such as `robot-7f3a.local`, go back to your own Wi-Fi.
+
+![The setup page, in three steps: compare the code with the robot's display, choose a password for the robot, and choose a Wi-Fi from a list. Below is the button Set up.](../images/set-up.png)
+
+**With a network cable** between robot and router: the display shows an address and a code. Open the address as below, type the code, choose a password for the robot, and press **Set up**. After you have signed in, connect the robot
+to your Wi-Fi: **Menu**, **Settings**, **System**, choose it under Wi-Fi, type its password and press **Join**. Then pull the cable.
+
+**Open the robot's address.** Type `http://` and then the address on the display, for example:
+
+```text
+http://robot-7f3a.local
+```
+
+A page of the robot says that your browser has never met this robot, and will warn you. The robot made its certificate itself, so for a device in your own home that is expected. The page tells which buttons to press in your
+browser: mostly "Advanced", or "Show Details" in Safari. Press **Continue**, go past the warning, and sign in with the password that you chose.
+
+**Type `http://` with it, above all on an iPhone, an iPad and in Safari on a Mac.** At `https://robot-7f3a.local` these browsers show no warning and wait for good. If the name does not open at all, type the number that
+the display shows.
 
 | What you see | What to do |
 |---|---|
-| The address does not open | Type the number that the display shows. Put the computer into the same Wi-Fi as the robot. On a Mac: System Settings, "Privacy & Security", "Local Network", switch your browser on |
+| The display says "Wi-Fi failed" | Join the robot's own Wi-Fi again and open `http://192.168.7.1`. It says why, and has kept your password for the robot |
+| The address does not open | Type the number from the display. Put your computer into the same Wi-Fi as the robot. On a Mac: System Settings, "Privacy & Security", "Local Network", switch your browser on. [More](setup-file.md#open-the-page) |
+| It never opens | Some Wi-Fis, above all those for guests, keep their devices apart. Turn the robot off and on: as long as nobody has signed in, it is new again and opens its own Wi-Fi. Choose another Wi-Fi there |
 | "Setup closed. Switch off and on" | Nobody chose a password within an hour. Do what it says; the codes are then new ones |
-| "needs a user name: not supported" | The robot cannot join such a Wi-Fi, as many schools have it. Use a small router of your own |
+| "Needs a user name" or "Open network, not supported" | The robot cannot join such a Wi-Fi. Use one with a password, if need be from a small router of your own |
 | "No network. Plug in a cable" | This computer has no Wi-Fi |
 
-Several robots, or no browser at hand: [the setup file](setup-file.md).
+## 2. Look before anything moves
 
-**Not tried yet:** the robot's own Wi-Fi on a real robot.
+After you sign in, the website shows once how to stop the robot, and where its own stop button is. Press **STOP** there to try it, then **Clear stop**, then **Continue**.
 
-## 2. Put it on a stand
+![The page Before first use. It says that STOP halts the robot and that it stays standing, that STOP is no emergency stop, and where switch S1 and button K1 are. A drawing of the robot from above marks button K1 on the right side.](../images/before-first-use.png)
 
-This is advice. The software does not ask for it, and stands up on the floor too. But only on a stand can a wrongly mounted leg or a mistake of ours do no harm.
+Nothing moves until you ask for it. Look at three places:
 
-The body lies on something firm, such as a box, and all feet hang free. Nothing is within reach of legs and arm. The robot must not be able to tip from the stand.
+- **Menu**, **Settings**, **Maintenance**, **System check**: nothing says "Failed". A missing [camera library](jetson-nano.md#4-add-the-camera) is no reason to wait.
+- **Menu**, **Robot**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo does not respond, turn the robot off and check its cable.
+- **Menu**, **Settings**, **Safety**: what the robot does by itself.
 
-## 3. Look before anything moves
+## 3. Stand up, still on the stand
 
-Switch the robot on, type its name and `.local` into the browser, and sign in. [If the page does not open](setup-file.md#open-the-page). Nothing moves at a start. Then look:
+1. Go to **Home**. If it offers **Take control**, press that. Press **Stand up**, the first sign in the row at the bottom. The legs move as if to stand, and the arm folds. All six legs must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on
+   the floor, and see [Replace a servo](repair.md#replace-a-servo).
+2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops. **Never hold button K2**: the board then moves the legs by itself.
+3. Push the joystick **Walk** a little. The feet walk in the air. Let go, and they come to rest.
+4. Press the first sign again, now **Lie down**.
 
-- **Settings**, **Maintenance**, **System check**: every line should be good.
-- **Robot**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.
-- **Settings**, **Safety**: what the robot does by itself.
+## 4. On the floor
 
-## 4. Let single motors move, once per robot type
+Choose a floor with some grip, such as tiles or a thin carpet, with two meters of room to each side, and no edges or stairs. The robot lies on its belly.
 
-The project does not know yet how the real servos behave in all points. A script finds that out. It moves only the empty gripper, by 6 degrees at most, and asks before every step.
+- Stand beside the robot, not in front of it, with one hand near its power switch. Somebody else holds the computer, or you have it beside you.
+- **STOP** is the normal way to stop. The power switch is for the case that STOP does not work: the robot then drops.
+- Keep the website open and in front. When you leave it, nobody is in control any more, and a minute later the robot plays a few notes and lies down.
 
-```sh
-sudo systemctl stop hexodus-guard
-sudo python3 tests/robot/first_contact.py
-```
+1. Press **Stand up**. The body rises evenly and stays level. Wait half a minute, and look at the temperature of the warmest servo at the top of the screen.
+2. Press **STOP**, then **Clear stop**, then **Lie down**.
+3. Stand up again, and push **Walk** a little, for a few steps. Then turn with the joystick on the right, and walk backward.
 
-Run both lines on the robot over SSH ([a key](setup-file.md#the-first-time) lets you in), in a copy of this repository (`git clone https://github.com/apowers313/hexodus`), inside `tmux`. Any key stops it, and so does button K1. It writes a file with everything that was sent and received. **Please send us this
-file**: with it the simulator can be compared with a real robot. Afterward start the robot's programs again: `sudo systemctl start hexodus.target`.
+It walks. Go on with [driving, picking up, photos](drive.md).
 
-### Check all joints, before every new version
-
-This check moves every joint of the legs and the arm through the angles that standing up needs. It tests the servos and these angles, with the robot's own programs stopped. Do it on the stand before a new version goes on the floor, and after a repair. It takes
-about 6 minutes. The gripper must be empty.
-
-```sh
-sudo systemctl stop hexodus-guard
-sudo python3 tests/robot/joint_check.py
-```
-
-It has four parts and asks before each. With `--all` it asks only at the end, before the arm goes limp. Any key stops it: the legs go limp, the arm keeps holding. It also stops when a joint is
-held back, the body tilts, a servo reaches 60 C or the battery is low. A joint that lies outside its limits is brought inside, and the check says so. At the end it prints a table and "All good",
-or what was not. Then start the robot's programs again: `sudo systemctl start hexodus.target`. If motors still hold, the robot plays a few notes and lies down by itself after a minute.
-
-### Is it fast enough?
-
-With the robot's programs running and the robot still on the stand, two scripts measure the times that its computer must keep. The first only listens; the second makes it walk in the air:
-
-```sh
-sudo python3 tests/board/check.py
-python3 tests/robot/key_to_servo.py
-```
-
-## 5. Stand up, still on the stand
-
-1. Press **Stand up**, the first sign in the row at the bottom. The legs move as if to stand. All six must look alike. If one stands at another angle, its servo sits wrongly on its axis: do not put the robot on the floor, and see [repairs](repair.md#replace-a-servo).
-2. Press **STOP**, then **Clear stop**. Do not go on before that works. You may try button K1 on the control board too, while the robot stands still: a short press stops, and **Clear stop** on the website
-   clears it. Nobody has tried a long press. **Never hold button K2**: the board then moves the legs by itself.
-3. Walk with the feet in the air, at the speed **Slow**.
-4. Lie down.
-
-## 6. On the floor
-
-On a floor with some grip, such as a thin carpet, with two meters of room to each side, and no edges or stairs. The robot lies on its belly.
-
-- Stand beside the robot, not in front of it, with one hand near its main power switch. Somebody else works the page, or you have the computer beside you.
-- **STOP** on the website is the normal stop. The power switch is for the case that STOP does not work: the robot then drops, and a computer on its battery loses power too.
-- Keep the page open and in front. When you leave it, it gives up control, and a minute later the robot plays a few notes and lies down (**Settings**, **Robot** changes the time).
-
-1. Stand up. The body rises evenly and stays level. Wait half a minute and look at the temperatures of the servos.
-2. Press **STOP**, clear the stop, and lie down.
-3. Stand up again and walk, slowly and only a few steps. Then turn, and walk backward.
-
-## 7. Switch it off
+## 5. Switch it off
 
 Let the robot lie down, then turn the power switch. You do not have to shut anything down first. Without lying down it drops about 8 cm and the arm falls: keep your hands away.
 
@@ -110,16 +97,16 @@ What a power cut can cost, at any moment:
 | | |
 |---|---|
 | Recordings, and a video that is being recorded | about the last 2 seconds |
-| A picture, or a video that has ended | nothing, once the page shows it |
+| A photo, or a video that has ended | nothing, once the website shows it |
 | The log that **Download logs** gives you | about the last 10 seconds |
-| Password, keys, settings and calibration | nothing, once the page says that they are stored |
+| Password, keys, settings and calibration | nothing, once the website says that they are stored |
 | An update that is still being tried | the update: the robot starts what it had before, and you install it again |
 | A file that you have just changed over SSH | the change, unless you ran `sync` after it |
 
 Only the memory card itself can do worse: some cards damage their own data when the power fails while they write. The robot looks for that at every start and repairs what it can. A second card with the
 same system is the best protection, and a [copy of your own files](repair.md#start-again-on-a-new-card).
 
-**Shut down...**, the last entry of **Menu** and under **Settings**, **System**, shuts the computer down in order. One that stands lies down first. Then wait until the robot's display says "Safe to switch off", and turn the switch; until then
-the robot still writes. A stop, a servo that does not answer, a lost connection or somebody else in control ends it, and nothing is shut down. Only somebody at the robot can turn it on again, with the switch. You never have to: it only saves the last seconds of a recording and of the log.
+**Shut down...**, the last entry of **Menu**, shuts the computer down in order. You never have to: it only saves the last seconds of a recording and of the log. A robot that stands lies down first. Wait until the robot's display says "Safe to switch off", and turn the switch; until then
+the robot still writes. A stop, a servo that does not answer, a lost connection or somebody else in control ends it, and nothing is shut down. Only somebody at the robot can turn it on again, with the switch.
 
-**Turn the switch off afterward, also when the robot stays at a charger or supply.** Until then the control board and the servos still have power and no safety program runs, so [nothing holds the legs against button K2](../../SAFETY.md#what-stays-unsafe-whatever-the-software-does).
+**Turn the switch off afterward, also when the robot stays at a power supply.** Until then the control board and the servos still have power and no safety program runs, so [nothing holds the legs against button K2](../../SAFETY.md#what-stays-unsafe-whatever-the-software-does).

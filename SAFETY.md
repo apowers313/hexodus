@@ -2,7 +2,7 @@
 
 Read this before you switch on a real robot with this software. It is for the ROSpider: six legs and 24 servos strong enough to pinch.
 
-**Nothing here is certified.** **One real robot has walked on the floor with this software, for two minutes, on 2026-12-31:** ahead, back, to both sides and turning, on tiles, up to 0.15 m/s. Nearly everything below was tried only with a simulated robot. The
+**Nothing here is certified.** **One real robot has walked on the floor with this software, for a few minutes on two days**, with versions up to 0.1.9: on 2026-12-31 ahead, back, to both sides and turning, on tiles, up to 0.15 m/s, and on 2027-01-02 about four meters ahead in short walks. Nearly everything below was tried only with a simulated robot. The
 software is given without any warranty ([license](LICENSE)). This is not a page of Hiwonder. Read the maker's own safety notes too, above all those on battery and charger.
 
 ## What stays unsafe, whatever the software does
@@ -15,7 +15,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
   computer is in control, also in a pause. When the robot rests and nobody else is in control, Esc closes what is open on the page, and Space does nothing.
 - **Never hold button K2 on the control board.** On the robot we tried, the board then moved the legs by itself for 9 seconds. The software cannot switch that off. It now holds the legs against it, which was tried only in the simulator. The power switch ends it, and the robot drops.
 - **The control board itself can hang.** Then only its reset button or the power switch brings it back.
-- **After a Stop the servos hold with force.** A trapped finger stays trapped until somebody turns the motors off. On the page: **Show details**, then **Turn off motors**.
+- **After a Stop the servos hold with force.** A trapped finger stays trapped until somebody turns the motors off. On the page: **Details**, then **Turn off motors...**.
   Support the body first, because it drops.
 - **The robot does not see table edges, stairs, low things, or anything behind it.** It does not avoid obstacles by itself.
 - **The robot may fall over.** The gait is tested not to, on a level floor in the simulator. Nobody checks the balance while it walks.
@@ -33,6 +33,17 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 6. Let it stand up on the stand before it carries its own weight, and look whether all legs stand alike ([first start](docs/how-to/first-start.md)). Nothing in the software asks for this or notices a servo that sits wrongly on its axis.
 7. Stay with the robot whenever its motors are on.
 
+## The battery
+
+The maker's own notes on battery and charger count. Those that matter most:
+
+- **Unplug the charger before you switch the robot on.** The charger and the robot share one line in the control board, so the robot must never run while it is charged.
+- **The charger belongs only into the charging socket of the control board**, on the side of the robot. Its plug may also fit the round power socket of the computer, which bears 5 V. The charger gives more than twice that, and can destroy the computer.
+- Do not charge a battery that is swollen, damaged, wet or hot, or that reads below 9 V. Stay near while it charges, and unplug the charger when its light turns green.
+- Charge at 10 V or earlier. The robot warns by itself, and lies down before the battery is harmed.
+
+More, with pictures: [the public ROSpider specification](https://github.com/apowers313/rospider-specs/blob/main/hardware/power.md).
+
 ## Stop, lie down, turn off motors
 
 | | What it does | Use it |
@@ -45,7 +56,7 @@ Whoever clears a stop looks first: somebody may have a hand under the robot. It 
 
 ## Switch it off
 
-Turn the power switch. That is the ordinary way, at any time, and nothing has to be shut down first. Who wants to can: **Shut down...** in **Menu** lays the robot down and shuts its computer down. Turn the switch when the robot's display says "Safe to switch off".
+Let the robot lie down, then turn the power switch. That is the ordinary way, and nothing has to be shut down first. Who wants to can: **Shut down...** in **Menu** lays the robot down and shuts its computer down. Turn the switch when the robot's display says "Safe to switch off".
 After a Stop it waits until somebody has looked and cleared it: lying down could press on a hand under the body.
 
 - **Let the robot lie down before.** If it stands, it drops: by about 8 cm in the simulator, and the arm falls too. What many such drops do to the gears is not known.
@@ -53,7 +64,7 @@ After a Stop it waits until somebody has looked and cleared it: lying down could
 - After it is switched on again, all motors are off and nothing moves until somebody asks for it. A Stop from before is forgotten.
 - Between off and on, wait a few seconds. If the servos alone lose their power for a moment, the robot stays limp and says that control has ended (tried only in the simulator).
 
-What a power cut can cost is in [first start](docs/how-to/first-start.md#7-switch-it-off).
+What a power cut can cost is in [first start](docs/how-to/first-start.md#5-switch-it-off).
 
 ## What the robot does by itself
 

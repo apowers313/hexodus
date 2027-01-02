@@ -2,7 +2,7 @@
 
 For maintainers. A release is one file for each type of computer, with a signed list; and for the Jetson Nano the whole system, for a robot that runs and as the image of a card. GitHub builds and signs all of it when a version tag is pushed. A robot takes a release from the page only with that signature ([why](../decisions/0025-releases-signed-by-github.md)).
 
-**No release has been made yet**, and the workflow has never run. Its steps were tried by hand: [the state of each](../../boards/jetson-nano/README.md).
+**No release has been made yet.** The workflow has built and signed everything as a trial, for the first time on 2027-01-02; it takes between one and two hours. What was tried of the results: [the state of each part](../../boards/jetson-nano/README.md).
 
 ## Once, before the first release: settings at GitHub
 
@@ -18,6 +18,8 @@ For maintainers. A release is one file for each type of computer, with a signed 
 The kernel of the Nano takes an hour, and no version changes it. So start the workflow once on `main` after a change in `boards/jetson-nano/kernel`, `common.sh` or `versions.env`. It signs the finished kernel and keeps it in GitHub's cache, and the releases after it take it from there. A release checks that signature first: without a good one it builds the kernel itself, which only takes longer. GitHub throws away what nobody has used for seven days. Every month the workflow builds the kernel anew, to see that it can.
 
 ## Once, before the first release: try the signature
+
+**Done on 2027-01-02**, except step 6 on the robot. Repeat it when the signing part of the workflow changes.
 
 Nobody can have a signature of GitHub for a test. So GitHub signs once what is no release, and the small results stay in the tests. It costs about three hours of waiting. **The signatures stay in Sigstore's public log for good**, with the name of the repository and of the branch.
 
@@ -65,7 +67,7 @@ Three numbers, such as `1.4.2`. The first rises when something public was remove
 tools/check all
 ```
 
-If `guard/` or `motion/` changed, also on a real robot: first on a stand, with [the check of all joints](first-start.md#check-all-joints-before-every-new-version). That check runs without the safety program, so then, still on the stand and through it, `tests/robot/key_to_servo.py` ([how](first-start.md#is-it-fast-enough)) and [stand up, stop, clear, walk in the air and lie down](first-start.md#5-stand-up-still-on-the-stand). Then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
+If `guard/` or `motion/` changed, also on a real robot: first on a stand, with [the check of all joints](check-on-the-robot.md#check-all-joints-before-every-new-version). That check runs without the safety program, so then, still on the stand and through it, `tests/robot/key_to_servo.py` ([how](check-on-the-robot.md#is-it-fast-enough)) and [stand up, stop, clear, walk in the air and lie down](first-start.md#3-stand-up-still-on-the-stand). Then on a soft floor. Read `SAFETY.md`, `ARCHITECTURE.md` and the
 status in `boards/*/README.md` once: is it all still true?
 
 ## 3. Build and sign
@@ -84,7 +86,7 @@ and `--board jetson-nano` on a computer with 64-bit ARM.
 
 The draft has for each board the files that end in `.squashfs`, `.list`, `.list.sigstore.json` and `.txt`. Put it on your own robot first: download the files, and run [`deploy/side-load`](own-release.md) without `--unsigned`. The robot must show it as signed, with the commit of the tag.
 
-For the Nano there are also `hexodus-system-...`, for [the spare partition](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot); `hexodus-card-...img.xz`, which you check [as its owner will](jetson-nano.md#a-card-from-the-release-page) and start once; and `source-...`, the sources of kernel and graphics driver. The GPL asks for these: leave them there as long as the system.
+For the Nano there are also `hexodus-system-...`, for [the spare partition](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot); `hexodus-card-...img.xz`, which you check [as its owner will](jetson-nano.md#check-that-the-file-is-ours) and start once; and `source-...`, the sources of kernel and graphics driver. The GPL asks for these: leave them there as long as the system.
 
 **Of NVIDIA only what its licenses let us pass on may be in it**, each with its license: the firmware for USB, and the libraries and firmware of the driver. `card/may-be-published` stops the build when one of these texts is missing, or when it finds CUDA. A newer driver can come with other terms: then it stops too, and somebody has to read them.
 

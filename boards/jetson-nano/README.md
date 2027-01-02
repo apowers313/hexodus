@@ -1,5 +1,7 @@
 # NVIDIA Jetson Nano
 
+To put the software on your robot, read [Put it on a Jetson Nano](../../docs/how-to/jetson-nano.md). This page is the reference behind it.
+
 **Status: works.** Developer Kit with 4 GB, revision B01. The project owns one, in a ROSpider. The system of this folder has run on it since 2026-12-30, and the robot walked on the floor with it on 2026-12-31.
 
 | Part | State |
@@ -7,7 +9,7 @@
 | Kernel 7.3.11, GPU driver, starter, two systems, way back | Run on the robot |
 | Release, from `deploy/build-release` | Built on the robot in 22 minutes, 189 MB |
 | Whole system, from `card/build-system` and `card/put-on-spare` | Built on the robot in 6 minutes, written in 1.5. All programs run 25 s after the start. `tests/board/check.py`: all good |
-| System for the release page: `gpu/get-parts --to-publish`, `card/pack-system`, `card/put-on-spare FILE.list` | Built without NVIDIA's files for the GPU, looked through, packed and made into a card image on an emulated arm64 computer: 204 MB packed, 184 MB for the image. Not built again since NVIDIA's driver is in it, 50 MB, packed about 6, and since the card has `robot-data`. In the tests with power cuts a signed one was written and started. Never built at GitHub, never started on a Nano |
+| System for the release page: `gpu/get-parts --to-publish`, `card/pack-system`, `card/put-on-spare FILE.list` | GitHub built, packed and signed it three times as a trial on 2027-01-02. An earlier one was looked through and started in an emulated arm64 computer, and written and started in the tests with power cuts. Never started on a Nano |
 | Whole new card from `card/make-image` | The partitions were made in a file on an x86 computer, with smaller sizes, and an emulated computer starts from them, also when `robot-data` is unreadable. No card was made |
 | New starter, `starter/init`, which repairs a system that it cannot open, and takes the other when that does not help | Tried in tests and in an emulated computer. An earlier version, without both, is in use. `put-on-spare` does not replace it |
 | Check of the file system at every start, SSH keys after a first start that was cut off | Tried with this kernel in an emulated computer. Not on the robot |
@@ -84,13 +86,13 @@ sudo boards/jetson-nano/card/put-on-spare --unsigned                        # or
 sudo systemctl reboot
 ```
 
-For the first, download the three files of `hexodus-system` from the release page into one folder on the robot: `.list`, `.list.sigstore.json` and `.squashfs`. The running system checks that GitHub built them from this project, and refuses anything else. [Over SSH](../../docs/how-to/own-release.md#see-what-runs-and-who-built-it) the robot tells later where the system is from; the page does not show it yet. To bring your own from another computer, `sudo boards/jetson-nano/card/pack-system` makes the same files there, without a signature; name the list after `--unsigned`.
+For the first, download the three files of `hexodus-system` from the release page into one folder on the robot: `.list`, `.list.sigstore.json` and `.squashfs`. The running system checks that GitHub built them from this project, and refuses anything else. Later the website shows under **Settings**, **System** where the operating system is from; [over SSH](../../docs/how-to/own-release.md#see-what-runs-and-who-built-it) the robot tells it too. To bring your own from another computer, `sudo boards/jetson-nano/card/pack-system` makes the same files there, without a signature; name the list after `--unsigned`.
 
 It works only while the running system is the good one, because it erases the other. A minute after a healthy start that is so, at most ten when the network is late; `journalctl -u mark-good` tells it. Before it writes anything it lists what will not be carried over: packages that you installed, files that you made or changed in `/etc`, `/usr/local`, `/opt` and `/root`, what you told cron to do, units that you switched on or off, and, on a card without the partition `robot-data`, the recordings and the home folders of other accounts than `ubuntu`. It does not look at the rest of `/var`, where programs keep their data. On a terminal it then asks whether to go on. They stay on the old partition until the next new system is written over it.
 
 It writes to the partition that is not running, and copies network, keys, settings, releases and calibration. Without the partition `robot-data` it also copies `/home/ubuntu`, `/srv`, and the pictures and videos under **Media**; a picture that you take after this step stays behind. CUDA comes along too when the new system has none, and so do the files of NVIDIA's driver. When there is no room for all, it says so and changes nothing. The new system is tried once. If it is healthy after a minute, it becomes the good one. Otherwise the next start uses the old one, also when you switched the robot off before that minute was over. If it hangs longer than five minutes, switch the robot off and on.
 
-After a cut of the power the starter may have to repair a system before it can start it. That takes minutes, and the display says so: leave the robot switched on. A repair that is cut off begins again.
+After a cut of the power the starter may have to repair a system before it can start it. That takes minutes, and the robot's small display shows nothing new meanwhile: leave the robot switched on. A repair that is cut off begins again.
 
 To choose by hand, in one go. **Never switch the robot off while `/mnt/rescue` is mounted**: the old kernel in the Nano's built-in memory may then refuse the card.
 
