@@ -98,7 +98,12 @@ function Software() {
       />
       {looked && check && !check.ok && <Mistake>{sentence(check)}</Mistake>}
       {put && !put.ok && <Mistake>{`Update failed. ${sentence(put)} ${running} is running again.`}</Mistake>}
-      {newest && newest.host > status.host && <p>Run the host script first. See the update guide.</p>}
+      {newest && newest.host > status.host && (
+        <p>
+          Run the host script first. See the{' '}
+          <a href="https://github.com/apowers313/hexodus/blob/main/docs/how-to/update.md#the-system-below-it" target="_blank" rel="noreferrer">update guide</a>.
+        </p>
+      )}
       <div className="acts">
         {newest && (
           <Button look="main" why={why} act={(el) =>

@@ -26,6 +26,8 @@ meanwhile, it goes back to the version before, by itself. Your password, setting
 
 ## The system below it
 
+The website says "Run the host script first" when a version needs newer programs in the system below it. On a Jetson Nano, bring a newer system by one of the ways below. On another computer, run [the host script](own-release.md#a-release-that-needs-a-newer-host).
+
 The website updates the programs of the robot. The operating system below them, with the kernel and the drivers, is a second thing, and changes seldom. The [list of changes](../../CHANGELOG.md) says when a version needs a newer one. Two ways:
 
 - **Over SSH**, for those who have [a key](jetson-nano.md#the-key-for-ssh): [a newer system, on the running robot](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot). Your things stay.

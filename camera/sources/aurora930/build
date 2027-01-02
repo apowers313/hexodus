@@ -1,6 +1,6 @@
 #!/bin/sh
 # camera/sources/aurora930/build LIBRARY_FOLDER OUTPUT_FOLDER: compiles the adapter against the camera library that the
-# owner has downloaded (README.md), and puts the library beside it. CXX names the compiler (default: c++).
+# owner has downloaded (README.md), and puts the library beside it. CXX names the compiler (default: c++, or g++-14 as on the card).
 # May be run again while the camera program runs: no file is changed in place. That program uses the new ones after a restart.
 set -eu
 umask 022 # the camera's account must be able to read what an administrator makes here
@@ -15,7 +15,7 @@ new=$2/new
 rm -rf "$new"
 mkdir "$new"
 trap 'rm -rf "$new"' EXIT
-"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -shared -fPIC -fvisibility=hidden -isystem "$1/include" \
+"${CXX:-$(command -v c++ || echo g++-14)}" -std=c++17 -O2 -Wall -Wextra -shared -fPIC -fvisibility=hidden -isystem "$1/include" \
   -o "$new/libhexodus_camera_aurora930.so" "$here/adapter.cpp" -L"$1/lib" -l:"$name" -Wl,-rpath,'$ORIGIN' -Wl,-z,defs
 cp -P "$1/lib/$name"* "$new/"
 find "$new" -type f -exec chmod 644 {} +
