@@ -615,6 +615,7 @@ export class Live {
       wish = next;
     }
     // Only the newest wish ever waits: nothing piles up behind a slow connection.
+    // 1000 is enough: Firefox can keep counting bytes that have long arrived, but always less than one message (500).
     if (this.socket && this.socket.bufferedAmount > 1000) return;
     this.send({ t: 'wish', lease: this.lease, seen: this.seen(), ...wish }, this.pingId(now));
   }
