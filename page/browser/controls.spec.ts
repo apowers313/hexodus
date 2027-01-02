@@ -237,7 +237,7 @@ test.describe('on Home', () => {
     await page.keyboard.press('Enter');
     await ended(server, wishes);
     expect(wishes.filter(moves)).toEqual([]);
-    await expect(page.locator('[data-act]:focus, [data-go]:focus')).toHaveCount(0);
+    await expect(page.locator('[data-act]:focus, [data-go]:focus, .posture:focus')).toHaveCount(0);
   });
 
   /** One key as another keyboard layout reports it. */

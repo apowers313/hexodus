@@ -268,7 +268,9 @@ export function Frame({
       return;
     }
     if (!had.current || had.current.isConnected || !document.hasFocus()) return;
-    const next = document.querySelector<HTMLElement>('.msg .act, .panel .b, .rows button, .next .b');
+    const next = document.querySelector<HTMLElement>(
+      '.msg .act, .panel .b:not(.posture), .rows button:not(.posture), .next .b',
+    );
     if (next && !next.closest('[inert]')) {
       next.focus({ preventScroll: true });
       had.current = null;
