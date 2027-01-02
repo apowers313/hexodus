@@ -42,18 +42,19 @@ async function push(page: Page, stick: string, right: number, up: number) {
  * The same, until this is what the robot does. The simulated robot goes by the clock of this computer: a picture that comes
  * late ends a push, the page says so, and one more push goes on.
  */
-async function walks(page: Page, stick: string, right: number, up: number, says: string) {
-  const walking = state(page).filter({ hasText: says });
+async function pushes(page: Page, stick: string, right: number, up: number, goes: () => unknown) {
   const said = page.locator('.toast');
   for (;;) {
     await expect(said).toHaveCount(0);
     await push(page, stick, right, up);
-    await expect(walking.or(said).first()).toBeVisible();
-    if (await walking.count()) return;
+    await expect.poll(async () => !!(await goes()) || (await said.count()) > 0, `${stick} ${right} ${up}`).toBe(true);
+    if (await goes()) return;
     await page.mouse.up();
     await expect(state(page)).toHaveText('Standing');
   }
 }
+const walks = (page: Page, stick: string, right: number, up: number, says: string) =>
+  pushes(page, stick, right, up, () => state(page).filter({ hasText: says }).count());
 /** The middle of what is green in the camera picture, in the window; undefined while the block is not in it. */
 const block = (page: Page) =>
   page.locator('.cam img').evaluate((img: HTMLImageElement): Point | undefined => {
@@ -93,8 +94,7 @@ test('each joystick moves its own part, and nothing moves when it is let go', as
     ['lift', 0.9, 0, 'limb_elbow'],
   ] as const) {
     const before = at()[joint] ?? NaN;
-    await push(page, stick, right, up);
-    await expect.poll(() => Math.abs((at()[joint] ?? NaN) - before), `${stick} ${right} ${up}`).toBeGreaterThan(0.05);
+    await pushes(page, stick, right, up, () => Math.abs((at()[joint] ?? NaN) - before) > 0.05);
     await page.mouse.up();
     await expect(state(page)).toHaveText('Standing');
   }
