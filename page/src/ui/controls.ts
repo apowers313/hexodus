@@ -897,8 +897,7 @@ export class Controls {
     if (!this.arm) {
       this.arm = { ...at }; // from where it was sent last, so that a new press never jumps
       if (hand) this.wantF = chain(hand, at).f;
-    }
-    if (now - this.armAt > 120) {
+      // not when a turn of this page only comes late: the robot may hold the arm just then
       this.armFrom = now;
       this.rate = 0;
     }

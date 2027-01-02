@@ -542,6 +542,53 @@ describe('the hand', () => {
     await pass(1500);
     expect(at('limb_yaw')).toBeGreaterThan(8 * DEG);
   });
+  const HELD = { turn: 'arm-left', out: 'arm-out', height: 'arm-up', wrist: 'arm-roll-left' };
+  const ways: [string, () => unknown][] = [
+    ...Object.entries(HELD).map(([name, id]): [string, () => unknown] => [name, () => c.press(id, 'key')]),
+    [
+      'a joystick',
+      () => {
+        c.hold('reach', 'pointer 1');
+        c.push('reach', 'pointer 1', 1, 1);
+      },
+    ],
+    [
+      'a stored position',
+      () => {
+        c.go(goPose('straight_up'));
+      },
+    ],
+  ];
+  it.each(ways)('goes on no faster after a walk, for which the robot held it a moment: %s', async (_name, begin) => {
+    const arm = line.robot.info.joints.flatMap((j, i) => (j.direct && !j.opening ? [i] : []));
+    const angles = () => arm.map((i) => line.robot.commanded[i] ?? NaN);
+    const fastest = async (ms: number) => {
+      let most = 0;
+      for (let t = 0; t < ms; t += 100) {
+        const before = angles();
+        await pass(100);
+        most = Math.max(most, ...angles().map((v, k) => Math.abs(v - (before[k] ?? NaN))));
+      }
+      return most;
+    };
+    c.press('walk-forward', 'key');
+    await pass(300);
+    begin();
+    const usual = await fastest(700);
+    c.letGo('walk-forward', 'key');
+    // as the walking program does until the feet are down
+    const tick = line.robot.tick.bind(line.robot);
+    const held = angles();
+    line.robot.tick = () => {
+      tick();
+      arm.forEach((i, k) => (line.robot.commanded[i] = held[k] ?? null));
+    };
+    vi.setSystemTime(now() + 100); // the browser has other work, and this page's turn comes late
+    await pass(300);
+    line.robot.tick = tick;
+    expect(usual).toBeGreaterThan(0);
+    expect(await fastest(600)).toBeLessThan(1.5 * usual);
+  });
   it('follows the pointer, and stays when it is let go', async () => {
     const from = tip().tip;
     c.dragTo({ what: 'hand', r: from.r + 0.02, z: from.z + 0.03 }, 'pointer 1');
