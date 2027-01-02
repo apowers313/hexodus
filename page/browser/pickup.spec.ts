@@ -68,6 +68,7 @@ test('a press on the thing, and one hold: it is taken, and put down elsewhere th
   await expect(page.locator('.toast')).toHaveText('Gripper opened. Check where it lies');
   await page.mouse.up();
   expect(block?.taken).toBe(false);
+  await expect(grab(page)).toHaveText(/^Hold to look down/);
   // the same sign again: the camera looks ahead, and the picture has its place again
   await page.getByRole('button', { name: 'Look ahead again' }).click();
   await expect(grab(page)).toHaveCount(0);

@@ -821,7 +821,8 @@ picture stands above the row, the panels wait, and the row has one wide button t
   and STOP. Held again, it goes on from there.
 - It claims only what the servos tell: "Holding", "Nothing taken", "Gripper opened. Check where it lies".
   Where something keeps the jaws open and the robot does not say that it holds, they close once more, and then it says "Look whether it was taken" and keeps them closed. When nothing was
-  taken the same hold goes on up to where all of the floor is seen, to press on the thing again.
+  taken the same hold goes on up to where all of the floor is seen, to press on the thing again. After putting something down there are no bars, and the
+  button says "Hold to look down": the hand leans, and points beside what it has just put down.
 - Jaws that catch a thing by its corners turn it until it lies flat against them. So the hand lifts only when the jaws have stood still for a moment, and they close on
   whenever the robot no longer says that it holds.
 - While something is held, the gripper sign in the row does not open the gripper; the panel of the arm does. The picking-up sign stands between it and

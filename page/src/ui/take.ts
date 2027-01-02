@@ -598,7 +598,9 @@ export class Take {
     this.walks = '';
     this.letGo();
     if (!keeps) this.mark = this.across = undefined;
-    this.chosen = true;
+    // it is no longer where it looks at the floor; and what was put down came straight down, not along the line of the hand
+    this.looked = false;
+    this.chosen = !this.puts || this.gripped;
   }
   private onward(hand: Hand, q: Angles, is: Angles, fresh: boolean) {
     if (this.step === 'walk') { this.walk(); return; }

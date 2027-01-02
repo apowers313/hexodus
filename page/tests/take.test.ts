@@ -230,8 +230,9 @@ describe('taking from the floor', () => {
     expect(at - was).toBeLessThan(0.02);
     expect(was).toBeGreaterThan(0.045);
     expect(was).toBeLessThan(0.14);
+    const ordered = [...line.robot.commanded]; // what the servos report is never twice the same
     await pass(2000);
-    expect(over()).toBeCloseTo(was, 3);
+    expect(line.robot.commanded).toEqual(ordered);
     expect(await holds()).toBe('Holding');
     expect(block?.taken).toBe(true);
     expect(over()).toBeGreaterThan(0.14);
@@ -295,6 +296,9 @@ describe('taking from the floor', () => {
     await holds();
     await pointsTo(0.23, -0.03, 0);
     expect(await holds()).toBe('Gripper opened. Check where it lies');
+    // the hand leans, so it points past what it has put down: no bars there, and the button goes on to where all is seen
+    expect(take.get()).toMatchObject({ at: undefined, does: 'look' });
+    expect(take.over()).toBeUndefined();
     expect(block?.taken).toBe(false);
     expect(block?.place.at[2]).toBeCloseTo(0.02, 3);
   });
