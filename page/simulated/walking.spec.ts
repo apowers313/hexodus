@@ -1,9 +1,10 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
 import { expect, type Page } from '@playwright/test';
-import { clearable, holdMouse, panelOf, plays, shows } from '../browser/setup.ts';
+import { clearable, holdMouse, panelOf, plays } from '../browser/setup.ts';
+import type { RobotInfo } from '../src/contract/http.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
 import { wifi } from './wifi.ts';
-import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
+import { apart, atRobot, button, enter, goTo, lie, notes, PAGE_ADDRESS, presses, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await goTo(page, 'Home');
@@ -64,11 +65,19 @@ test('walks by a joystick, faster the farther it is pushed', async ({ page }) =>
 
 test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({ page }) => {
   const air = await wifi(PAGE_ADDRESS);
+  // A robot without a camera: with one, a walk also ends when pictures come late, and a slow computer makes them late.
+  await page.route('**/api/v1/robot', async (route) => {
+    const answer = await route.fetch();
+    const info = (await answer.json()) as RobotInfo;
+    await route.fulfill({
+      response: answer,
+      json: { ...info, sensors: info.sensors.filter(({ kinds }) => !kinds.includes('color')) },
+    });
+  });
   await page.goto(air.address); // the same computer at another port: it stays signed in
   await button(page, 'Continue').click();
   await goTo(page, 'Home');
   await stand(page);
-  await expect(page.locator('.cam img')).toBeVisible();
   const rests = () => atRobot('until it rests');
   const offline = () => expect(state(page)).toHaveText('No connection');
   /** An open question of the browser stops the whole page, as a browser with much to do does. */
@@ -78,25 +87,20 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
       alert('');
     });
   };
-  // The simulated robot goes by the clock of this computer. A gap of the computer's own, or a late camera, may end a walk:
-  // the page says so, and then, too, one more press goes on.
   const walks = async () => {
-    const walking = state(page).filter({ hasText: 'Walking forward' });
-    const said = page.locator('.toast');
-    do {
-      await page.keyboard.up('w');
-      await expect(state(page)).toHaveText('Standing');
-      await expect(said).toHaveCount(0);
-      await page.keyboard.down('w');
-      await expect(walking.or(said).first()).toBeVisible();
-    } while (!(await walking.count()));
+    await page.keyboard.up('w');
+    await expect(state(page)).toHaveText('Standing');
+    return presses(page, () => page.keyboard.down('w'), /Walking forward/);
   };
   for (const happens of [() => air.gap(rests), () => air.gap(offline), busy]) {
-    await walks();
-    await happens();
+    const before = await walks();
+    await apart(happens, happens === busy);
     await expect(state(page)).toHaveText('Standing'); // with the key still down
-    await expect(page.locator('.toast')).toContainText('Press again');
-    await expect(button(page, 'Walk forward')).toBeVisible();
+    await expect.poll(async () => (await notes(page)).length).toBeGreaterThan(before);
+    expect((await notes(page))[before]).toContain('Press again');
+    const walk = button(page, 'Walk forward');
+    await expect(walk.or(button(page, 'Take control')).first()).toBeVisible();
+    expect(await walk.isVisible()).toBe(true); // it is still in control
     await walks();
     await page.keyboard.up('w');
     await expect(state(page)).toHaveText('Standing');
@@ -115,18 +119,17 @@ test('Stop wins over clearing the stop before it', async ({ page }) => {
   await expect(state(page)).toHaveText('Stopped');
   await clearable(page);
   // both presses in one moment, so that the second one is on its way before the first is answered
-  const cleared = await shows(page, 'Stop cleared');
   await page.evaluate(() => {
     const clear = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Clear stop');
     clear?.click();
     document.querySelector<HTMLElement>('#stop')?.click();
   });
   await clearable(page); // a second after the newer stop, long after the answer to the older press
-  expect(await cleared()).toBe(false);
+  expect(await notes(page)).toEqual([]);
   await expect(state(page)).toHaveText('Stopped');
   await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
-  await expect(page.getByText('Stop cleared').first()).toBeVisible();
   await expect(state(page)).toHaveText('Standing');
+  await expect.poll(() => notes(page)).toEqual(['Stop cleared']);
   await lie(page);
 });
 
@@ -134,10 +137,7 @@ test('a second computer learns who has control', async ({ page, browser }) => {
   await stand(page);
   const context = await browser.newContext();
   const second = await context.newPage();
-  await second.goto(PAGE_ADDRESS);
-  await second.getByLabel('Password').fill(PAGE_PASSWORD);
-  await second.keyboard.press('Enter');
-  await button(second, 'Continue').click();
+  await enter(second);
   await expect(second.getByText(/^(Mac|\w+ PC)( \d+)? is in control\.$/)).toBeVisible();
   await button(second, 'Take control').click();
   await expect(page.getByText(/^(Mac|\w+ PC)( \d+)? is in control\.$/)).toBeVisible();

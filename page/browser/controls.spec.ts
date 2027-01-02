@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, panelOf, pass, press, test, goTo } from './setup.ts';
+import { expect, holdMouse, keepStanding, middle, panelOf, pass, press, test, goTo } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -228,6 +228,28 @@ test.describe('on Home', () => {
         await expect.poll(() => server.robot.status).toBe('stopped');
       });
   }
+
+  test('a mouse that comes back with its button up has let go, although nobody told the page', async ({
+    page,
+    server,
+  }) => {
+    const wishes = listen(server);
+    // as when something of the system lies over the page in that moment
+    await page.evaluate(() => {
+      for (const type of ['pointerup', 'mouseup', 'click'])
+        document.documentElement.parentNode?.addEventListener(type, (e) => e.stopImmediatePropagation(), true);
+      addEventListener('pointerup', (e) => e.stopImmediatePropagation(), true);
+    });
+    await holdMouse(page, 'Walk forward');
+    await expect.poll(() => server.robot.status).toBe('moving');
+    await page.mouse.up();
+    await pass(1000);
+    expect(server.robot.status).toBe('moving'); // the page cannot know it yet
+    const [x, y] = await middle(page, 'Walk forward');
+    await page.mouse.move(x + 3, y);
+    await expect(page.locator('.pressed')).toHaveCount(0);
+    await ended(server, wishes);
+  });
 
   test('the keyboard comes to no button that moves the robot by itself', async ({ page, server }) => {
     const wishes = listen(server);
@@ -518,4 +540,36 @@ test('a light button begins with the press of the mouse, and its click does noth
     await expect(page.locator('.going')).toHaveCount(0);
     expect(at()).toBeCloseTo(end, 1);
   }
+});
+
+// The time stands still from the press on, so what waited for any time at all, however short, would not be sent.
+test.describe('STOP leaves with the press, on both ways', () => {
+  const PRESSES: [string, (page: Page) => Promise<void>][] = [
+    ['the button', (page) => holdMouse(page, 'Stop')],
+    ['Esc', (page) => page.keyboard.down('Escape')],
+    ['Space', (page) => page.keyboard.down(' ')],
+  ];
+  for (const [what, press] of PRESSES)
+    test(what, async ({ page, open }) => {
+      await page.addInitScript(() => {
+        const sent: string[] = [];
+        window.WebSocket = class extends WebSocket {
+          override send(data: string) {
+            if ((JSON.parse(data) as { t: string }).t === 'stop') sent.push('line');
+            super.send(data);
+          }
+        };
+        const fetch = window.fetch.bind(window);
+        window.fetch = (...given) => {
+          if (given[0] === '/api/v1/stop') sent.push('request');
+          return fetch(...given);
+        };
+        Object.assign(window, { sent });
+      });
+      await drive(page, open);
+      await page.keyboard.down('w');
+      await expect(page.locator('.bar .st strong')).toContainText('Walking');
+      await press(page);
+      expect(await page.evaluate(() => (window as unknown as { sent: string[] }).sent)).toEqual(['line', 'request']);
+    });
 });

@@ -214,6 +214,7 @@ test('two fingers: one leads the hand, one turns the robot, and each ends only i
   await expect(page.locator('.ahead')).toBeVisible(); // or it would keep its last place
   await touch('touchEnd', [1, 260, 600]); // the finger that turns is up
   await expect(page.locator('.handgrip')).toHaveClass(/on/);
+  await pass(100); // the last bit of the turn is drawn, too
   const still = await turned();
   const from = await hand(page);
   const now = await middle(page);

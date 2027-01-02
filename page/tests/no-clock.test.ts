@@ -29,6 +29,10 @@ const refused: [messageId: string, code: string][] = [
   ['again', 'await expect(press).toPass()'],
   ['again', 'export default { retries: 2 }'],
   ['again', 'test.slow()'],
+  ['again', 'for (;;) { await turn(page, what); if (await stands()) return; }'],
+  ['again', "do { await page.keyboard.down('w'); } while (!(await walking.count()))"],
+  ['again', 'while (await late.isVisible()) await button.click()'],
+  ['again', 'await expect.poll(async () => { await button.click(); return robot.status; }).toBe("moving")'],
 ];
 const accepted = [
   'await pass(300)',
@@ -40,6 +44,9 @@ const accepted = [
   'const day = new Date(file.time)',
   'clock.every(100, () => send(robot.state()))',
   "test('it', async () => {})",
+  "for (const key of ['f', 'r']) await page.keyboard.down(key)",
+  'for (let i = 0; i < 3; i++) await button.click()',
+  'await expect.poll(() => robot.status).toBe("ready"); await button.click()',
 ];
 new RuleTester({ languageOptions: { parser: tseslint.parser } }).run('no-clock', rule, {
   valid: accepted,
