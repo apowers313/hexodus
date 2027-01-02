@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # All checks, or those named:  tools/check [python] [cpp] [page] [contracts] [ros] [docs] [slow] [browsers] [package] [power]
 # Without a name: all but slow, browsers, package and power. "tools/check all" runs every one. Each stops at its first failure.
-# contracts is a quick part of python, for work on messages and files.
+# contracts is a quick part of python, for work on messages and files; cpp_tests and cpp_tidy are the halves of cpp.
+# PART=2/4 runs only the second of four parts of python, slow or browsers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dev=tools/dev
@@ -86,6 +87,10 @@ cuda() { # the part of compute/ that needs nvcc: for the Nano it is only compile
 }
 
 cpp() {
+  cpp_tests
+  cpp_tidy
+}
+cpp_tests() { # the first half of cpp. GitHub runs each half on a computer of its own
   local files
   mapfile -t files < <(git ls-files --cached --others --exclude-standard \
     '*.cpp' '*.hpp' '*.h' '*.cc' '*.cu' '*.cuh' ':!third_party' ':!contracts' ':!ros')
@@ -93,6 +98,9 @@ cpp() {
   build build/dev
   cuda
   $dev python -m pytest -q tests/compute # once more, now with the CUDA part beside the library
+}
+cpp_tidy() {
+  compile build/dev # its list of commands, and the headers it makes
   build build/sanitize -DHEXODUS_SANITIZE=ON
   # Only what the build compiles; clang-tidy cannot guess the options of the rest.
   $dev python -c 'import json; print(*{e["file"] for e in json.load(open("build/dev/compile_commands.json"))
@@ -118,8 +126,8 @@ browsers() { # the page in Chromium, Firefox and WebKit, or only in $BROWSER: on
   elif [ -z "${DISPLAY:-}" ]; then
     echo "== NOT CHECKED: the model of the robot in Firefox, which has WebGL only with a display, because there is no xvfb-run here"
   fi
-  $display npm run browsers -- ${BROWSER:+--project=$BROWSER} # builds the page first
-  npm run simulated -- ${BROWSER:+--project=$BROWSER}
+  $display npm run browsers -- ${BROWSER:+--project=$BROWSER} ${PART:+--shard=$PART} # builds the page first
+  npm run simulated -- ${BROWSER:+--project=$BROWSER} ${PART:+--shard=$PART}
 }
 
 ros() {
@@ -159,7 +167,7 @@ esac
 passed=
 for check in "$@"; do
   case $check in
-    python | slow | contracts | cpp | page | docs | ros | browsers | package | power) ;;
+    python | slow | contracts | cpp | cpp_tests | cpp_tidy | page | docs | ros | browsers | package | power) ;;
     *)
       echo "Unknown check: $check" >&2
       exit 2
@@ -170,7 +178,7 @@ for check in "$@"; do
     continue
   fi
   echo "== $check"
-  bash -c "$(declare -f python slow contracts docs compile build cuda cpp page browsers package power ros); dev=$PWD/tools/dev jobs=$jobs beside='$beside'; set -euo pipefail; $check"
+  bash -c "$(declare -f python slow contracts docs compile build cuda cpp cpp_tests cpp_tidy page browsers package power ros); dev=$PWD/tools/dev jobs=$jobs beside='$beside'; set -euo pipefail; $check"
   passed="$passed $check"
 done
 echo "== passed:${passed:- nothing}"

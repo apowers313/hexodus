@@ -2,7 +2,7 @@
 name: checks
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 permissions:
   contents: read
@@ -11,18 +11,34 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
-    # Each group on a computer of its own, all at once. One that fails does not stop the others.
-    name: ${{ matrix.group }} ${{ matrix.browser }}
+    # Each on a computer of its own, all at once: with `sandbox` 20, the most that GitHub gives a free account at a time.
+    # Each needs about two minutes before its first test. One that fails does not stop the others.
+    name: ${{ matrix.group }} ${{ matrix.browser }} ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        group: [python, cpp docs, package]
         include:
-          - { group: browsers, browser: chromium }
-          - { group: browsers, browser: firefox }
-          - { group: browsers, browser: webkit }
+          - { group: page docs package }
+          - { group: cpp_tests }
+          - { group: cpp_tidy }
+          - { group: python, part: 1/4 }
+          - { group: python, part: 2/4 }
+          - { group: python, part: 3/4 }
+          - { group: python, part: 4/4 }
+          - { group: slow, part: 1/6 }
+          - { group: slow, part: 2/6 }
+          - { group: slow, part: 3/6 }
+          - { group: slow, part: 4/6 }
+          - { group: slow, part: 5/6 }
+          - { group: slow, part: 6/6 }
+          - { group: browsers, browser: chromium, part: 1/2 }
+          - { group: browsers, browser: chromium, part: 2/2 }
+          - { group: browsers, browser: firefox, part: 1/2 }
+          - { group: browsers, browser: firefox, part: 2/2 }
+          - { group: browsers, browser: webkit, part: 1/2 }
+          - { group: browsers, browser: webkit, part: 2/2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,12 +52,13 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: tools/setup
       # The page first: some tests of the web program need it built.
-      - run: tools/check page
+      - run: cd page && npm ci --no-audit --no-fund && npm run build
       - run: cd page && npx playwright install --with-deps ${{ matrix.browser }}
         if: matrix.browser
       - run: tools/check ${{ matrix.group }}
         env:
           BROWSER: ${{ matrix.browser }}
+          PART: ${{ matrix.part }}
   sandbox:
     # Ubuntu 26.04 with ROS 2 and systemd: the ROS packages, the unit files, accounts and firewall.
     runs-on: ubuntu-24.04
