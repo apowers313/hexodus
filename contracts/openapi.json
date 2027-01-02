@@ -779,7 +779,7 @@
   "/api/v1/media": {
    "get": {
     "summary": "Get Media",
-    "description": "The pictures and videos on the robot, newest first.",
+    "description": "The pictures, videos and recordings on the robot, newest first.",
     "operationId": "get_media_api_v1_media_get",
     "responses": {
      "200": {
@@ -969,10 +969,129 @@
     ]
    }
   },
+  "/api/v1/recording": {
+   "get": {
+    "summary": "Get Recording",
+    "description": "Whether everything is being recorded, for how long, and why the last recording ended.",
+    "operationId": "get_recording_api_v1_recording_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecordingState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Record Everything",
+    "description": "Begins one file with color pictures, depth, lidar, motion sensor, servos, orders and events. It goes on\nwithout this client, until its time is up or its end is asked for.",
+    "operationId": "record_everything_api_v1_recording_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewRecording"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecordingState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
+  "/api/v1/recording/end": {
+   "post": {
+    "summary": "End Recording",
+    "description": "Ends the recording. Answered when its file is finished; without a recording nothing changes.",
+    "operationId": "end_recording_api_v1_recording_end_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecordingState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
   "/api/v1/media/{name}": {
    "get": {
     "summary": "Get Media File",
-    "description": "One picture or video. A part of it with the header Range.",
+    "description": "One picture, video or recording. A part of it with the header Range.",
     "operationId": "get_media_file_api_v1_media__name__get",
     "security": [
      {
@@ -989,7 +1108,7 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
        "title": "Name"
       }
      }
@@ -999,7 +1118,8 @@
       "description": "Successful Response",
       "content": {
        "image/jpeg": {},
-       "video/webm": {}
+       "video/webm": {},
+       "application/octet-stream": {}
       }
      },
      "default": {
@@ -1033,7 +1153,7 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
        "title": "Name"
       }
      }
@@ -1075,7 +1195,7 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+       "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
        "title": "Name"
       }
      }
@@ -1098,6 +1218,88 @@
       }
      }
     }
+   }
+  },
+  "/api/v1/replay": {
+   "get": {
+    "summary": "Get Replay",
+    "description": "Where a recording is that is played in place of a robot. A robot itself answers `not_found`.",
+    "operationId": "get_replay_api_v1_replay_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReplayState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Set Replay",
+    "description": "Pauses the recording that is played, lets it go on, or sends it to another place.",
+    "operationId": "set_replay_api_v1_replay_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetReplay"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReplayState"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
    }
   },
   "/api/v1/settings": {
@@ -2832,14 +3034,15 @@
     "properties": {
      "name": {
       "type": "string",
-      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
       "title": "Name"
      },
      "kind": {
       "type": "string",
       "enum": [
        "picture",
-       "video"
+       "video",
+       "recording"
       ],
       "title": "Kind"
      },
@@ -2864,7 +3067,7 @@
      "bytes"
     ],
     "title": "MediaFile",
-    "description": "A picture or video on the robot. `time` is left out when the clock was not set."
+    "description": "A picture, video or recording on the robot. `time` is left out when the clock was not set."
    },
    "MediaList": {
     "properties": {
@@ -3191,6 +3394,21 @@
     "title": "NewPassword",
     "type": "object"
    },
+   "NewRecording": {
+    "additionalProperties": false,
+    "description": "POST recording. Without `seconds` it goes on until POST recording/end, and for half an hour at most.",
+    "properties": {
+     "seconds": {
+      "default": null,
+      "maximum": 1800.0,
+      "minimum": 1,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "title": "NewRecording",
+    "type": "object"
+   },
    "NewVideo": {
     "additionalProperties": false,
     "description": "POST video. Without `seconds` it goes on until POST video/end, and for half an hour at most.",
@@ -3367,6 +3585,98 @@
      "runs"
     ],
     "title": "ProgramMeters"
+   },
+   "RecordingNow": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
+      "title": "Name"
+     },
+     "seconds": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Seconds"
+     },
+     "longest": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Longest"
+     },
+     "bytes": {
+      "type": "integer",
+      "title": "Bytes"
+     },
+     "pictures": {
+      "type": "integer",
+      "title": "Pictures"
+     },
+     "missed": {
+      "type": "integer",
+      "title": "Missed"
+     },
+     "waiting": {
+      "type": "boolean",
+      "title": "Waiting"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "seconds",
+     "longest",
+     "bytes",
+     "pictures",
+     "missed",
+     "waiting"
+    ],
+    "title": "RecordingNow"
+   },
+   "RecordingState": {
+    "properties": {
+     "recording": {
+      "$ref": "#/components/schemas/RecordingNow",
+      "title": "Recording"
+     },
+     "last": {
+      "$ref": "#/components/schemas/VideoEnd",
+      "title": "Last"
+     }
+    },
+    "type": "object",
+    "title": "RecordingState",
+    "description": "GET recording, and the answer of POST recording and POST recording/end."
+   },
+   "ReplayState": {
+    "properties": {
+     "at": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "At"
+     },
+     "length": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Length"
+     },
+     "paused": {
+      "type": "boolean",
+      "title": "Paused"
+     },
+     "time": {
+      "type": "string",
+      "title": "Time"
+     }
+    },
+    "type": "object",
+    "required": [
+     "at",
+     "length",
+     "paused",
+     "time"
+    ],
+    "title": "ReplayState",
+    "description": "GET replay, and the answer of POST replay: where the recording is that is played."
    },
    "RobotInfo": {
     "properties": {
@@ -3563,6 +3873,10 @@
       },
       "type": "object",
       "title": "Places"
+     },
+     "replay": {
+      "type": "string",
+      "title": "Replay"
      }
     },
     "type": "object",
@@ -3874,6 +4188,25 @@
      "seconds"
     ],
     "title": "SetLieDownAfter",
+    "type": "object"
+   },
+   "SetReplay": {
+    "additionalProperties": false,
+    "description": "POST replay. What is left out stays.",
+    "properties": {
+     "paused": {
+      "default": null,
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "at": {
+      "default": null,
+      "minimum": 0,
+      "title": "At",
+      "type": "number"
+     }
+    },
+    "title": "SetReplay",
     "type": "object"
    },
    "SetUp": {
@@ -4737,7 +5070,7 @@
     "properties": {
      "name": {
       "type": "string",
-      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
       "title": "Name"
      },
      "why": {
@@ -4762,7 +5095,7 @@
     "properties": {
      "name": {
       "type": "string",
-      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+      "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
       "title": "Name"
      },
      "seconds": {

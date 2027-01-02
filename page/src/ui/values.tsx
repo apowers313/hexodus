@@ -5,7 +5,7 @@ import { signalOf } from '../robot/live.ts';
 import { blind, bodyUnknown, other, stateWords, isDown, nameOf, numbered } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
 import { Facts } from './table.tsx';
-import { EndVideo } from './video.tsx';
+import { EndVideo, EVERYTHING } from './video.tsx';
 import { LIMITS, temps } from './temp.tsx';
 
 export type Topic = 'state' | 'signal' | 'video' | 'servo' | 'battery';
@@ -166,19 +166,22 @@ function useAbout(topic: Topic): About {
         ],
       };
     }
-    case 'video':
+    case 'video': {
+      const now = recorder.now();
       return {
-        title: 'Video',
-        value: clock(recorder.seconds() ?? 0),
+        title: now?.what === 'everything' ? 'Recording of everything' : 'Video',
+        value: clock(now?.seconds ?? 0),
         text: (
           <>
+            {now?.what === 'everything' && <p>{EVERYTHING}</p>}
             <p>Recording on the robot. It continues if you close this tab.</p>
-            <EndVideo done={() => app.pop(null)} />
+            <EndVideo everything={now?.what === 'everything'} done={() => app.pop(null)} />
           </>
         ),
         to: '/media',
         name: 'Media',
       };
+    }
     case 'servo': {
       const [title, top] = ['Warmest servo', warmest(app)];
       return top ? aboutServo(app, title, top) : { title, value: NONE };

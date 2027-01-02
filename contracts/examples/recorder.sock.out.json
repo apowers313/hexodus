@@ -6,6 +6,8 @@
   {"name": "picture", "error": null, "message": {"t": "done", "file": {"name": "picture-000007-20261230T211405Z.jpg", "kind": "picture", "bytes": 41000, "time": "2026-12-30T21:14:05Z"}}},
   {"name": "no video", "error": null, "message": {"t": "done", "video": {}}},
   {"name": "video", "error": null, "message": {"t": "done", "video": {"video": {"name": "video-000009-20261230T211500Z.webm", "seconds": 12.4, "longest": 1800, "waiting": false}, "last": {"name": "video-000008-20261230T211405Z.webm", "why": "time"}}}},
+  {"name": "no recording", "error": null, "message": {"t": "done", "recording": {}}},
+  {"name": "recording", "error": null, "message": {"t": "done", "recording": {"recording": {"name": "recording-000014-20270102T101500Z.mcap", "seconds": 12.4, "longest": 1800, "bytes": 18600000, "pictures": 181, "missed": 2, "waiting": false}, "last": {"name": "recording-000010-no-date.mcap", "why": "no_space"}}}},
   {"name": "refused", "error": null, "message": {"t": "refused", "error": "no_space", "message": "The card has too little free space."}},
   {"name": "refused without a code", "error": "bad_message", "message": {"t": "refused", "message": "no"}},
   {"name": "a file of another kind", "error": "bad_message", "message": {"t": "done", "file": {"name": "a.html", "kind": "page", "bytes": 1}}}

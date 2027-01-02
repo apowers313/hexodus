@@ -11,7 +11,7 @@ from typing import Any, Self
 from hexodus import aio
 from hexodus.errors import ConnectionLost, RobotError
 from hexodus.link import CLOSED
-from hexodus.model import Computer, Description, Event, Media, Moved, State, Velocity
+from hexodus.model import Computer, Description, Event, Media, Moved, Replay, State, Velocity
 from hexodus.sensors import Camera, Lidar, Sensor
 
 LOOK = 0.1  # seconds after which a thread that waits looks up: not every Ctrl-C, as that of a notebook, wakes it
@@ -210,7 +210,7 @@ class Robot:
         """The sensor named "scan"."""
         return self._robot.blocking_lidar()
 
-    # ------------------------------------------------------------ pictures and videos kept on the robot
+    # ------------------------------------------------------------ pictures, videos and recordings on the robot
 
     def media(self) -> Sequence[Media]:
         """Newest first. They are deleted on the page."""
@@ -229,8 +229,24 @@ class Robot:
         """Ends it, whoever began it, and returns when its file is finished. Without a video nothing changes."""
         self._wait(self._robot.end_video())
 
+    def record_everything(self, seconds: float | None = None) -> str:
+        """One file with color pictures, depth, lidar, motion sensor, servos, orders and events, also while the motors
+        are off. Returns its name when it has begun. It goes on without this program: for `seconds`, or until
+        end_recording() and for half an hour at most. Raises Refused, code "busy", while another one is made."""
+        return self._wait(self._robot.record_everything(seconds))
+
+    def end_recording(self) -> None:
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes."""
+        self._wait(self._robot.end_recording())
+
+    def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:
+        """Only for a recording that is played in place of a robot: pauses it, lets it go on, or sends it to a place
+        in seconds since its beginning. Without arguments it only says where the recording is. Raises Refused, code
+        "not_found", with a robot."""
+        return self._wait(self._robot.replay(paused=paused, at=at))
+
     def download(self, name: str, path: str) -> None:
-        """Copies a picture (JPEG) or video (WebM) to a file on this computer."""
+        """Copies a picture (JPEG), video (WebM) or recording (MCAP) to a file on this computer."""
         self._wait(self._robot.download(name, path))
 
     # ------------------------------------------------------------ stopping and driving

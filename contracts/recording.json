@@ -1152,6 +1152,250 @@
      "type": "number"
     }
    }
+  },
+  "/camera": {
+   "$defs": {
+    "Column": {
+     "properties": {
+      "name": {
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Name",
+       "type": "string"
+      },
+      "type": {
+       "enum": [
+        "f4",
+        "f8",
+        "u1",
+        "u2",
+        "u4",
+        "i1",
+        "i2",
+        "i4"
+       ],
+       "title": "Type",
+       "type": "string"
+      },
+      "count": {
+       "default": 1,
+       "maximum": 4096,
+       "minimum": 1,
+       "title": "Count",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "name",
+      "type"
+     ],
+     "title": "Column",
+     "type": "object"
+    },
+    "Lens": {
+     "properties": {
+      "fx": {
+       "title": "Fx",
+       "type": "number"
+      },
+      "fy": {
+       "title": "Fy",
+       "type": "number"
+      },
+      "cx": {
+       "title": "Cx",
+       "type": "number"
+      },
+      "cy": {
+       "title": "Cy",
+       "type": "number"
+      },
+      "distortion": {
+       "items": {
+        "type": "number"
+       },
+       "title": "Distortion",
+       "type": "array"
+      }
+     },
+     "required": [
+      "fx",
+      "fy",
+      "cx",
+      "cy",
+      "distortion"
+     ],
+     "title": "Lens",
+     "type": "object"
+    },
+    "LibraryFacts": {
+     "description": "What the library of the camera's maker says of the pictures, as it says it. The units are not known.",
+     "properties": {
+      "rgb_exposure": {
+       "title": "Rgb Exposure",
+       "type": "integer"
+      },
+      "capture_timestamp": {
+       "title": "Capture Timestamp",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "rgb_exposure",
+      "capture_timestamp"
+     ],
+     "title": "LibraryFacts",
+     "type": "object"
+    },
+    "Part": {
+     "description": "What the bytes of one part are. Parts follow the line in the order of the list, without gaps.",
+     "properties": {
+      "kind": {
+       "pattern": "^[a-z][a-z0-9_]{0,39}$",
+       "title": "Kind",
+       "type": "string"
+      },
+      "as": {
+       "enum": [
+        "raw",
+        "jpeg",
+        "png",
+        "table"
+       ],
+       "title": "As",
+       "type": "string"
+      },
+      "bytes": {
+       "maximum": 8388608,
+       "minimum": 0,
+       "title": "Bytes",
+       "type": "integer"
+      },
+      "width": {
+       "default": null,
+       "maximum": 8388608,
+       "minimum": 0,
+       "title": "Width",
+       "type": "integer"
+      },
+      "height": {
+       "default": null,
+       "maximum": 8388608,
+       "minimum": 0,
+       "title": "Height",
+       "type": "integer"
+      },
+      "lens": {
+       "$ref": "#/$defs/Lens",
+       "default": null
+      },
+      "rows": {
+       "default": null,
+       "maximum": 8388608,
+       "minimum": 0,
+       "title": "Rows",
+       "type": "integer"
+      },
+      "columns": {
+       "default": null,
+       "items": {
+        "$ref": "#/$defs/Column"
+       },
+       "title": "Columns",
+       "type": "array"
+      },
+      "by": {
+       "default": null,
+       "enum": [
+        "cuda",
+        "cpu"
+       ],
+       "title": "By",
+       "type": "string"
+      },
+      "count": {
+       "default": null,
+       "maximum": 8388608,
+       "minimum": 0,
+       "title": "Count",
+       "type": "integer"
+      },
+      "first_angle": {
+       "default": null,
+       "title": "First Angle",
+       "type": "number"
+      },
+      "step": {
+       "default": null,
+       "title": "Step",
+       "type": "number"
+      },
+      "seconds": {
+       "default": null,
+       "minimum": 0,
+       "title": "Seconds",
+       "type": "number"
+      }
+     },
+     "required": [
+      "kind",
+      "as",
+      "bytes"
+     ],
+     "title": "Part",
+     "type": "object"
+    }
+   },
+   "properties": {
+    "number": {
+     "maximum": 9007199254740991,
+     "minimum": 0,
+     "title": "Number",
+     "type": "integer"
+    },
+    "now": {
+     "minimum": 0,
+     "title": "Now",
+     "type": "number"
+    },
+    "taken": {
+     "minimum": 0,
+     "title": "Taken",
+     "type": "number"
+    },
+    "frame": {
+     "title": "Frame",
+     "type": "string"
+    },
+    "library": {
+     "$ref": "#/$defs/LibraryFacts",
+     "default": null,
+     "title": "Library"
+    },
+    "parts": {
+     "items": {
+      "$ref": "#/$defs/Part"
+     },
+     "maxItems": 8,
+     "minItems": 1,
+     "title": "Parts",
+     "type": "array"
+    }
+   },
+   "required": [
+    "number",
+    "now",
+    "taken",
+    "frame",
+    "parts"
+   ],
+   "title": "SensorItem",
+   "type": "object"
+  },
+  "/camera/color": {
+   "ros2msg": "sensor_msgs/msg/CompressedImage"
+  },
+  "/camera/depth": {
+   "ros2msg": "sensor_msgs/msg/Image"
   }
  }
 }

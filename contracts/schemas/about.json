@@ -415,6 +415,10 @@
      "title": "Places",
      "type": "object",
      "additionalProperties": false
+    },
+    "replay": {
+     "title": "Replay",
+     "type": "string"
     }
    },
    "required": [

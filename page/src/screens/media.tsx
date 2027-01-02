@@ -12,9 +12,11 @@ import { useMedia } from '../ui/look.ts';
 import { Over } from '../ui/over.tsx';
 import { Sign } from '../ui/signs.tsx';
 import { Facts, FarEnd } from '../ui/table.tsx';
+import { EVERYTHING, RecordEverything } from '../ui/video.tsx';
 import './media.css';
 
-const kindText = (file: MediaFile) => (file.kind === 'video' ? 'Video' : 'Photo');
+const KINDS = { video: 'Video', picture: 'Photo', recording: 'Recording' };
+const kindText = (file: MediaFile) => KINDS[file.kind];
 const askMedia = () => api.media();
 
 /** `name`: the one that is shown, from the address; without one the newest, and in a narrow window none */
@@ -28,13 +30,15 @@ export function Media({ name }: { name: string }) {
 
   const [as, setAs] = useState(() => (localStorage.getItem('media') === 'list' ? 'list' : 'grid'));
   const narrow = useMedia('(max-width: 760px)');
-  const now = recorder.state?.video?.name;
-  useEffect(again, [again, now]); // a video began or ended
+  const film = recorder.state?.video?.name;
+  const all = recorder.all?.recording;
+  useEffect(again, [again, film, all?.name]); // something began or ended
+  const isNow = (f: MediaFile) => f.name === film || f.name === all?.name;
 
   const files = (list?.files ?? []).filter((f) => !deleted.includes(f.name));
   const one = name ? files.find((f) => f.name === name) : narrow ? undefined : files[0];
   const show = (file: MediaFile) => go(`/media/${file.name}`);
-  const picked = files.filter((f) => ticked.includes(f.name) && f.name !== now);
+  const picked = files.filter((f) => ticked.includes(f.name) && !isNow(f));
   const remove = (near: HTMLElement, gone: MediaFile[]) => {
     const [first] = gone;
     if (!first) return;
@@ -58,26 +62,36 @@ export function Media({ name }: { name: string }) {
       <input
         type="checkbox"
         aria-label={`Select ${kindText(f)} ${whenText(f.time)}`}
-        disabled={f.name === now}
-        checked={ticked.includes(f.name) && f.name !== now}
+        disabled={isNow(f)}
+        checked={ticked.includes(f.name) && !isNow(f)}
         onChange={(e) => setTicked((old) => (e.target.checked ? [...old, f.name] : old.filter((n) => n !== f.name)))}
       />
     </label>
   );
   const wrong = trouble || unread;
-  const ended = recorder.state && !now && endedText(recorder.state);
-  const chosen = one && <Chosen key={one.name} file={one} recording={one.name === now} remove={remove} />;
+  const ended = [!film && recorder.state, !all && recorder.all].flatMap((s) => (s ? endedText(s) || [] : []));
+  const chosen = one && <Chosen key={one.name} file={one} recording={isNow(one)} remove={remove} />;
   return (
     <div className="media">
       <div className="headrow">
         <h1>Media</h1>
+        <RecordEverything />
         {list && (
           <span className="storage">
             <small>Storage</small> {bytes(list.room)} free
           </span>
         )}
       </div>
-      {ended && <p className="soft">{ended}</p>}
+      <p className="soft">
+        {all
+          ? `Recording everything: ${all.pictures} pictures, ${bytes(all.bytes)}${all.missed ? `, ${all.missed} pictures missed` : ''}${all.waiting ? ', the camera sends nothing now' : ''}`
+          : `Everything: ${EVERYTHING}`}
+      </p>
+      {ended.map((text) => (
+        <p className="soft" key={text}>
+          {text}
+        </p>
+      ))}
       {wrong && (
         <p className="err" role="alert">
           {wrong}
@@ -118,10 +132,11 @@ export function Media({ name }: { name: string }) {
                   <li key={f.name} aria-current={f === one ? 'true' : undefined}>
                     <button type="button" aria-label={`${kindText(f)}, ${whenText(f.time)}`} onClick={() => show(f)}>
                       <span className="pic">
-                        <img src={coverUrl(f.name)} alt="" loading="lazy" />
-                        {f.kind === 'video' && (
+                        {f.kind !== 'recording' && <img src={coverUrl(f.name)} alt="" loading="lazy" />}
+                        {f.kind === 'recording' && <span className="all">Everything</span>}
+                        {f.kind !== 'picture' && (
                           <span className="len">
-                            <Sign name="video" /> {f.name === now ? 'Recording...' : f.seconds !== undefined && lengthText(f.seconds)}
+                            <Sign name="video" /> {isNow(f) ? 'Recording...' : f.seconds !== undefined && lengthText(f.seconds)}
                           </span>
                         )}
                       </span>
@@ -149,8 +164,8 @@ export function Media({ name }: { name: string }) {
                         <td>{tick(f)}</td>
                         <th scope="row"><button type="button">{kindText(f)}</button></th>
                         <td>{whenText(f.time)}</td>
-                        <td className="n">{f.name === now ? 'Recording...' : f.seconds === undefined ? '-' : lengthText(f.seconds)}</td>
-                        <td className="n">{f.name === now ? '-' : bytes(f.bytes)}</td>
+                        <td className="n">{isNow(f) ? 'Recording...' : f.seconds === undefined ? '-' : lengthText(f.seconds)}</td>
+                        <td className="n">{isNow(f) ? '-' : bytes(f.bytes)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -214,6 +229,14 @@ function Chosen({ file, recording, remove }: One) {
 }
 function Shown({ file, recording }: { file: MediaFile; recording: boolean }) {
   const [failed, setFailed] = useState(false);
+  if (file.kind === 'recording')
+    return (
+      <p>
+        {recording
+          ? 'Recording in progress. You can download it when it ends.'
+          : 'This page cannot play a recording of everything. Download it, and open it on your computer: the guide to recordings says how.'}
+      </p>
+    );
   if (recording) return <p>Recording in progress. You can play it when it ends.</p>;
   if (failed) return <p className="err">Can't show this here. Download it instead, or check the connection.</p>;
   return (

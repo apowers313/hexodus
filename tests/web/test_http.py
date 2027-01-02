@@ -36,6 +36,8 @@ ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "GET /robot/model", "POST /stop",
     "GET /sensors/{name}/{kind}",
     "POST /media/picture", "GET /video", "POST /video", "POST /video/end", "GET /meters",
+    "GET /recording", "POST /recording", "POST /recording/end",
+    "GET /replay", "POST /replay",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login", "POST /setup"}
 

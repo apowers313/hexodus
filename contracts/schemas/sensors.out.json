@@ -75,6 +75,25 @@
    "title": "Lens",
    "type": "object"
   },
+  "LibraryFacts": {
+   "description": "What the library of the camera's maker says of the pictures, as it says it. The units are not known.",
+   "properties": {
+    "rgb_exposure": {
+     "title": "Rgb Exposure",
+     "type": "integer"
+    },
+    "capture_timestamp": {
+     "title": "Capture Timestamp",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "rgb_exposure",
+    "capture_timestamp"
+   ],
+   "title": "LibraryFacts",
+   "type": "object"
+  },
   "Part": {
    "description": "What the bytes of one part are. Parts follow the line in the order of the list, without gaps.",
    "properties": {
@@ -209,6 +228,10 @@
     "frame": {
      "title": "Frame",
      "type": "string"
+    },
+    "library": {
+     "$ref": "#/$defs/LibraryFacts",
+     "title": "Library"
     },
     "parts": {
      "items": {

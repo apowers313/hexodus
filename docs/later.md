@@ -53,6 +53,11 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - Whether every leg goes back to its target after button K2 was held for a moment, on the stand. A joint that K2 left less than `blocked_at` from its target gets that target again only while another one is farther away; arming keeps it as it is.
 - How old the positions of the joints get while the robot walks and its arm moves: on the stand, walk ahead at 0.1 m/s and turn all five joints of the arm to and fro for a minute, with `tests/board/check.py` beside it. In the simulator a joint that moves was up to 0.7 s old and one at rest 1.4 s. The rule for blocked joints needs three readings within a step cycle, 2.4 s, so a joint at rest may then be judged late. Promised are 0.25 and 0.75 s, and only for an arm at rest. If the robot shows the same, legs have to be read before the arm.
 - How long the camera needs from the exposure to the picture in the computer: a running clock in the picture. Until it is subtracted in `camera/sources/aurora930/adapter.cpp`, `taken` of a picture is the time of its arrival.
+- Recording everything, for ten minutes, half of them walking, with the camera at its full rate. Only calculated so far:
+  - Processor time and memory of the recorder. Its unit may take 90 MiB; a file holds its index in memory until it ends, so look again after 30 minutes.
+  - Bytes a second on the card, and `missed` of `GET recording`. Is the card too slow, give up depth at every second picture first.
+  - That no round of the safety program and no plan is later than without it: `tests/board/check.py`.
+  - Whether `library` of a picture is filled, and in which units: does `capture_timestamp` count evenly with the pictures, and does `rgb_exposure` change when the light does? If it is a clock of the camera, it can tell the time of the exposure. The camera's adapter must be compiled again on the robot first.
 - How long `ros2 launch` needs until the ROS bridge runs, on a busy computer. Then the bridge can have a watchdog of systemd like the other programs. Until then a bridge that hangs loses control, so the robot settles, but only **Restart programs** or the administrator starts it again.
 - Whether the walking program is ever silent for more than a moment under full load. After 10 s systemd ends it. On a PC, beside three busy programs on its core and behind all of them, it was silent for 1.3 s at most; the card and the memory of the robot were not tried.
 - A leg joint that swings by less than about 8 degrees does not always stop the robot when it is held: the hips in a walk to the side, a middle leg at 0.02 m/s (calculated). Find out on the stand how hard such a servo then pushes and how warm it gets.
@@ -132,6 +137,7 @@ If a movement stutters, the commit "One implementation of connection and movemen
 
 - A stop to hold in the hand that needs no network: every button of the wireless gamepad stops, none drives. Try first, on a stand, whether the control board itself reacts to the gamepad.
 - Build a release for the Jetson on another computer or at GitHub, so that the robot need not run for it.
+- Play a recording from the robot's own page, without a computer that has this project. Today the file is downloaded and played there.
 - More meters, each left out for a reason:
   - Memory that the GPU uses: only the administrator may read it, and it is part of the computer's memory.
   - Wear of the memory card: these cards do not tell it. The page shows how much is written instead.

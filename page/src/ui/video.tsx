@@ -8,8 +8,40 @@ import { Button, Seg } from './buttons.tsx';
 import { kept } from './look.ts';
 import { Sign } from './signs.tsx';
 
-export function EndVideo({ done }: { done?: () => void }) {
+/** What a recording of everything shows of a home, said wherever one can be begun or ended. */
+export const EVERYTHING =
+  'Camera pictures with depth, lidar, motion sensor, all servos, orders and events. It shows your home and who is in it. ' +
+  'It stays on the robot until you delete it.';
+
+/** Starts a recording of everything, or ends the one that is being made. */
+export function RecordEverything({ done }: { done?: () => void }) {
+  const { recorder, live, view } = useApp();
+  const [busy, setBusy] = useState(false);
+  const going = recorder.all?.recording !== undefined;
+  const why = blind(view) ? 'No connection' : '';
+  const act = () => {
+    setBusy(true);
+    void (going ? api.endRecording() : api.recordEverything())
+      .then(
+        (state) => {
+          recorder.tellAll(state);
+          live.note(going ? 'Recording saved' : 'Recording everything');
+          done?.();
+        },
+        (e: unknown) => live.note(said(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Button look={going ? 'main' : ''} why={why} busy={busy} act={act}>
+      {going ? 'Stop recording' : 'Record everything'}
+    </Button>
+  );
+}
+
+export function EndVideo({ done, everything = false }: { done?: () => void; everything?: boolean }) {
   const { busy, end, why } = useEnd(done);
+  if (everything) return <RecordEverything done={done} />;
   return (
     <Button look="main" why={why} busy={busy} act={end}>
       Stop recording
@@ -43,9 +75,12 @@ const longest = () => kept('videoLength', LENGTHS);
 export function VideoLength() {
   const [now, setNow] = useState(longest);
   return (
+    <>
     <Seg label="Video length" now={now}
       choose={(next) => { localStorage.setItem('videoLength', next); setNow(next); }}
       list={LENGTHS.map((value) => ({ value, text: value ? `${Number(value) / 60} min` : 'Until stopped' }))} />
+    <RecordEverything />
+    </>
   ); // prettier-ignore
 }
 

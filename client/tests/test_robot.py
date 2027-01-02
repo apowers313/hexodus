@@ -943,6 +943,16 @@ def test_a_silent_sensor_raises_pythons_own_error(robot: Robot, real: SimulatedR
         next(scans)
 
 
+def test_everything_is_recorded_until_it_is_ended(scripted: Robot, script: Script) -> None:
+    name = "recording-000003-no-date.mcap"
+    script.pages["recording"] = {"recording": {"name": name, "seconds": 0.0}}
+    assert scripted.record_everything(20) == name
+    assert script.asked[-1] == ("recording", {"seconds": 20})
+    script.pages["recording/end"] = {}
+    scripted.end_recording()
+    assert script.asked[-1][0] == "recording/end"
+
+
 def test_pictures_and_videos_on_the_robot(scripted: Robot, script: Script, tmp_path: Path) -> None:
     picture = {"name": "picture-000001-20261230T211405Z.jpg", "kind": "picture", "bytes": 4}
     picture |= {"time": "2026-12-30T21:14:05Z"}
