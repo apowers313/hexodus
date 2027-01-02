@@ -12,8 +12,8 @@ const bars = (page: Page) => page.locator('[data-path=mark] .bars').last();
 const ordered = (server: FakeServer) => JSON.stringify(server.robot.commanded);
 const looks = async (page: Page) => {
   await page.getByRole('button', { name: 'Pick up from the floor' }).click();
-  await expect(grab(page)).toHaveText(/^Hold to grab/);
-  await expect(bars(page)).toBeVisible();
+  await expect(grab(page)).toHaveText(/^Press on the thing/);
+  await expect(page.locator('[data-path=mark] .bars')).toHaveCount(0); // no bars where nobody pressed
 };
 /** Where the page shows this place of the floor, so high over it. */
 async function shown(page: Page, { robot }: FakeServer, ahead: number, left: number, high = 0.02): Promise<Point> {
@@ -26,6 +26,12 @@ async function shown(page: Page, { robot }: FakeServer, ahead: number, left: num
     return [p.x, p.y] as [number, number];
   }, [u / (2 * LENS.cx), v / (2 * LENS.cy)] as const);
 } // prettier-ignore
+/** Presses on this place of the floor, and the button offers to grab there. */
+const marks = async (page: Page, server: FakeServer, ahead = 0.2, left = 0) => {
+  await page.mouse.click(...(await shown(page, server, ahead, left)));
+  await expect(bars(page)).toBeVisible();
+  await expect(grab(page)).toHaveText(/^Hold to grab/);
+};
 
 test('a press on the thing, and one hold: it is taken, and put down elsewhere the same way', async ({
   page,
@@ -75,8 +81,8 @@ test('with the keys: P looks at the floor, B is held, and letting go stops', asy
   await page.keyboard.press('b');
   await expect(page.locator('.toast')).toHaveText('Press P first, to look at the floor');
   await page.keyboard.press('p');
-  await expect(bars(page)).toBeVisible();
-  await expect(grab(page)).toHaveText(/^Hold to grab/);
+  await expect(grab(page)).toHaveText(/^Press on the thing/);
+  await marks(page, server);
   await page.keyboard.down('b');
   await expect(grab(page)).toHaveText(/^Going down/);
   await page.keyboard.up('b');
@@ -123,6 +129,7 @@ for (const [what, ends] of [
     await open('/', 'standing', { controls: 'joysticks' });
     await keepStanding(page);
     await looks(page);
+    await marks(page, server);
     await page.mouse.move(...(await middle(page, 'Hold to grab')));
     await page.mouse.down();
     await expect(grab(page)).toHaveClass(/\bon\b/);
@@ -138,6 +145,7 @@ test('Esc is STOP while the button is held', async ({ page, open, server }) => {
   await open('/', 'standing', { controls: 'joysticks' });
   await keepStanding(page);
   await looks(page);
+  await marks(page, server);
   await page.mouse.move(...(await middle(page, 'Hold to grab')));
   await page.mouse.down();
   await expect(grab(page)).toHaveClass(/\bon\b/);
@@ -153,6 +161,7 @@ test.describe('with fingers', () => {
     await open('/', 'standing', { controls: 'joysticks' });
     await keepStanding(page);
     await looks(page);
+    await marks(page, server);
     const finger = await glass(page);
     await finger.down(1, await middle(page, 'Hold to grab'));
     await expect(grab(page)).toHaveClass(/\bon\b/);
@@ -166,11 +175,12 @@ test.describe('with fingers', () => {
 
   for (const controls of ['joysticks', 'keyboard'] as const)
     for (const large of [false, true])
-      test(`one row in every window, ${controls}${large ? ', large text' : ''}`, async ({ page, open }) => {
+      test(`one row in every window, ${controls}${large ? ', large text' : ''}`, async ({ page, open, server }) => {
         await open('/', 'standing', { controls });
         await keepStanding(page);
         if (large) await page.evaluate(() => (document.documentElement.dataset['text'] = 'large'));
         await looks(page);
+        await marks(page, server);
         for (const [width, height] of [[390, 844], [390, 664], [360, 640], [320, 568], [844, 390], [667, 375], [768, 1024], [1180, 820]] as const) {
           await page.setViewportSize({ width, height });
           await pass(300);
@@ -201,6 +211,7 @@ test.describe('with fingers', () => {
     await open('/', 'standing', { controls: 'joysticks' });
     await keepStanding(page);
     await looks(page);
+    await marks(page, server);
     await page.mouse.move(...(await middle(page, 'Hold to grab')));
     await page.mouse.down();
     await expect.poll(() => server.robot.gripped).toBe(true);

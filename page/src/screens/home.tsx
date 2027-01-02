@@ -157,6 +157,9 @@ export function Home() {
   // when it changed: age is read while drawing, and React may throw such a drawing away but remember that it was told.
   const [sees, scans] = [!camera || seeing === 'live', healthOf(scan, blind(view), pace) === 'live'];
   useEffect(() => controls.see(sees, scans));
+  useEffect(() => {
+    controls.take.sees(camera && picture?.lens && { frame: camera.frame, lens: picture.lens, high: picture.height ?? 400 });
+  }); // prettier-ignore
   useEffect(() => () => controls.see(true, true), [controls]);
   // leaving the screen is letting go
   useEffect(() => () => controls.letGoAll(), [controls]);

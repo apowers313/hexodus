@@ -266,10 +266,10 @@ export class Controls {
 
   readonly robot: Session['live'];
   private readonly info: RobotInfo;
-  private readonly shape: Session['shape'];
+  readonly shape: Session['shape'];
   private readonly now: () => number;
   private readonly watchers = new Set<() => void>();
-  private readonly joints: string[];
+  readonly joints: string[];
   private readonly grip: string | undefined;
   /** what each joystick does */
   readonly sticks: ReturnType<typeof sticksOf>;

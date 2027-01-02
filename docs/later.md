@@ -126,9 +126,13 @@ the stand over a board at the height of the floor, then standing on the floor, w
 
 - How well the bars match the floor: press on a small mark 15, 20 and 25 cm ahead, in the middle and at both sides, lower the open hand, and measure how far the middle of the jaws is from the mark.
   The bars leave out the bending of the lens, and trust the place of the camera on the hand, the zero of every servo and the height of the body. More than 1 cm off is too much: then correct the picture by the numbers of the lens first.
+- Whether the camera, looking at the floor, shows a thing half a meter ahead and the near edge of the reach at once, and whether anything of the robot hides a part of it.
+- How well a thing is found by its color (`page/src/ui/thing.ts`): press on the front edge, the middle and the back edge of a block, a pen and something patterned or shiny, on the floors
+  of the home, by day and by lamplight, and look whether the bars stand across its middle each time. A thing of the color of the floor is not found; the range of the same camera could tell it.
+  In drawn pictures the middle is at most 1 cm off, and across the jaws 2 mm in nine of ten presses, 3 mm at worst. A thing 4 cm wide that stands diagonally leaves the leaning jaws no more than that.
 - How far the hand sags, stretched out, empty and with 50 g: the height of the jaws over the floor against what the page reckons. `SAGS` in `page/src/ui/take.ts` is 13 mm, a guess.
 - Whether the servos notice a touch: lower the hand onto a book and onto a cup, and look whether the page says "Touched something", how late, and how hard the hand presses by then. It goes by angles that no
-  longer follow, five reports long (`STALLED`, `STILL`); the servos do not report force.
+  longer follow, five reports long (`STALLED`, `STILL`), and longer while the robot has not heard yet where to go (`UNHEARD`); the servos do not report force.
 - Whether "Holding" is true with a pen, a block and something soft, and whether "Nothing taken" is said with nothing.
 - How far hand and legs still go after the button is let go, and after the Wi-Fi is switched off.
 - The four joysticks pushed to the rim: full speed of the legs and of the hand, with the gentle start, on the floor the robot will walk on. Before, a joystick began at half of it.

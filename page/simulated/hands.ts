@@ -31,9 +31,11 @@ export async function enter(page: Page) {
   await button(page, 'Continue').click();
   await expect(state(page)).toContainText('Motors off');
 }
-/** Presses again when the robot says so: it refuses an order from a page that showed it as it was too long ago. */
+/** Presses again when it is told so: an order is refused while the connection is slow, or from a page that showed the robot as it was too long ago. */
 async function ask(page: Page, what: 'Stand up' | 'Lie down', end: RegExp) {
-  const late = page.locator('.toast', { hasText: 'The command reached the robot too late.' });
+  const late = page.locator('.toast', {
+    hasText: /^(The command reached the robot too late|Connection too slow to drive)/,
+  });
   for (;;) {
     await turn(page, what);
     await expect(state(page).filter({ hasText: end }).or(late).first()).toBeVisible();
