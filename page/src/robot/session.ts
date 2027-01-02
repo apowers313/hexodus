@@ -129,7 +129,7 @@ export async function begin(told: Told): Promise<Session> {
     else sessionStorage.removeItem('stop');
   });
   live.start();
-  if (unconfirmed) live.stop();
+  if (unconfirmed && !info.replay) live.stop(); // at this address there may have been a robot before
   if (sessionStorage.getItem('back')) live.note('Reconnected');
   sessionStorage.removeItem('back');
   live.setVisible(!document.hidden);

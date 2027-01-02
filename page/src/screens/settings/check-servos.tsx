@@ -9,6 +9,7 @@ import { said } from '../../ui/asked.ts';
 import { Button, Hold } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
 import { Facts, Result, Table } from '../../ui/table.tsx';
+import { RECORDED } from '../../ui/shut-down.tsx';
 import { temps } from '../../ui/temp.tsx';
 import { whyNotNow } from './restart.tsx';
 
@@ -90,7 +91,7 @@ function LastCheck({ check, again }: { check: SelfCheck; again: () => void }) {
 }
 
 export function CheckServos() {
-  const { state, live, view } = useApp();
+  const { state, live, view, info } = useApp();
   const [check, setCheck] = useState<SelfCheck>();
   const [wrong, setWrong] = useState('');
   const [asked, ask] = useState(0);
@@ -165,7 +166,7 @@ export function CheckServos() {
         ) : (
           <Hold
             ask="Start the check"
-            why={stopped ? 'Clear the stop first' : ready ? '' : 'Lie down first'}
+            why={info.replay ? RECORDED : stopped ? 'Clear the stop first' : ready ? '' : 'Lie down first'}
             act={() => void start()}
           >
             Hold to start

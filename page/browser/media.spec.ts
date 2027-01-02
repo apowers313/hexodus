@@ -1,7 +1,7 @@
 // Photos and videos: the robot keeps them, the page takes, shows, downloads and deletes them.
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, pass, plays, test, goTo } from './setup.ts';
+import { expect, goTo, menuOf, pass, plays, test } from './setup.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const inMedia = (page: Page) => page.getByRole('region', { name: 'Photos and videos' }).getByRole('listitem');
@@ -89,6 +89,40 @@ test('a recording that is played says that it is no robot, and can be paused', a
   expect(server.replay).toMatchObject({ at: 30, paused: true });
   await expect(button(page, 'STOP')).toHaveCount(0);
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+] as const)
+  test(`a recording that is played has nothing to stop or to steer, at ${width} x ${height}`, async ({
+    page,
+    open,
+    server,
+  }) => {
+    await page.setViewportSize({ width, height });
+    server.robot.info.replay = 'recording-000001-20270102T101500Z.mcap';
+    server.replay = { at: 3, length: 60, paused: false, time: '2027-01-02T10:15:03Z' };
+    const movers = page.locator('[data-act], [data-go], .stick, .posture, .stop, .stop2, .next, .msg .act, .movers .b');
+    for (const state of ['program', 'stopped']) {
+      for (const path of ['/robot/limb_elbow', '/']) {
+        await open(path, state); // on a robot both keys are Stop now
+        await expect(page.locator('.bar .st strong')).toContainText(
+          state === 'program' ? 'Walking forward' : 'Stopped',
+        );
+        for (const key of ['Escape', ' ', 'w', '7', 'n', 'p', 'b', '?']) await page.keyboard.press(key);
+        await pass(3000); // a Stop that nobody confirms is told after 2 s
+        expect(server.stopsReceived).toBe(0);
+        await expect(movers).toHaveCount(0);
+        await expect(page.getByText('Robot may still be moving')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      }
+    }
+    const last = (await menuOf(page)).getByRole('button', { name: 'Shut down...' });
+    await expect(last).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape'); // closes what is open, as everywhere
+    await expect(page.locator('#pop')).toHaveCount(0);
+    expect(server.stopsReceived).toBe(0);
+  });
 
 test('says why a video ended, and why nothing was taken', async ({ page, open, server }) => {
   await open('/', 'lying');

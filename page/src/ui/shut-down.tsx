@@ -9,12 +9,15 @@ import { type App, useApp } from './app.ts';
 import { said } from './asked.ts';
 import { postureWhy } from './posture.tsx';
 
+/** Why a button under Settings does nothing in a replay. */
+export const RECORDED = 'This is a recording, not the robot';
 class NotDown extends Error {}
 const lies = (state: State) => state.status !== 'lying_down' && (isDown(state) || state.supply === 'off');
 
 /** Why the robot cannot be shut down now; empty when it can. */
 export function whyOn(app: App): string {
   const { view, state } = app;
+  if (app.info.replay) return RECORDED;
   if (blind(view) || !state) return 'No connection';
   const by = other(view);
   if (by) return `${by.name} is in control`;

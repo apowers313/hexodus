@@ -174,7 +174,7 @@ export function PanelModel({ shape, leads, old, fail }: PanelModelProps) {
 export function ServosModel({ shape, chosen, choose, children, fail }: ServosModelProps) {
   const { info, pop } = useApp();
   const [controls, { limit }] = useControls();
-  const hand = controls.hand && controls.blocked('arm-drag');
+  const hand = info.replay ? undefined : controls.hand && controls.blocked('arm-drag');
   const {
     host, robot, model, there, why: no,
   } = useServos({ shape, chosen, hand, press: choose, ground: 'var(--panel)', fail }); // prettier-ignore

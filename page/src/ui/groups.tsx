@@ -48,7 +48,7 @@ export function Act({
   const app = useApp();
   const [controls, shown] = useControls();
   const act = controls.act(id);
-  if (!act) return null;
+  if (!act || app.info.replay) return null;
   const on = shown.on.includes(id);
   const can = ready(app, actionOf(id)) && !slow(app.view);
   const off = !on && (!can || controls.why(id) !== '');
@@ -79,6 +79,7 @@ export function Go({ id, name, keyName, here }: { id: string; name: string; keyN
   const on = shown.on.includes(id);
   const can = ready(app, actionOf(id)) && !slow(app.view);
   const off = !on && (!can || (!id.startsWith('go-') && controls.why(id) !== ''));
+  if (app.info.replay) return null;
   return (
     <button
       type="button"
