@@ -660,7 +660,9 @@ def test_settings_that_the_new_release_would_refuse(computer: Computer, shop: Ca
     assert found.running() == "1.2.0"
 
 
-@pytest.mark.parametrize("asked", [{"t": "install", "version": "1.3.0"}, {"t": "go_back"}, {"t": "restart"}])
+@pytest.mark.parametrize(
+    "asked", [{"t": "install", "version": "1.3.0"}, {"t": "go_back"}, {"t": "restart"}, {"t": "power_off"}]
+)
 def test_nothing_happens_without_the_guards_yes(
     computer: Computer, shop: Callable[..., None], asked: dict[str, str]
 ) -> None:
@@ -966,6 +968,26 @@ def test_the_programs_start_again_on_request(computer: Computer) -> None:
     assert found.running() == "1.2.0"
     done = [call.split()[1] for call in computer.calls() if call.startswith("systemctl")]
     assert done == ["stop", "daemon-reload", "start"]
+
+
+def test_the_computer_is_shut_down_on_request(computer: Computer) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+    assert ask(computer, {"t": "power_off"}).ok
+    assert [call for call in computer.calls() if call.startswith("systemctl")] == ["systemctl poweroff --no-block"]
+
+
+def test_a_shutdown_that_fails_is_told_afterward(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+
+    def fails(*_: str) -> None:
+        raise OSError("no systemd here")
+
+    monkeypatch.setattr(update, "run", fails)
+    assert ask(computer, {"t": "power_off"}).ok  # accepted, before it is tried
+    last = status(computer).last
+    assert last and (last.action, last.ok, last.message) == ("power_off", False, "no systemd here")
 
 
 def test_no_internet(computer: Computer) -> None:

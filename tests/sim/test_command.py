@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from hexodus import Refused
+from hexodus import Refused, Robot
 from hexodus.robot import AssistantRobot
 from patience import HANG, until
 from rospider_os.sim import Simulation
@@ -40,6 +40,13 @@ def _read_to(process: subprocess.Popen[str], text: str) -> str:
     return said
 
 
+def _env(process: subprocess.Popen[str]) -> dict[str, str]:
+    """What it gives its programs."""
+    tasks = Path(f"/proc/{process.pid}/task").iterdir()
+    child = " ".join((task / "children").read_text() for task in tasks).split()[0]
+    return dict(line.split("=", 1) for line in Path(f"/proc/{child}/environ").read_text().split("\0") if "=" in line)
+
+
 def test_it_tells_that_a_gait_is_broken(tmp_path: Path) -> None:
     gait, folder = tmp_path / "gait", tmp_path / "robot"
     gait.mkdir()
@@ -54,14 +61,21 @@ def test_it_tells_that_a_gait_is_broken(tmp_path: Path) -> None:
 
 def test_closing_the_terminal_ends_it_in_order() -> None:
     with _start("--no-physics") as process:
-        tasks = Path(f"/proc/{process.pid}/task").iterdir()
-        child = " ".join((task / "children").read_text() for task in tasks).split()[0]
-        env = Path(f"/proc/{child}/environ").read_text().split("\0")
-        places = [Path(e.partition("=")[2]) for e in env if e.startswith(("HEXODUS_RUN=", "HEXODUS_VAR="))]
-        assert len(places) == 2 and all(place.exists() for place in places)
+        env = _env(process)
+        places = [Path(env["HEXODUS_RUN"]), Path(env["HEXODUS_VAR"])]
+        assert all(place.exists() for place in places)
         process.send_signal(signal.SIGHUP)
         assert process.wait(HANG) == 0
         assert not any(place.exists() for place in places)
+
+
+def test_shutting_the_robot_down_ends_the_simulator_in_order() -> None:
+    with _start("--no-physics") as process:
+        env = _env(process)
+        with Robot(env["HEXODUS_ADDRESS"], env["HEXODUS_KEY"]) as robot:
+            robot.shut_down()
+        assert "was shut down" in process.communicate(timeout=HANG)[0]
+        assert process.returncode == 0
 
 
 def test_the_typed_button_stops_the_robot() -> None:

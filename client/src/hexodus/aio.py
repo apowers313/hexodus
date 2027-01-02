@@ -39,6 +39,7 @@ from hexodus.wire.messages.guard import Pose as BodyPose
 __all__ = ["Camera", "Control", "Lidar", "Robot", "Sensor"]
 
 STOP_ANSWER = 1.0  # seconds
+OFF_ANSWER = 65.0  # the robot asks another of its programs, which answers after 60 s at the latest
 SLOW_ANSWER = 10.0  # all joints are read first, or a movement settles
 INTERRUPTED = 2.0  # seconds the robot gets to come to rest after a cancellation
 CAMERA_ANSWER = 30.0  # it may rest, and the robot's storage may be slow
@@ -143,6 +144,21 @@ class Robot:
     async def display(self, text: str, seconds: float = 10) -> None:
         """Up to 18 plain characters on the small display. "" ends it. Not for the assistant's key."""
         await self._http("POST", "display", {"text": text, "seconds": seconds})
+
+    async def shut_down(self) -> float:
+        """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
+        it on again. Returns the seconds after which it is off; only then use the power switch.
+
+        Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
+        Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
+        control = self._control if self._link.lease else None
+        state = await self.state()
+        if state.force != "limp" and state.supply != "off":
+            control = control or await self.control("Shut down")
+            await control.lie_down()
+        if control:  # of one that lay already
+            await control.release()
+        return (await self._http("POST", "update/power-off", seconds=OFF_ANSWER)).json()["within"]
 
     # ------------------------------------------------------------ sensors
 

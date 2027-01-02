@@ -45,7 +45,8 @@ Whoever clears a stop looks first: somebody may have a hand under the robot. It 
 
 ## Switch it off
 
-Turn the power switch. That is the ordinary way, at any time, and nothing has to be shut down first.
+Turn the power switch. That is the ordinary way, at any time, and nothing has to be shut down first. Who wants to can: **Shut down...** in **Menu** lays the robot down, shuts its computer down and says when to turn the switch.
+After a Stop it waits until somebody has looked and cleared it: lying down could press on a hand under the body.
 
 - **Let the robot lie down before.** If it stands, it drops: by about 8 cm in the simulator, and the arm falls too. What many such drops do to the gears is not known.
 - Keep your hands out from under body and arm.

@@ -288,7 +288,10 @@ class Service:
     def _power_off(self) -> None:
         self._lock_guard()
         self._accept()
-        run("systemctl", "poweroff", "--no-block")
+        try:
+            run("systemctl", "poweroff", "--no-block")
+        except (ToolFailed, OSError) as error:
+            self._later("power_off", "", error)
 
     # ---- fetching
 

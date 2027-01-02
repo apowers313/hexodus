@@ -189,6 +189,7 @@ class Robot:
     def meters(self) -> Mapping[str, Any]: ...                       # GET meters: for finding a fault; docs/reference/web.md
     def computer(self) -> Computer: ...                              # not for the assistant's key
     def display(self, text: str, seconds: float = 10) -> None: ...   # up to 18 plain characters on the small display. "" ends it
+    def shut_down(self) -> float: ...                                # lies down, then its computer goes off: in so many seconds. On again only at the robot
     def now(self) -> float: ...                                      # the robot's clock; on the robot equal to time.monotonic()
     # Pictures and videos kept on the robot: newest first, deleted on the page only
     def media(self) -> Sequence[Media]: ...

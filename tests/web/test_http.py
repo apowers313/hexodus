@@ -28,7 +28,10 @@ from rospider_os.web.guard import STOP_EVERY
 
 NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
-PROGRAM_TOO = {"GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover"}
+PROGRAM_TOO = {
+    "GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover",
+    "POST /update/power-off",  # the assistant only after it laid the robot down
+}  # fmt: skip
 ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "GET /robot/model", "POST /stop",
     "GET /sensors/{name}/{kind}",
@@ -75,7 +78,7 @@ async def test_who_may_do_what(robot: Robot) -> None:
                 who,
                 code,
             )
-    assert not robot.updates.got
+    assert robot.updates.got == OFF, "by the program"
 
 
 async def test_session(robot: Robot) -> None:
@@ -495,17 +498,67 @@ async def test_updates(robot: Robot) -> None:
     robot.updates.answer = {"t": "status", "ok": True, "running": "0.1.0", "good": "0.1.0", "host": 1}
     assert (await page.get("update")).json() == robot.updates.answer
     robot.updates.answer = {"t": "result", "ok": True}
-    for action in ("check", "go-back", "restart", "power-off"):
+    for action in ("check", "go-back", "restart"):
         assert (await page.post(f"update/{action}")).json() == robot.updates.answer
     assert (await page.post("update/install", json={"version": "1.3.0"})).status_code == 200
     assert _code(await page.post("update/install", json={"version": "../1"})) == "bad_message"
     assert _code(await page.post("update/format")) == "bad_message"
-    assert [r["t"] for r in robot.updates.got] == ["status", "check", "go_back", "restart", "power_off", "install"]
+    assert [r["t"] for r in robot.updates.got] == ["status", "check", "go_back", "restart", "install"]
     assert robot.updates.got[-1] == {"t": "install", "version": "1.3.0"}
     robot.updates.answer = {"t": "result", "ok": False, "error": "motors_on"}
     assert _code(await page.post("update/restart")) == "motors_on"
     await robot.updates.close()
     assert _code(await page.get("update")) == "not_supported"
+
+
+OFF = [{"t": "power_off"}]
+LAID = {"who": {"kind": "assistant", "name": "Assistant"}, "reason": "lay_down"}
+
+
+async def test_a_page_and_a_program_shut_the_computer_down(robot: Robot) -> None:
+    for client in (await robot.page(), robot.client(KEY)):
+        robot.updates.got.clear()
+        assert http.ShutDown.model_validate_json((await client.post("update/power-off")).content).within > 0
+        assert robot.updates.got == OFF
+    assert _code(await robot.client().post("update/power-off")) == "not_signed_in"
+    foreign = robot.client(origin="http://elsewhere")
+    foreign.cookies = (await robot.page()).cookies
+    assert _code(await foreign.post("update/power-off")) == "not_allowed"
+    assert robot.updates.got == OFF
+
+
+async def test_nobody_shuts_down_what_somebody_else_has_in_hand_or_what_stands(robot: Robot) -> None:
+    page = await robot.page()
+    robot.updates.answer = {"t": "result", "ok": False, "error": "motors_on"}  # the host has asked the guard
+    assert _code(await page.post("update/power-off")) == "motors_on"
+    robot.updates.got.clear()
+    robot.guard.fields["holder"] = {"kind": "program", "name": "walk.py", "client": 9, "since": 1.0}
+    await until(lambda: robot.web.shared.state.holder)
+    answer = await page.post("update/power-off")
+    assert _code(answer) == "held_by_other" and answer.json()["error"]["holder"]["name"] == "walk.py"
+    assert not robot.updates.got
+
+
+@pytest.mark.parametrize(
+    ("end", "may"),
+    [
+        ({}, True),
+        ({"reason": "permission_ended"}, False),  # the owner took it back
+        ({"reason": "released"}, False),
+        ({"who": {"kind": "page", "name": "Desktop"}}, False),
+        ({"now": 1.0}, False),  # long ago
+        (None, False),
+    ],
+)
+async def test_the_assistant_shuts_down_only_what_it_was_allowed_to_lay_down(
+    robot: Robot, end: dict[str, object] | None, may: bool
+) -> None:
+    if end is not None:
+        robot.guard.fields["last_end"] = {"now": robot.guard.state().now} | LAID | end
+        await until(lambda: robot.web.shared.state.last_end)
+    answer = await robot.client(ASSISTANT).post("update/power-off")
+    assert robot.updates.got == (OFF if may else [])
+    assert may or _code(answer) == "not_allowed"
 
 
 async def test_the_log_file(robot: Robot, secrets: Path) -> None:

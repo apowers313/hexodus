@@ -1826,7 +1826,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET self-check`; `POST self-check`, `self-check/end`, `self-check/undo` | how the check of the servos goes on, or what the last one found and set; start it (nobody in control; a robot that stands lies down first); end it in order; take back what it had set by itself (motors off, 10.5) | page |
-| `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
+| `GET update`; `POST update/check`, `install`, `go-back`, `restart` | state of releases; look for a new one; the actions of section 15.1 | page |
+| `POST update/power-off` | shuts the computer down (15.1). Answers `within`: who still answers after so many seconds did not shut down. Refused while anybody is in control, and by the guard's lock while a servo holds, so also after a Stop of a standing robot | page, program; the assistant only within 10 s after it had control and laid the robot down |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
 
@@ -1858,7 +1859,7 @@ Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allo
 least 1024 pixels wide, with mouse and keyboard. One large Stop sits at the top right on every screen; it always reads "STOP" and acts on press, not on release.
 Driving is by arrow buttons or keys that must be held; letting go, a window that loses focus and a hidden page all end the walk. Who is in control is shown when it is not this computer.
 A value older than 3 periods is marked, older than 10 is replaced by "no data". Joints, limits and sensors come from `GET robot`, so another robot needs no other page. The page shows an action as possible unless `cannot` in the state names it, so it never repeats the guard's rules. Pictures have a connection of their own and never delay a wish. If the
-robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down" ends with "Computer is off. Now use the power switch."
+robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down", the last entry of the menu, asks once, lays a standing robot down, and then a page of its own counts the seconds that the robot named, says when to use the power switch, or that the robot did not shut down.
 
 ### 12.4 Assistant tools (MCP)
 
@@ -1877,6 +1878,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
 | `move(forward, left, turn, seconds or meters or degrees or steps)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. What would take longer is refused before it begins; at most 12 steps. Says when the robot was slowed down to its limit; reports the distance as calculated, not measured, also after an early end | no permission, not armed, stopped |
 | `posture("stand" or "lie_down")` | As named | the same |
+| `shut_down` | Lays the robot down and shuts its computer down. For when a person asks; its answer says that only somebody at the robot can turn it on again | no permission, stopped, it does not get to lie |
 | `release_control` | Gives control back | -- |
 | `stop(reason)` | Stop | never |
 
@@ -2106,7 +2108,7 @@ refuses everything else, unknown fields included:
 | `{"t":"install","version":"1.3.0"}` | fetches, checks and tries this release | not three numbers; the one that runs; lower than the highest signed release that was ever good here; not signed by our workflow; needs a newer host; not locked |
 | `{"t":"go_back"}` | first checks today's settings with the checker of the older release, as for an install, and names a line it would refuse; then tries the previous good release, already on the card | there is none; a setting would be refused; not locked |
 | `{"t":"restart"}` | restarts our programs, after a change of settings or a calibration | not locked |
-| `{"t":"power_off"}` | shuts the computer down | not locked |
+| `{"t":"power_off"}` | shuts the computer down. At the very end systemd runs `/usr/lib/systemd/system-shutdown/rospider-display`, which writes "Safe to switch off" on the display | not locked |
 | `{"t":"logs"}` | sends the last 7 days of our programs' log lines, at most 50 MB | never |
 
 - **Answers.** One request, one answer, then the connection is closed. An action is answered as soon as it is accepted or refused, `{"t":"result","ok":true}`; how it goes on is asked with `status`, which gives `running`, `good`, `previous`, `trial`, `newest`, `host`, `doing`, `step` and `last`, and with `origin` and `previous_origin` who built the releases. The answer to `logs` gives `bytes`, and the text follows. These messages have no `v`: the host's number covers them.

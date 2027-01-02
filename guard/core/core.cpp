@@ -899,7 +899,7 @@ void Core::end_permission(std::string_view why, Time now) {
   authority_.permission.reset();
   event(event::permission_ended, {{"client", number}, {"reason", why}}, now);
   if (authority_.holder && authority_.holder->client == number && why != reason::stopped)
-    lose_control(why == reason::closed ? reason::closed : reason::permission_ended, std::nullopt, now);
+    lose_control(why == reason::closed || why == reason::lay_down ? why : reason::permission_ended, std::nullopt, now);
 }
 
 void Core::settle(std::string_view why, const std::optional<Party>& by, Time now) {

@@ -2200,6 +2200,21 @@
    "title": "SetupInfo",
    "type": "object"
   },
+  "ShutDown": {
+   "description": "The computer shuts down now. Only somebody at the robot can turn it on again.",
+   "properties": {
+    "within": {
+     "exclusiveMinimum": 0,
+     "title": "Within",
+     "type": "number"
+    }
+   },
+   "required": [
+    "within"
+   ],
+   "title": "ShutDown",
+   "type": "object"
+  },
   "Sides": {
    "description": "Angles on the lower and the upper side of a joint, radians. One may be missing.",
    "properties": {

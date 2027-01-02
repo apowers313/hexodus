@@ -15,6 +15,7 @@ from pathlib import Path
 
 from hexodus.wire import clock
 from rospider_os.sim import FAULTS, Simulation, SimulationFailed
+from rospider_os.sim.host import Host
 from rospider_os.sim.run import GIVE_UP
 from rospider_os.tomlfile import FileRefused
 
@@ -70,13 +71,13 @@ def obey(robot: Simulation, line: str) -> bool:
     return True
 
 
-def stay(robot: Simulation, faults: list[tuple[str, str, float]], ended: list[int]) -> None:
-    """Until the person has enough."""
+def stay(robot: Simulation, host: Host, faults: list[tuple[str, str, float]], ended: list[int]) -> None:
+    """Until the person has enough, or shuts the robot down."""
     begin, told, typed = clock.now(), 0, b""
     crashed, given_up = set[str](), set[str]()
     keyboard = [sys.stdin.fileno()] if sys.stdin else []
     waiting = sorted(faults, key=lambda f: f[2])
-    while not ended:
+    while not ended and not host.off.is_set():
         while waiting and clock.now() >= begin + waiting[0][2]:
             name, joint, _ = waiting.pop(0)
             robot.hardware.fault(name, joint)
@@ -142,8 +143,10 @@ def main() -> int:
         print(f"Assistant tools: {assistant} {sys.executable} -m rospider_os.mcp")
         print(f"Logs: {robot.logs}")
         print("Ready. Ctrl-C ends it; --help lists commands and faults.", flush=True)
-        stay(robot, chosen.fault, ended)
-        print("The robot lies down.", flush=True)
+        host = Host(robot.run)
+        host.start()
+        stay(robot, host, chosen.fault, ended)
+        print("The robot was shut down." if host.off.is_set() else "The robot lies down.", flush=True)
         robot.close(orderly=True)
     except (SimulationFailed, ValueError, RuntimeError) as failure:
         print(failure, file=sys.stderr)
