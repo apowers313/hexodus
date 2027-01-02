@@ -25,6 +25,9 @@ systemd-repart --definitions "$here/card/repart.d" --copy-source "$source" --emp
 # Nothing could mend the first partition, which begins at 1 MiB. Without checksums a first block of which a cut of the
 # power left half is still good: starter/init tells of it.
 tune2fs -O ^metadata_csum "$source/card.img?offset=1048576"
+# Gives the large folders of system-a, which begins at 517 MiB, the index that the kernel gives those it writes. The
+# first repair on the robot would do it, and lose names of files when it is cut off. It ends with 1: something was done.
+e2fsck -fyD "$source/card.img?offset=542113792" || [ $? = 1 ]
 umount "$source/system"
 trap - EXIT
 mv "$source/card.img" "$work/card.img"

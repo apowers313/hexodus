@@ -130,3 +130,4 @@ python3 /src/deploy/make_list.py jetson-nano "$packed"/*.squashfs apowers313/hex
 SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file' systemd-repart --definitions "$work/parts" --copy-source "$from" \
   --empty=create --size=5900M --offline=yes --dry-run=no "$work/card.img"
 tune2fs -O ^metadata_csum "$work/card.img?offset=1048576"
+e2fsck -fyD "$work/card.img?offset=542113792" || [ $? = 1 ]

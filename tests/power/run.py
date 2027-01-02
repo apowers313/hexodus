@@ -5,8 +5,8 @@
 The computer has the partitions, the starter, the host services and the recorder of the robot. It runs each story once,
 while QEMU keeps a log of every write and every flush of its disk, and is then ended hard. A cut is a point in this log.
 The disk at a cut has all that was flushed before it. Of the later writes it has none, some of them, or all, as a real
-card may. The computer is started with this disk, looks around, and what it finds must fit to what its programs had been
-told by then.
+card may; or all but the end of the last one ("torn"). The computer is started with this disk, looks around, and what it
+finds must fit to what its programs had been told by then.
 
 No answer depends on how fast this computer is: the clock of the emulated one follows the instructions it has executed,
 and a cut is a place among its writes. So run as many side by side as you like.
@@ -15,6 +15,7 @@ and a cut is a place among its writes. So run as many side by side as you like.
 """
 
 import argparse
+import contextlib
 import fcntl
 import json
 import mmap
@@ -41,6 +42,8 @@ HANG = 6 * 3600  # seconds. Only ends a computer that will never answer; the lon
 SECTOR = 512
 FLUSH, BESIDE = 1, 2  # flags of a write in the log: everything before it is on the card; it is there itself
 HOWS = ("none", "some", "all")  # of the writes after the last flush
+TORN = 3 * SECTOR  # so much of the last write is there: a first block of ext4 then has one new and one old half
+STARTS = 3  # A new system that fails takes two. What has not come up after so many never does: nothing changes any more
 FIRST_PASSWORD, SSH_KEY = "the first password of all", "ssh-ed25519 "
 
 
@@ -79,7 +82,7 @@ def start(disk: Path, task: str, folder: Path, log: Path | None = None) -> list[
         *("-accel", "tcg,thread=single", "-icount", "shift=0,sleep=on", "-rtc", "clock=vm", "-cpu", "max,la57=off"),
         *("-smp", "4", "-m", "1024", "-display", "none", "-monitor", "none", "-nic", "user,restrict=on,model=virtio"),
         *("-kernel", inside(WORK / "starter")),
-        *("-append", "root=PARTLABEL=rescue ro rootfstype=ext4 rootwait init=/sbin/init console=ttyS0 panic=5"),
+        *("-append", "root=PARTLABEL=rescue ro rootfstype=ext4 rootwait init=/sbin/init console=ttyS0 panic=-1"),
         *drives,
         # Its cache may lose what was not flushed, and the kernel is told so. Writes that QEMU merges can be too long
         # for the log, which then says nothing of them.
@@ -96,14 +99,22 @@ def start(disk: Path, task: str, folder: Path, log: Path | None = None) -> list[
         command, env=os.environ | {"SANDBOX": str(WORK / "emulator")}, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE
     ) as computer:
         try:
-            _, said = computer.communicate(timeout=HANG)
-        except subprocess.TimeoutExpired:
-            raise Wrong(f"it did not come up, see {console}") from None
+            said = wait(computer, console)
         finally:
             computer.kill()
     if not (report.exists() and report.read_bytes().endswith(b"\n")):
         raise Wrong(f"the emulator ended, see {console}: {said.decode()}")
     return [json.loads(line) for line in report.read_text().splitlines()]
+
+
+def wait(computer: subprocess.Popen[bytes], console: Path) -> bytes:
+    """Until it has switched itself off. Returns what the emulator said."""
+    for _ in range(HANG // 10):
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            return computer.communicate(timeout=10)[1]
+        if console.exists() and console.read_bytes().count(b"] Command line: root=PARTLABEL=rescue ") > STARTS:
+            raise Wrong(f"it starts again and again, see {console}")
+    raise Wrong(f"it did not come up, see {console}")
 
 
 def tell(disk: Path, story: str, folder: Path, log: Path | None = None) -> None:
@@ -172,7 +183,9 @@ def disk_after(cut: Cut, before: Path, log: Log, to: Path) -> None:
     with to.open("r+b") as disk:
         for number, write in enumerate(happened):
             length = write.length
-            if number > flushed and not write.flags & BESIDE and cut.how != "all":
+            if cut.how == "torn" and number == cut.at - 1:
+                length = min(length, TORN)
+            elif number > flushed and not write.flags & BESIDE and cut.how in ("none", "some"):
                 # A write is kept, lost, or cut off after one of its sectors: a sector is whole or not there.
                 kept = 0 if cut.how == "none" else chance.choice((0, 1, chance.random()))
                 length = int(length // SECTOR * kept) * SECTOR
@@ -185,17 +198,23 @@ def view(log: Log, at: int, length: int) -> memoryview:
 
 
 def choose(story: "Story", count: int, seed: int) -> list[Cut]:
-    """In turn anywhere, around a flush, around what a program was told, and around a write to the partition of the
-    starter: only there two systems depend on a few bytes."""
+    """In turn anywhere, around a flush, around what a program was told, around a write to the partition of the starter,
+    where two systems depend on a few bytes, and in the middle of a write to the first block of a file system."""
     chance, writes = random.Random(f"{seed} {story.name}"), story.log.writes
     first, last = partition(story.before, "rescue")
     flushes = [number for number, write in enumerate(writes) if write.flags & FLUSH]
     starter = [number for number, write in enumerate(writes) if write.length and first <= write.at < last]
-    places: list[Sequence[int]] = [range(1, len(writes) + 1), flushes, [mark[0] for mark in story.marks], starter]
+    firsts = {partition(story.before, name)[0] for name in ("rescue", "system-a", "system-b", "robot-data")}
+    blocks = [number for number, write in enumerate(writes) if write.length > TORN and write.at in firsts]
+    told = [mark[0] for mark in story.marks]
+    places: list[Sequence[int]] = [range(1, len(writes) + 1), flushes, told, starter, blocks]
     places = [place for place in places if len(place) > 1]
     found: list[Cut] = []
     for number in range(count):
         kind = number % len(places)
+        if places[kind] is blocks:
+            found.append(Cut(story.name, chance.choice(blocks) + 1, "torn", seed))
+            continue
         at = chance.choice(places[kind]) + (chance.choice((0, 1, 2)) if kind else 0)
         found.append(Cut(story.name, min(at, len(writes)), chance.choice(HOWS), seed))
     return list(dict.fromkeys(found))

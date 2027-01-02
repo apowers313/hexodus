@@ -505,11 +505,19 @@ def test_the_starter_repairs_only_what_cannot_be_opened_and_once_in_a_start(tmp_
     assert len((tmp_path / "lost/repairs").read_text().splitlines()) == 2
 
 
-def test_half_a_first_block_cannot_close_the_partition_of_the_starter() -> None:
-    """Nobody could repair it. The place is that of the first partition: systemd-repart begins at 1 MiB."""
+def test_what_a_repair_cannot_do_is_done_when_a_card_is_made() -> None:
+    """Nobody could repair the partition of the starter, so half a first block must do it no harm. And a repair of the
+    system must find no folders to put in order: cut off in the middle of that, it loses names of files."""
+    parts = [(NANO / f"card/repart.d/{name}.conf").read_text() for name in ("10-rescue", "20-setup")]
+    sizes = [int(size[1]) for part in parts if (size := re.search(r"^SizeMinBytes=(\d+)M$", part, re.MULTILINE))]
+    system = (1 + sum(sizes)) << 20  # systemd-repart begins at 1 MiB
+    wanted = (
+        r'tune2fs -O \^metadata_csum "\S+/card\.img\?offset=1048576"',
+        rf'e2fsck -fyD "\S+/card\.img\?offset={system}" \|\| \[ \$\? = 1 \]',
+    )
     for script in (NANO / "card/make-image", TREE / "tests/power/make-card"):
-        line = r'^tune2fs -O \^metadata_csum "\S+/card\.img\?offset=1048576"$'
-        assert re.search(line, script.read_text(), re.MULTILINE), script
+        for line in wanted:
+            assert re.search(f"^{line}$", script.read_text(), re.MULTILINE), (script, line)
 
 
 def test_the_running_system_is_checked_at_every_start() -> None:
