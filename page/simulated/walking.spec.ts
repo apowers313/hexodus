@@ -1,6 +1,6 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
 import { expect, type Page } from '@playwright/test';
-import { clearable, holdMouse, plays, shows } from '../browser/setup.ts';
+import { clearable, holdMouse, panelOf, plays, shows } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
 import { wifi } from './wifi.ts';
 import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
@@ -43,6 +43,7 @@ test('walks by a joystick, faster the farther it is pushed', async ({ page }) =>
   await page.reload();
   await goTo(page, 'Home');
   await stand(page);
+  await button(page, 'More').click();
   await button(page, 'Joysticks').click();
   await expect(page.locator('.cam img')).toBeVisible();
   const ring = await page.locator('[data-stick=walk] .ring').boundingBox();
@@ -185,6 +186,7 @@ function follow(page: Page) {
 test('goes to every stored position, opens and closes the gripper, changes height and tilt', async ({ page }) => {
   await goTo(page, 'Home');
   await stand(page);
+  await panelOf(page, 'Arm and gripper');
   const positions = page.locator('.dash [data-go^="go-"]');
   const going = page.locator('.going');
   for (let i = (await positions.count()) - 1; i >= 0; i--) {
@@ -200,6 +202,7 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
   await expect(arm).toContainText(/ \d% open/);
   await expect(going).toHaveCount(0);
 
+  await panelOf(page, 'Body');
   const body = page.locator('.group[aria-label="Body"] header');
   const act = (id: string) => page.locator(`[data-act="${id}"]`);
   const height = async () => Number(/(\d+) mm/.exec((await body.textContent()) ?? '')?.[1]);
@@ -220,7 +223,7 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
   await page.keyboard.up('f');
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
     await page.keyboard.down(key);
-    await expect(body).toContainText(/Tilt [3-9] deg/);
+    await expect(body).toContainText(/Tilt (forward|back|left|right) [3-9] deg/);
     await page.keyboard.up(key);
     await expect(state(page)).toHaveText('Standing');
     await page.locator('.dash [data-go="body-level"]').click();
@@ -236,6 +239,7 @@ test('walks while the arm turns, and the arm does not run when the walk ends', a
   await goTo(page, 'Home');
   await stand(page);
   const turned = () => (seen.at(-1)?.at['limb_yaw'] ?? NaN) - start;
+  await panelOf(page, 'Arm and gripper');
   await page.locator('.dash [data-go="go-look_ahead"]').click();
   await expect(page.locator('.going')).toHaveCount(0);
   const start = seen.at(-1)?.at['limb_yaw'] ?? NaN;
