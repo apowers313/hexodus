@@ -81,13 +81,16 @@ def test_the_real_programs_pass_the_check_and_the_real_guard_holds_the_lock(comp
         lines.close()
 
 
-def test_after_a_shutdown_was_accepted_nobody_arms_until_the_guard_has_ended(computer: Computer) -> None:
+def test_after_a_shutdown_was_accepted_nobody_arms_until_the_guard_has_ended(
+    computer: Computer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(update, "OFF_BEGINS", 1)  # a minute of a simulated robot costs minutes on a busy computer
     add(computer, "0.0.1")
     asked = computer.root / "asked"
     (computer.root / "tools/systemctl").write_text(
         f'#!/bin/sh\n[ "$1" != is-system-running ] || {{ echo stopping; touch {asked}; }}\n'
     )
-    with Simulation() as robot:
+    with Simulation(physics=False, programs={"guard"}) as robot:  # only the guard is asked
         computer.place.run = robot.run
         ours, theirs = socket.socketpair()
         service = threading.Thread(target=update.Service(computer.place, theirs).serve)

@@ -1,10 +1,13 @@
 """Time stands still while anybody works or a message is on its way, and goes on at once when all wait."""
 
 import asyncio
+import ctypes
+import errno
 import os
 import select
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -36,6 +39,11 @@ def _ends(kind: str) -> tuple[int, int]:
             pair = near, listener.accept()[0]
             near.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     return pair[0].detach(), pair[1].detach()
+
+
+def _outside() -> dict[str, str]:
+    """The environment for a program with the real clock."""
+    return {name: value for name, value in os.environ.items() if name not in ("LD_PRELOAD", "SIMULATED_TIME")}
 
 
 @pytest.mark.parametrize("kind", ["terminal", "unix", "network"])
@@ -134,6 +142,82 @@ def test_nobody_is_overlooked_while_others_end() -> None:
     assert max(slept) < 0.01
 
 
+# A moment long past is noted and gone again, without a pause. The parent of this program has the real clock, so the
+# conductor does not know it, and does not wait until it sleeps.
+COMES_AND_GOES = """
+import mmap, os, sys
+if child := os.fork():
+    print(child, flush=True)
+    os._exit(0)
+os.close(1)  # else who asked would wait for more
+with open(sys.argv[1], "r+b") as shared:
+    until = memoryview(mmap.mmap(shared.fileno(), 0))[int(sys.argv[2]) :][:8].cast("q")
+while True:
+    until[0] = 1
+    until[0] = 2**63 - 1  # never
+"""
+
+
+def test_a_wait_that_reached_its_moment_leaves_no_error() -> None:
+    """Python looks for an error of `select` in the place for errors, not in the answer, and would ask once more."""
+    system = ctypes.CDLL(None, use_errno=True)
+    ctypes.set_errno(0)
+    assert system.poll(None, 0, 5) == 0
+    assert ctypes.get_errno() == 0
+
+
+def test_a_wait_that_something_real_ends_does_not_move_the_time() -> None:
+    """A timer of the kernel or the graphics card may end a wait while the conductor is about to do so. Once it then
+    took "never" for the moment to go to, and the clock stood at its last number for the rest of the run."""
+    seen: list[float] = []
+    begun = time.monotonic()
+
+    def wait() -> None:  # alone: the moment of somebody else would put the clock right again
+        while len(seen) < 300:
+            select.select([], [], [], 0.001)
+            seen.append(time.monotonic() - begun)
+
+    waiting = threading.Thread(target=wait, daemon=True)
+    waiting.start()
+    time.sleep(0.0105)  # now it waits
+    name = os.environ["SIMULATED_TIME"]
+    entry = struct.pack("ii", waiting.native_id or 0, os.getpid())  # Wait in shared.hpp; then comes its moment
+    place = Path(name).read_bytes().index(entry) + len(entry)
+    seen.clear()
+    command = [sys.executable, "-c", COMES_AND_GOES, name, str(place)]
+    told = subprocess.run(command, env=_outside(), stdout=subprocess.PIPE, check=True).stdout
+    try:
+        waiting.join()
+    finally:
+        os.kill(int(told), signal.SIGKILL)
+    assert min(seen) >= 0 and max(seen) < 1000
+
+
+def test_a_moment_comes_while_another_one_holds_the_lock_and_sleeps() -> None:
+    """Who waits for a condition needs its lock to go on, and may sleep once more until he gets it."""
+    system = ctypes.CDLL(None)
+    lock, condition = ctypes.create_string_buffer(64), ctypes.create_string_buffer(64)  # zeros: as at their beginning
+    found: list[tuple[int, float]] = []
+    begun = time.monotonic()
+
+    def wait() -> None:
+        system.pthread_mutex_lock(lock)
+        end = time.monotonic_ns() + 1_000_000_000
+        moment = (ctypes.c_long * 2)(*divmod(end, 1_000_000_000))
+        answer = system.pthread_cond_clockwait(condition, lock, time.CLOCK_MONOTONIC, moment)
+        found.append((answer, time.monotonic() - begun))
+        system.pthread_mutex_unlock(lock)
+
+    waiting = threading.Thread(target=wait, daemon=True)
+    waiting.start()
+    time.sleep(0.5)
+    system.pthread_mutex_lock(lock)
+    time.sleep(1)
+    system.pthread_mutex_unlock(lock)
+    waiting.join(HANG)
+    assert found == [(errno.ETIMEDOUT, pytest.approx(1.5, abs=0.01))]
+
+
 BESIDE = """
 import time
 ours = time.monotonic()
@@ -145,11 +229,10 @@ print(time.monotonic() - ours, float(open("/proc/uptime").read().split()[0]))
 
 
 def test_beside_the_real_clock_it_waits_and_is_never_ahead() -> None:
-    outside = {name: value for name, value in os.environ.items() if name not in ("LD_PRELOAD", "SIMULATED_TIME")}
     command = [str(PROGRAM), "--beside-real", sys.executable, "-c", BESIDE]
     # From before its start: what it is behind since then, because a slow computer needs long for that, it may catch up.
     begun = float(Path("/proc/uptime").read_text().split()[0])
-    said = subprocess.run(command, env=outside, capture_output=True, text=True, check=True).stdout
+    said = subprocess.run(command, env=_outside(), capture_output=True, text=True, check=True).stdout
     ours, now = map(float, said.split())
     assert ours == pytest.approx(1.0, abs=0.001)
     assert now - begun >= ours - 0.01

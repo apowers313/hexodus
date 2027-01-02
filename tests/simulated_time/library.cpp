@@ -37,6 +37,8 @@ namespace {
 Shared* shared = nullptr;
 volatile const std::int64_t* shift = nullptr;  // seconds: a test moves the wall clock of the programs it starts
 thread_local pthread_cond_t* condition = nullptr;
+thread_local Wait* waits = nullptr;
+thread_local volatile sig_atomic_t has_come = 0;
 struct Me {
   int process, thread;
 };
@@ -62,6 +64,9 @@ void find_all() {
 }
 
 void moment_has_come(int /*signal*/) {
+  Nanoseconds come = kCome;
+  if (waits == nullptr || !waits->until.compare_exchange_strong(come, kNever)) return;  // of a wait that has ended
+  has_come = 1;
   // A wait for a condition is not ended by a signal. All sleep when this one comes, so nobody is at work on it.
   if (condition != nullptr) ::pthread_cond_broadcast(condition);
 }
@@ -135,36 +140,37 @@ class Waiting {
     for (auto i = static_cast<std::size_t>(mine.thread);; ++i) {
       Wait& place = shared->waits[i % std::size(shared->waits)];
       int free = 0;
-      if (!place.thread.compare_exchange_strong(free, -1)) continue;
+      if (!place.thread.compare_exchange_strong(free, mine.thread)) continue;
       place.process = mine.process;
-      place.over = false;
-      place.until = until;
-      place.thread = mine.thread;
-      place_ = &place;
+      has_come = 0;
+      waits = &place;
+      place.until = until;  // last: from here on the moment may come
       return;
     }
   }
   ~Waiting() {
-    const int error = errno;
-    place_->until = kNever;
-    place_->thread = 0;
-    errno = error;
+    Wait& place = *waits;
+    waits = before_;
+    place.until = kNever;
+    place.thread = 0;
   }
   Waiting(const Waiting&) = delete;
   Waiting& operator=(const Waiting&) = delete;
-  bool over() const { return place_->over; }
+  static bool over() { return has_come != 0; }
 
  private:
-  Wait* place_;
+  Wait* const before_ = waits;  // of a program whose handler of a signal waits, too
 };
 
 // `forever` waits without an end, `look` does not wait at all.
 template <typename Forever, typename Look>
 auto wait(Nanoseconds time, Forever forever, Look look) {
+  const int error = errno;
   const Waiting waiting(after(time));
   const auto result = forever();
-  if (result < 0 && errno == EINTR && waiting.over()) return look();
-  return result;
+  if (result >= 0 || errno != EINTR || !waiting.over()) return result;
+  errno = error;  // Python takes an EINTR that is left here for the answer
+  return look();
 }
 
 int sleep_until(Nanoseconds until) {  // 0, or EINTR

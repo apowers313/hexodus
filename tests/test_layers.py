@@ -100,6 +100,7 @@ OPENS = {
     "src/rospider_os/recorder/media.py": "its own",
     "src/rospider_os/replay/player.py": "its own, in place of the safety program",
     "src/rospider_os/sim/camera.py": "its own",
+    "src/rospider_os/sim/host.py": "safety program: in place of the host's update service",
     "src/rospider_os/sim/pictures.py": "simulator",
     "src/rospider_os/transport/notify.py": "systemd",
     "src/rospider_os/transport/servers.py": "its own",
