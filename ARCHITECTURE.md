@@ -1502,6 +1502,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | On the Nano, since then (1500 plans) | 5.0 ms | 9.9 ms | 10.6 ms | 16.5 ms | none |
 
   The Nano takes about 14 times as long for this as the desktop on which it was written. The faster gait does a little less than half the work a plan, in lines and in calls (counted). With the one before, about one plan a minute came late in real walks, and the second target bridged it.
+  When a way to go on breaks a rule, the plan tries the next one. What two tries share is calculated once: the arm, and the steps when only the pose or the lift differs. The dearest plan of the test takes 3030 lines of Python, one that needs no second try up to 1520. Slower legs are the last way, where the robot would halt: tried earlier they made some walks shorter.
   Small arrays cost more than what is computed in them: for one leg or one place take plain numbers and `math`, for many poses at once take numpy. `rospider_os.motion.check` measures a gait on the computer it runs on, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round on the Nano.
   The program locks its memory. After start-up it calls `gc.freeze()` and switches automatic collection off; it collects only while the robot is not moving.
 
