@@ -16,6 +16,7 @@ permissions:
   contents: read
 jobs:
   build:
+    name: robot's programs (${{ matrix.board }})
     strategy:
       matrix:
         include:
@@ -38,6 +39,7 @@ jobs:
             build/release/*.txt
           if-no-files-found: error
   image:
+    name: container image (a trial)
     # The same steps as a container image, so that the way back of record 0009 stays open.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -48,6 +50,7 @@ jobs:
       - run: docker build -f deploy/Dockerfile -t hexodus .
       - run: docker run --rm hexodus /opt/hexodus/venv/bin/python -c "import hexodus_robot.web, hexodus"
   kernel:
+    name: kernel
     # Kernel and graphics driver of the Nano, with the compiler named in versions.env, and their sources, which the GPL
     # asks for. The kernel has a file of NVIDIA in it, for USB, and the system others: so both wait for the owner's yes to
     # all files of NVIDIA (docs/how-to/release.md). Without it the release for the robots is drafted alone.
@@ -97,6 +100,7 @@ jobs:
           path: build/jetson-nano/sources/*
           if-no-files-found: error
   sign:
+    name: sign the robot's programs
     needs: [build, image]
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
@@ -134,6 +138,7 @@ jobs:
           path: release/*.sigstore.json
           if-no-files-found: error
   sign-kernel:
+    name: sign the kernel
     # Signs a newly built kernel for the releases to come. Only what main has built is taken again, for 90 days.
     needs: kernel
     if: needs.kernel.outputs.taken != 'yes' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
@@ -151,6 +156,7 @@ jobs:
         with:
           subject-path: build/jetson-nano/${{ needs.kernel.outputs.name }}
   system:
+    name: system with the kernel in it
     # The Nano's system with the release of above in it: packed for the spare partition of a robot, and as the image of a
     # whole card. Of NVIDIA it has what may be passed on, with the licenses (boards/jetson-nano/README.md).
     needs: [build, kernel, sign]
@@ -195,6 +201,7 @@ jobs:
             hexodus-card-*
           if-no-files-found: error
   sign-system:
+    name: sign the system
     needs: system
     if: ${{ !cancelled() && needs.system.result == 'success' && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
@@ -231,6 +238,7 @@ jobs:
           path: release/*.sigstore.json
           if-no-files-found: error
   draft:
+    name: draft of the release page
     needs: [sign, sign-system]
     if: ${{ !cancelled() && needs.sign.result == 'success' && (needs.sign-system.result == 'success' || vars.NVIDIA_FILES != 'yes') && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
