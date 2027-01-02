@@ -65,7 +65,8 @@ export const notes = (page: Page) => page.evaluate(() => (window as unknown as N
  */
 async function fresh(page: Page) {
   const none = page.getByText("This browser can't display the 3D model."); // Firefox without a display
-  await expect(page.locator('canvas').or(none).first()).toBeVisible();
+  const closed = page.locator('.panchip[data-panel=robot]'); // a closed panel draws nothing
+  await expect(page.locator('canvas').or(none).or(closed).first()).toBeVisible();
   const now = Number(await atRobot('round'));
   await expect.poll(() => page.evaluate(() => (window as unknown as Noted).round ?? 0)).toBeGreaterThan(now);
 }

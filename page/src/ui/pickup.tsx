@@ -11,6 +11,7 @@ import { useControls } from './groups.tsx';
 import { type Eye, type Mark, turnBars } from './mark.ts';
 import { ActSign, ToolSign } from './signs.tsx';
 import type { Does, Step } from './take.ts';
+import type { Picture } from './thing.ts';
 import './pickup.css';
 
 /** What the robot does for it goes on while the view is open, and stops with the page. */
@@ -58,6 +59,16 @@ export function MarkDrawn({ mark: { at, jaws, zone }, wide }: { mark: Mark; wide
   );
 }
 
+/** The picture as it is on the screen now, point by point; undefined where the browser gives none. */
+function pixelsOf(sheet: HTMLElement | null, width: number, height: number): Picture | undefined {
+  const img = sheet?.closest('.home')?.querySelector<HTMLImageElement>('.cam img');
+  const paper = document.createElement('canvas');
+  [paper.width, paper.height] = [width, height];
+  const pen = paper.getContext('2d', { willReadFrequently: true });
+  if (!img?.naturalWidth || !pen) return undefined;
+  pen.drawImage(img, 0, 0, width, height);
+  return { data: pen.getImageData(0, 0, width, height).data, width, height };
+}
 const SLIPS = 8; // pixels that a finger may roll on the handle before it turns it
 /** Over the picture: a press puts the mark there, the round handle turns the bars. */
 export function MarkTouch({ eye, mark: { at, jaws }, size: [w, h] }: { eye: Eye; mark: Mark; size: [number, number] }) {
@@ -65,7 +76,7 @@ export function MarkTouch({ eye, mark: { at, jaws }, size: [w, h] }: { eye: Eye;
   const { take } = eye.controls;
   const { set, held, goes } = take.get();
   const sheet = useRef<HTMLDivElement>(null);
-  const finger = useRef<{ from: string; x: number; y: number; turns: boolean; led: boolean }>(undefined);
+  const finger = useRef<{ from: string; x: number; y: number; turns: boolean; led: boolean; sees: Picture | undefined }>(undefined); // prettier-ignore
   const [angle, setAngle] = useState<number>();
   const last = useRef(0);
   const turns = jaws && at && set && !held && !goes;
@@ -82,7 +93,8 @@ export function MarkTouch({ eye, mark: { at, jaws }, size: [w, h] }: { eye: Eye;
   const puts = (e: PointerEvent) => {
     const [u, v] = pixel(e);
     if (u < 0 || v < 0 || u > w || v > h || goes || held) return;
-    if (!take.press(eye.seat, eye.lens, u, v)) live.note('No floor there');
+    if (!take.press(eye.seat, eye.lens, u, v, finger.current?.sees ?? pixelsOf(sheet.current, w, h)))
+      live.note('No floor there');
   };
   const handle = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -98,7 +110,14 @@ export function MarkTouch({ eye, mark: { at, jaws }, size: [w, h] }: { eye: Eye;
   const down = (e: PointerEvent, turning: boolean) => {
     e.stopPropagation();
     if (e.button || finger.current) return;
-    finger.current = { from: pointerOf(e), x: e.clientX, y: e.clientY, turns: turning, led: false };
+    finger.current = {
+      from: pointerOf(e),
+      x: e.clientX,
+      y: e.clientY,
+      turns: turning,
+      led: false,
+      sees: turning ? undefined : pixelsOf(sheet.current, w, h),
+    };
     e.currentTarget.setPointerCapture(e.pointerId);
     if (!turning) puts(e);
   };

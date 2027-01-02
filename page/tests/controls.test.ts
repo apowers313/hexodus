@@ -877,6 +877,33 @@ describe('a stop with something in the jaws', () => {
   });
 });
 
+describe('a stop while the held button closes the gripper', () => {
+  const stops = async () => {
+    line.live.stop();
+    await pass(1500);
+    return c.freesHand();
+  };
+  it.each<[string, () => unknown]>([
+    ['with a key', () => undefined],
+    ['with a second finger, which ends the hold first', () => c.gripTo(0.6)],
+  ])('offers to open it, before the robot says that it holds: %s', async (_, first) => {
+    c.gripTo(1);
+    await pass(3000);
+    c.gripTo(0);
+    await pass(400);
+    expect(line.live.view.state?.gripped).toBe(false);
+    first();
+    expect(await stops()).toBe(true);
+  });
+  it('does not when it was opening', async () => {
+    c.gripTo(0);
+    await pass(3000);
+    c.gripTo(1);
+    await pass(400);
+    expect(await stops()).toBe(false);
+  });
+});
+
 describe('something moves', () => {
   it('while a control is on, while the robot says so, and for a second after; not when it is stopped', async () => {
     await pass(2000);
@@ -1157,6 +1184,51 @@ describe('joysticks that turn one servo each', () => {
     const moved = line.robot.info.joints.filter((_, i) => line.robot.commanded[i] !== angles[i]).map((j) => j.name);
     expect(moved).toEqual([joint]);
     expect(goes()).toBeGreaterThan(was + 0.005);
+  }); // prettier-ignore
+  it.each<[StickName, number, number]>([
+    ['reach', -1, 0],
+    ['lift', 0, 1],
+    ['lift', 0, -1],
+    ['lift', -1, 0],
+  ])('%s pushed by %d, %d moves a far hand no faster than it is led, and faster the farther it is pushed', async (stick, right, up) => {
+    const place = () => {
+      const { tip: t } = tip();
+      return [t.r * Math.cos(at('limb_yaw')), t.r * Math.sin(at('limb_yaw')), t.z] as const;
+    };
+    const speed = async (by: number) => {
+      await from('reach_forward');
+      await push(stick, right * by, up * by, 300);
+      const was = place();
+      await pass(500);
+      const now = place();
+      c.lift('thumb');
+      await rests();
+      return Math.hypot(...now.map((v, k) => v - (was[k] ?? 0))) / 0.5;
+    };
+    const full = await speed(1);
+    expect(full).toBeLessThan(0.125);
+    expect(full).toBeGreaterThan(0.1);
+    expect(await speed(0.5)).toBeCloseTo(full / 2, 2);
+  }); // prettier-ignore
+  it('give one step without a fresh picture, and end when the picture stops', async () => {
+    await from('reach_forward');
+    for (const [stick, right, up, joint] of [['reach', -1, 0, 'limb_yaw'], ['lift', 0, -1, 'limb_shoulder']] as const) {
+      c.see(true, true);
+      await push(stick, right, up, 500);
+      c.see(false, true);
+      await pass(200);
+      expect(line.live.view.motion).toBeNull();
+      expect(note()).toBe('Video paused: one step at a time');
+      c.lift('thumb');
+      await rests();
+      const was = at(joint);
+      await push(stick, right, up, 1500);
+      expect(line.live.view.motion).toBeNull();
+      expect(Math.abs(at(joint) - was)).toBeGreaterThan(0.02);
+      expect(Math.abs(at(joint) - was)).toBeLessThan(0.3);
+      c.lift('thumb');
+      await rests();
+    }
   }); // prettier-ignore
   it('the camera turns and tilts at once', async () => {
     await from('reach_forward');

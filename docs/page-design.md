@@ -800,27 +800,41 @@ While a small joystick is pushed straight to one side its name says what it does
   the middle, the full speed at the rim and beyond it (`curve` in `page/src/ui/stick.tsx`). The chosen speed has no say in it; every walk still begins slowly.
   An amber band round the ring fills from the top with how fast it goes: half at most backward and with the hand near the floor, and empty at an end.
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
-- Led down, the hand keeps its direction until the floor stops it. The arm turns aside no faster than the hand moves out and in.
+- Led down, the hand keeps its direction until the floor stops it. Turned by one servo, the arm moves the hand no faster than it is led: 0.12 m/s at the rim of a small joystick,
+  so the farther the hand is from that servo the slower it turns, and never by more than 60 degrees a second.
+- When the video pauses, a pushed small joystick ends, as walking does. Pushed anew meanwhile it gives one small step. The buttons of the arm work on.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
 - Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way; the group "Arm"
   has all its buttons at every size. While a joystick is held nothing is laid out anew.
 - While the robot cannot be driven the joysticks are away. One that is still held afterward does nothing until it is pushed anew.
 
-**To take something from the floor**: "Pick up from the floor" (key P), the sign with two bars, makes the camera look down. The whole
+**To take something from the floor**: "Pick up from the floor" (key P), the sign with two bars, makes the camera look at the floor ahead: from the near
+edge of what the hand reaches, at the foot of the picture, to half a meter in front of the body. Where the hand must be for that is calculated from the lens and the
+place of the camera (`page/src/ui/looking.ts`). Opening the view always leads there, wherever the hand was, and so does a hold that took nothing. The whole
 picture stands above the row, the panels wait, and the row has one wide button that is held.
 
-- Two amber bars show where the jaws will come down, and a dotted line the edge of what the hand reaches. A press on the thing puts the
-  bars there; the round handle turns them. Neither moves the robot. Where the hand cannot come down a ring stands in place of the bars.
+- A dotted line shows the edge of what the hand reaches. Until something is pressed there are no bars, and the button asks: "Press on the thing", or
+  "Press where it goes". A press on the thing puts two amber bars where the jaws will come down; the round handle turns them. Neither moves the robot. Where the hand cannot come down a ring stands in place of the bars.
 - **The held button** (key B) says what it will do: "Hold to grab", "Hold to put down", "Hold to step closer", or why it can do nothing.
   Held, it says "Let go". To grab, the hand goes over the place, straight down, closes, and lifts. To put down, it lifts first, comes
   from above, and opens on the floor, or 1 cm above what it touched before.
+- Of a high thing the hand takes the upper part: the middle of the jaws goes no deeper than about its top, because the pads are below that, and the bars of the jaws and the palm
+  would press on it, tip it, or stop the arm. Where the jaws close on nothing there, the same hold opens them and goes all the way down. What was taken is put down from the height it was taken at.
 - Hand and legs stop when it is let go, and with a second finger anywhere, another tab or window, a video that pauses, a lost connection
   and STOP. Held again, it goes on from there.
 - It claims only what the servos tell: "Holding", "Nothing taken", "Gripper opened. Check where it lies".
-  Where something keeps the jaws open and the robot does not say that it holds, they close once more, and then it says "Look whether it was taken" and keeps them closed.
+  Where something keeps the jaws open and the robot does not say that it holds, they close once more, and then it says "Look whether it was taken" and keeps them closed. When nothing was
+  taken the same hold goes on up to where all of the floor is seen, to press on the thing again. After putting something down there are no bars, and the
+  button says "Hold to look down": the hand leans, and points beside what it has just put down.
+- Jaws that catch a thing by its corners turn it until it lies flat against them. So the hand lifts only when the jaws have stood still for a moment, and they close on
+  whenever the robot no longer says that it holds.
 - While something is held, the gripper sign in the row does not open the gripper; the panel of the arm does. The picking-up sign stands between it and
   the held button, so that a slip of the thumb drops nothing.
-- The bars are drawn from the angles of the servos and the height of the body, not from what the picture shows, and the bending of the
+- A press anywhere on a thing means its middle. The page finds the thing by its color in the picture, and from its foot and the far edge of its top where it stands, how
+  high it is and how it is turned (`page/src/ui/thing.ts`), and turns the bars across its narrow side. Of a thing longer than 6 cm it means the part that was pressed. The color counts
+  without its brightness, and what is nearer to it than to the color of the floor belongs to the thing, so that sides in the shade do. Where
+  the color does not tell the thing from the floor, the press means a place 2 cm high, as it does for the floor.
+- The bars are drawn from the angles of the servos and the height of the body, and the bending of the
   lens is left out. What must be measured first at the real robot stands in [later.md](later.md).
 
 **The row** at the bottom stays in every state and is one row at every size. Nothing else stands in the picture there. It has a sign for each
@@ -1258,7 +1272,7 @@ part with its value, and a mark on whatever is wrong.
 Two presses, plus the driving, without leaving the screen.
 
 **5. Move the arm and pick something up.**
-1. Home, robot standing. Walk up to the thing and press "Pick up from the floor": the camera looks at the floor in front of the robot.
+1. Home, robot standing. Walk up to the thing and press "Pick up from the floor": the camera shows the floor to half a meter ahead.
 2. Press on the thing in the picture. If the button says "Hold to step closer", hold it, and press on the thing again.
 3. Hold "Hold to grab" until it says "Holding".
 4. Press where it shall lie, and hold "Hold to put down". Or press the sign again: the camera looks ahead, and the robot carries the thing.

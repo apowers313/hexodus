@@ -207,6 +207,8 @@ interface Going {
   nearer: number;
   /** the jaws go to this angle and stop there */
   to?: number;
+  /** it closes the jaws, or was told to stop while it did: something may be between them */
+  closes?: boolean;
 }
 const SET_OUT = { rest: Infinity, nearer: 0 };
 /**
@@ -267,10 +269,10 @@ export class Controls {
 
   readonly robot: Session['live'];
   private readonly info: RobotInfo;
-  private readonly shape: Session['shape'];
+  readonly shape: Session['shape'];
   private readonly now: () => number;
   private readonly watchers = new Set<() => void>();
-  private readonly joints: string[];
+  readonly joints: string[];
   private readonly grip: string | undefined;
   /** what each joystick does */
   readonly sticks: ReturnType<typeof sticksOf>;
@@ -389,7 +391,7 @@ export class Controls {
     // Stop, no control, no connection, lying, refused or too slow: whatever was held is forgotten, and what is still down
     // when the robot can move again does nothing until it is pressed anew
     if (ended || cannot) {
-      this.pinch ||= this.going.get('grip')?.id === 'grip-close';
+      this.pinch ||= this.going.get('grip')?.closes === true;
       if (ended) this.motion = null;
       this.letGoAll();
       if (ended && slow(view)) this.robot.note(slow(view));
@@ -622,6 +624,8 @@ export class Controls {
   private isGrip = (id: string) => this.grip !== undefined && this.jointOf(id)?.[0] === this.grip;
   /** It turns the arm or leads the hand. The gripper is apart from that, as with its keys: each goes on beside the other. */
   private isArm = (id: string) => id.startsWith('arm') || (id.startsWith('joint') && !this.isGrip(id));
+  /** Pushed with a joystick it goes on only with a fresh picture: whoever walks, or leads arm and camera, looks at that. */
+  private needsSight = (id: string) => isWalk(id) || this.isArm(id);
   /** What is held takes its part from what goes there by itself. */
   private takes(id: string) {
     if (this.isArm(id)) this.going.delete('arm');
@@ -665,6 +669,11 @@ export class Controls {
   onLetGo(end: (from?: string) => void) {
     this.holders.add(end);
     return () => void this.holders.delete(end);
+  }
+  /** What this one holds ends now, without the rest of its least time. */
+  quit(from: string) {
+    for (const [id, held] of this.held) if (held.from === from) this.held.delete(id);
+    this.show();
   }
   /** One pointer is up, or gone: what it drags or presses ends. The others go on. */
   lift(from: string) {
@@ -791,7 +800,7 @@ export class Controls {
       if (this.drag?.what !== 'body') this.drag = null;
       this.going.set('arm', { id, since: now, way: found.way, ...SET_OUT });
       if (opens) this.going.set('grip', { id: 'grip-open', since: now, way: [], ...SET_OUT });
-    } else this.going.set(line, { id, since: now, way: [], ...SET_OUT });
+    } else this.going.set(line, { id, since: now, way: [], ...SET_OUT, closes: id === 'grip-close' });
     this.begin();
   }
 
@@ -802,8 +811,12 @@ export class Controls {
     const to = mix(closed, open, between(part, [0, 1]));
     const now = this.now();
     const on = this.going.get('grip');
+    const i = this.info.joints.findIndex((j) => j.name === this.grip);
+    const is = this.state?.measured[i] ?? this.armNow()?.[this.grip] ?? to;
+    const way = (to - is) * Math.sign(closed - open); // more than nothing: closer together than they are
+    const closes = way > 0.01 || (on?.closes === true && way > -0.01);
     if (on?.to !== undefined) {
-      [on.to, on.since] = [to, now];
+      [on.to, on.since, on.closes] = [to, now, closes];
       return true;
     }
     const no = this.blocked('grip-close');
@@ -811,7 +824,7 @@ export class Controls {
       this.robot.note(no);
       return false;
     }
-    this.going.set('grip', { id: 'grip-to', since: now, way: [], ...SET_OUT, to });
+    this.going.set('grip', { id: 'grip-to', since: now, way: [], ...SET_OUT, to, closes });
     return this.begin();
   }
 
@@ -934,10 +947,12 @@ export class Controls {
     // A joystick reaches the full speed by itself: how far it is pushed says how fast. What the keys do has the chosen speed.
     const pushed = this.pushed();
     const chosen = this.speedNow();
-    const walking = pushed.some(([id]) => isWalk(id)) ? 'Fast' : chosen;
+    // to a mark on the floor it steps slowly, whatever is chosen for the keys
+    const steps = [...this.held].some(([id, h]) => isWalk(id) && h.from === BY_TAKE) ? 'Slow' : chosen;
+    const walking = pushed.some(([id]) => isWalk(id)) ? 'Fast' : steps;
     const reaching = pushed.some(([id]) => this.isArm(id)) ? 'Fast' : chosen;
     const key = (id: string) =>
-      isWalk(id) ? SHARE[chosen] / SHARE[walking] : this.isArm(id) ? HAND[chosen] / HAND[reaching] : 1;
+      isWalk(id) ? SHARE[steps] / SHARE[walking] : this.isArm(id) ? HAND[chosen] / HAND[reaching] : 1;
     for (const [id, h] of this.held) {
       const act = this.act(id);
       const over = h.blind && isWalk(id) && now - h.since >= LEAST(id);
@@ -954,7 +969,7 @@ export class Controls {
     for (const [id, push] of pushed) {
       const act = this.act(id);
       const end = this.endOf(id);
-      if (push.blind && isWalk(id) && now - push.since >= LEAST(id)) {
+      if (push.blind && this.needsSight(id) && now - push.since >= LEAST(id)) {
         push.over = true;
         this.robot.note(PAUSED);
       } else if (end) this.limit(end);
@@ -1009,7 +1024,7 @@ export class Controls {
       let some = this.run !== null || this.steering !== null;
       this.run = this.steering = null;
       for (const [id, h] of this.held) if (isWalk(id) && !h.blind) some = this.held.delete(id) || some;
-      for (const [id, push] of this.pushed()) if (isWalk(id) && !push.blind) some = push.over = true;
+      for (const [id, push] of this.pushed()) if (this.needsSight(id) && !push.blind) some = push.over = true;
       if (some) this.robot.note(PAUSED);
     }
     if (!this.scanning && this.steering) {
@@ -1162,7 +1177,10 @@ export class Controls {
         const name = a.slice(6);
         const opens = this.info.joints.find((j) => j.name === name)?.opening;
         const to = this.pushed().map(([id]) => this.act(id)).find((act) => act?.axis === a && act.to !== undefined)?.to; // prettier-ignore
-        const turn = between(by, [-1, 1]) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]);
+        const turn =
+          between(by, [-1, 1]) *
+          dt *
+          (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : Math.min(TURN[speed], HAND.Fast / this.armOf(name, q)));
         const left = to === undefined ? Infinity : Math.abs(to - (q[name] ?? 0));
         one(name, between(turn, [-left, left]));
         if (hand && !opens) this.trim = this.trimOf(hand, q);
@@ -1177,6 +1195,15 @@ export class Controls {
     this.left = q;
     const sent = Object.keys(q).filter((n) => q[n] !== before[n] || q[n] !== at[n] || (n === this.grip ? grip : way));
     return sent.length ? Object.fromEntries(sent.map((n) => [n, q[n] ?? 0])) : undefined;
+  }
+  /** How far the hand is from the axis of this joint now, in meters: a hand stretched out goes faster with the same turn. */
+  private armOf(name: string, q: Angles): number {
+    const { hand } = this;
+    if (!hand) return 1e-3;
+    const { shoulder, elbow, wrist, tip } = chain(hand, q);
+    const at = [shoulder, elbow, wrist][hand.tilts.indexOf(name)];
+    const far = at ? Math.hypot(tip.r - at.r, tip.z - at.z) : name === hand.yaw ? Math.abs(tip.r) : 0;
+    return Math.max(far, 1e-3);
   }
   private trimOf = (hand: Hand, q: Angles) => {
     const { f, tip } = chain(hand, q);

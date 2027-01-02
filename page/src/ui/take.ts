@@ -6,6 +6,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { Lens } from '../contract/sensors.out.ts';
 import {
   type Angles,
+  type Around,
   arc,
   between,
   chain,
@@ -13,13 +14,18 @@ import {
   type Descent,
   descent,
   type Hand,
+  mix,
   OUT,
   postureAt,
 } from '../robot/hand.ts';
 import { measured } from '../robot/moves.ts';
 import { inward, outward, type Place, type Vec } from '../robot/shape.ts';
 import type { Controls, Drag } from './controls.ts';
+import { type Camera, looking, type Posture } from './looking.ts';
+import { type Picture, type Thing, thingAt } from './thing.ts';
 
+/** The way down; `deep`: how far down it could go, where it ends higher for a high thing. */
+type Way = Descent & { deep?: Descent['low'] | undefined };
 /** What a hold of the button does now. */
 export type Does = 'take' | 'put' | 'lift' | 'walk' | 'look' | '';
 export type Step = '' | 'walk' | 'over' | 'down' | 'close' | 'open' | 'up';
@@ -44,7 +50,7 @@ export interface Taking {
 }
 
 export const HOVER = 0.15; // meters over the floor from which the hand looks at it, and to which it brings what it took
-const HOME: Vec = [0.2, 0, 0]; // the place on the floor that it is over then: the middle of what it can reach
+const HOME: Vec = [0.2, 0, 0]; // the middle of what it can reach: a walk brings the mark there
 export const JAWS = 0.03; // meters over the floor of the middle between the jaws when they are down
 export const BY_TAKE = 'take'; // the name under which it holds the arm and the legs
 const THERE = 0.004;
@@ -55,9 +61,15 @@ const SAGS = 0.013;
 // taken are 2 to 5 cm high. What is put down goes onto a free place, where this matters little, or into a box or a cup.
 const MIDDLE = { take: 0.02, put: 0.045 };
 const STALLED = 5; // reports of the robot in which nothing moved though it was led: something is in its way
+const UNHEARD = 5; // a report counts so many times less while the robot has not been told yet where the arm is led
+// How far open jaws are led that close. Only another angle is a new order for the robot: to press once more on what has settled
+// between them they are then led all the way.
+const ALMOST = 0.01;
+const EDGE = 0.005; // meters of a high thing that may stand above the middle of the jaws
 const STILL = 0.01; // radians that a joint at rest may seem to move
 const HELD = 'Holding';
 const NOTHING = 'Nothing taken. Press on it again';
+const PRESS = { take: 'Press on the thing', put: 'Press where it goes' }; // nobody has chosen a place yet
 const UNSURE = 'Look whether it was taken'; // something keeps the jaws open, and the robot does not say that it holds
 const CLOSER = 'Check the mark';
 const AIM = 'The hand does not point at the floor';
@@ -108,25 +120,40 @@ export class Take {
   /** the hold has done what it does: the button must come up before it does anything again */
   private spent = false;
   private step: Step = '';
-  private plan: Descent | undefined;
+  private plan: Way | undefined;
   /** the wrist as it shall be turned over the mark: the jaws stand on the floor as they did before the arm swung there */
   private roll: number | undefined;
   private puts = false;
   private touched = false;
   /** the jaws were closed a second time, because the robot did not say that it holds what keeps them open */
   private again = false;
+  /** by its last report the robot held what the jaws have closed on */
+  private caught = false;
   private ended = '';
   private goes = false;
   /** where the arm was when it last moved, and for how many reports of the robot it has stood there */
   private was: Angles = {};
   private stalls = 0;
+  /** where the robot had been told to bring the arm by its last report */
+  private told: Angles = {};
   private walks = '';
   /** what was going on when the button came up: the next hold goes on with that */
   private rest: Step = '';
   /** how the jaws shall stand on the floor at the mark: the wrist less the turn of the arm; undefined as they stand now */
   private across: number | undefined;
+  /** how high the thing at the mark is, where the picture told it */
+  private tall = 0;
+  /** how high the jaws were over the floor when they took what they hold */
+  private hangs = 0;
   /** the button that is down brings the hand back to where it looks at the floor */
   private looks = false;
+  private camera: Camera | undefined;
+  /** where the hand is on its way to, to look at the floor */
+  private aim: Posture | undefined;
+  /** The hand is there. Nobody has chosen a place, and so there is nothing to take yet. */
+  private looked = false;
+  /** A place was chosen: somebody led the hand there, or it has just been at work there. Else it points nowhere that counts. */
+  private chosen = false;
   /** where the hand pointed, and how the wrist was turned, when nobody moved it by hand */
   private pointed: { at: Vec | undefined; roll: number } = { at: undefined, roll: 0 };
   private walked = { side: false, ahead: false };
@@ -180,22 +207,38 @@ export class Take {
     this.rest = '';
     this.show();
   }
+  /** The camera on the hand, as the page sees through it; undefined while there is no picture. */
+  sees(camera: Camera | undefined) {
+    this.camera = camera;
+  }
   /** How high over the floor the middle of what is pressed is taken to be, in meters. */
   rise = () => (this.gripped ? MIDDLE.put : MIDDLE.take);
-  /** A finger on this point of the camera's picture puts the mark there; false where it shows no floor. */
-  press(seat: Place | undefined, lens: Lens, u: number, v: number): boolean {
+  /**
+   * A finger on this point of the camera's picture puts the mark there; false where it shows no floor. With the `picture`
+   * the mark goes to the middle of the thing pressed, and the jaws along its sides, where its color tells it from the floor.
+   */
+  press(seat: Place | undefined, lens: Lens, u: number, v: number, picture?: Picture): boolean {
     const body = this.controls.aroundNow()?.body;
     if (!seat || !body) return false;
-    const at = floorAt(seat, (p) => p[2] - this.floorZ(p[0], p[1]) - this.rise(), lens, u, v);
-    if (at) this.markAt(at);
-    return !!at;
-  }
+    const floor = (u: number, v: number, high: number) => floorAt(seat, (p) => p[2] - this.floorZ(p[0], p[1]) - high, lens, u, v);
+    const at = floor(u, v, this.rise());
+    if (!at) return false;
+    // what is held goes to where the finger is; to take a thing, a press anywhere on it means the whole of it
+    const thing: Thing | undefined = picture && !this.gripped ? thingAt(picture, [u, v], floor, seat.at, at) : undefined;
+    this.markAt(thing ? [...thing.at, this.floorZ(...thing.at)] : at);
+    if (thing) {
+      this.across = -thing.turn;
+      this.tall = thing.high;
+      this.show();
+    }
+    return true;
+  } // prettier-ignore
   /** The arm as it will stand over the mark, for the drawing of the jaws there; undefined where it cannot stand. */
   over(): Angles | undefined {
     const q = this.controls.armNow();
     const { hand } = this;
     if (!q || !hand) return undefined;
-    if (!this.mark) return this.pointsAt(q) && q;
+    if (!this.mark) return this.chosen && this.pointsAt(q) ? q : undefined;
     const way = this.plan ?? this.way();
     if (typeof way === 'string') return undefined;
     const to = postureAt(hand, q, way.turn, way.top.r, way.top.z, way.f);
@@ -235,11 +278,12 @@ export class Take {
   }
   /** The mark: where somebody put it, else where the hand points. */
   at(): Vec | undefined {
-    return this.mark ? this.toBody(this.mark) : this.pointsAt();
+    return this.mark ? this.toBody(this.mark) : this.chosen ? this.pointsAt() : undefined;
   }
   /** Puts the mark on a place of the floor, in the axes of the body; without one it is where the hand points again. */
   markAt(place: Vec | undefined) {
     this.mark = place && this.toRoom(place);
+    this.tall = 0;
     if (!place) this.across = undefined;
     this.plan = this.roll = undefined;
     this.rest = '';
@@ -248,29 +292,44 @@ export class Take {
     this.show();
   }
   /** The way down to the mark, or why there is none. */
-  private way(): Descent | string {
+  private way(): Way | string {
     const { hand } = this;
     const around = this.controls.aroundNow();
     const q = this.controls.armNow();
     const at = this.at();
     if (!hand || !q) return 'No data';
     if (!around) return 'Stand up first';
-    if (!at) return AIM;
+    if (!at) return this.looked ? PRESS[this.gripped ? 'put' : 'take'] : AIM;
     const { tip, f } = chain(hand, q);
     // to a mark it goes as its arc has it, however it was stopped or tilted before: that is what the edge in the picture is of
     // with the wrist as it will be there: how far down the jaws may go depends on how they are turned
     if (this.mark) {
       const roll = this.rollAt(q, Math.atan2(at[1] - hand.y, at[0] - hand.x));
-      return descent(
-        hand,
-        roll === undefined ? q : { ...q, [hand.roll ?? '']: roll },
-        at,
-        around,
-        HOVER,
-        0,
-        JAWS,
-        this.gripped,
-      );
+      const down = (x: number, y: number) =>
+        descent(
+          hand,
+          roll === undefined ? q : { ...q, [hand.roll ?? '']: roll },
+          [x, y, 0],
+          around,
+          HOVER,
+          0,
+          JAWS,
+          this.gripped,
+        );
+      let plan = down(at[0], at[1]);
+      if (typeof plan !== 'string' && this.hangs && this.gripped) {
+        // the hand leans, and the middle of what hangs in it is that much farther out than the jaws
+        const out = (this.hangs / 2) * Math.sin(plan.f);
+        const over = down(at[0] - out * Math.cos(plan.turn), at[1] - out * Math.sin(plan.turn));
+        if (typeof over !== 'string') plan = over;
+      }
+      if (typeof plan === 'string') return plan;
+      // Of a high thing it takes the upper part: the pads are below the middle of the jaws, and farther down their bars and the
+      // palm would press on it, and tip it or stop the arm. And it puts it down from as high as it took it.
+      const { top, low } = plan;
+      const high = this.gripped ? this.hangs : this.tall - EDGE;
+      const up = between((at[2] + high - low.z) / (top.z - low.z), [0, 1]);
+      return { ...plan, ...(up && { deep: low }), low: { r: mix(low.r, top.r, up), z: mix(low.z, top.z, up) } };
     }
     // where the hand points: down its own line from where it is
     const high = tip.z - this.floorZ(at[0], at[1]);
@@ -327,7 +386,11 @@ export class Take {
       return;
     }
     this.view = this.goes = true;
+    this.looked = this.chosen = false;
+    this.aim = undefined;
+    const { ended } = this;
     this.markAt(undefined);
+    this.ended = this.looks ? ended : ''; // the button that is down may have just told how its hold ended
     this.begin();
     this.tick();
   }
@@ -384,7 +447,7 @@ export class Take {
   }
   /** Another finger, or the mouse, came down somewhere while the button is held: that ends it. */
   second(from: string) {
-    if (this.held && from !== this.from) this.cancel();
+    if ((this.held || this.looks) && from !== this.from) this.cancel();
   }
   /**
    * Stop, another control or finger, or no control of the robot any more. What still holds the button does nothing until
@@ -392,13 +455,15 @@ export class Take {
    */
   cancel(why = '', jaws = true) {
     if (!this.busy) return;
+    const opens = this.goes; // on its way there the jaws open
     this.held = this.goes = this.looks = false;
     this.stop(jaws);
+    if (jaws && opens && !this.gripped && this.jaws() < 0.9) this.jawsTo(this.jaws());
     if (why) this.controls.robot.note(why);
     this.show();
   }
   private stop(jaws = true) {
-    if (this.walks) this.controls.letGo(this.walks, BY_TAKE, false);
+    if (this.walks) this.controls.quit(BY_TAKE);
     this.walks = '';
     this.letGo();
     if (jaws && (this.step === 'close' || this.step === 'open')) this.jawsTo(this.jaws());
@@ -461,6 +526,8 @@ export class Take {
     }
     if (this.goes) this.cancel();
     if (!at || !was.at || Math.hypot(at[0] - was.at[0], at[1] - was.at[1]) > 0.005) {
+      this.looked = false;
+      this.chosen = true;
       if (this.mark || this.plan) this.markAt(undefined);
     } else if (roll !== was.roll) {
       if (this.across !== undefined) this.across += roll - was.roll;
@@ -469,39 +536,59 @@ export class Take {
       this.pointed = { at: was.at, roll };
     }
   }
-  /** Arm and jaws stand still though they are led on. Counted in reports of the robot, so a slow connection is no touch. */
-  private stalled(is: Angles, fresh: boolean): boolean {
+  /**
+   * Arm and jaws stand still though they are led on. Counted in reports of the robot, and in full only in those that say that
+   * it was told to go on, or to be where the arm is led: over a slow connection it stands still because it has not heard yet.
+   */
+  private stalled(q: Angles, is: Angles, fresh: boolean): boolean {
+    // the arm only: jaws that hold something are told by the robot itself how far to press
+    const arm = this.controls.joints.filter((n) => !this.info.joints.find((j) => j.name === n)?.opening);
+    const off = (a: Angles, b: Angles) => Math.max(...arm.map((n) => Math.abs((a[n] ?? 0) - (b[n] ?? 0))));
+    const told = this.controls.angles() ?? q;
     if (Object.keys(is).some((n) => Math.abs((is[n] ?? 0) - (this.was[n] ?? Infinity)) > STILL))
       [this.was, this.stalls] = [is, 0];
-    else if (fresh) this.stalls++;
-    return this.stalls >= STALLED;
-  }
+    else if (fresh) this.stalls += off(told, q) < 1e-3 || off(told, this.told) > 1e-3 ? UNHEARD : 1;
+    if (fresh) this.told = told;
+    return this.stalls >= STALLED * UNHEARD;
+  } // prettier-ignore
   private apart(hand: Hand, q: Angles, to: { r: number; z: number }, turn: number): number {
     const { tip } = chain(hand, q);
     return Math.hypot(tip.r - to.r, tip.z - to.z) + Math.abs((q[hand.yaw] ?? 0) - turn) * Math.abs(tip.r);
   }
   /** The hand goes over the place, and then tilts there until it points down the line: it may have been tilted before. */
-  private above(hand: Hand, q: Angles, { turn, top, f }: Descent, roll: { roll?: number }): boolean {
+  private above(hand: Hand, q: Angles, { turn, top, f }: Posture, roll: { roll?: number }): boolean {
     const turned = roll.roll === undefined || Math.abs((q[hand.roll ?? ''] ?? 0) - roll.roll) < DEG;
-    if (turned && this.apart(hand, q, top, turn) < 0.001 && Math.abs(chain(hand, q).f - f) > DEG / 2)
+    if (turned && this.apart(hand, q, top, turn) < 0.001 && Math.abs(chain(hand, q).f - f) > DEG / 10)
       return this.lead({ what: 'tilt', to: f });
     return this.lead({ what: 'hand', turn, r: top.r, z: top.z, ...roll });
   }
+  /** Where the hand looks at the floor from: its near edge at the foot of the picture and the floor ahead above it. */
+  private aimed(hand: Hand, q: Angles, around: Around): Posture | string {
+    const { shape } = this.controls;
+    const near = this.zone()
+      .filter((p) => p[0] > hand.x && Math.abs(p[1] - hand.y) < 0.02)
+      .sort((a, b) => a[0] - b[0])[0];
+    const from = shape && this.camera && near && looking(hand, shape, q, around, this.camera, near);
+    return from || descent(hand, q, HOME, around, HOVER);
+  }
   private toLook(hand: Hand, q: Angles, is: Angles, fresh: boolean) {
     const around = this.controls.aroundNow();
-    const plan = around && descent(hand, q, HOME, around, HOVER);
-    if (!plan || typeof plan === 'string') { this.cancel(typeof plan === 'string' ? plan : 'Stand up first'); return; }
+    const plan = this.aim ?? (around ? this.aimed(hand, q, around) : 'Stand up first');
+    if (typeof plan === 'string') { this.cancel(plan); return; }
+    this.aim = plan;
     if (!this.gripped && this.jaws() < 0.9 && this.first) this.jawsTo(1);
     // empty jaws go back to lying square to the robot
     const roll = this.gripped ? undefined : plan.turn;
     const ok = this.above(hand, q, plan, roll === undefined ? {} : { roll });
     this.first = false;
     // led all the way, and with the direction of the hand: what the servos report comes one after the other
-    const led = this.apart(hand, q, plan.top, plan.turn) < 0.001 && Math.abs(chain(hand, q).f - plan.f) < DEG;
-    const far = this.apart(hand, is, plan.top, plan.turn);
+    const led = this.apart(hand, q, plan.top, plan.turn) < 0.001 && Math.abs(chain(hand, q).f - plan.f) < DEG / 5;
+    const far = this.apart(hand, is, plan.top, plan.turn) + Math.abs(chain(hand, is).f - plan.f) * 0.1;
     const turned = roll === undefined || Math.abs((q[hand.roll ?? ''] ?? roll) - roll) < DEG;
-    const still = this.stalled(is, fresh);
-    if (!ok || (led && turned && far < THERE * 2) || still) {
+    const still = this.stalled(q, is, fresh);
+    if (!ok || (led && turned && far < THERE && (this.gripped || this.jaws() > 0.9)) || still) {
+      // barred on the way, it is not there, and the button offers to go on
+      this.looked = led;
       this.goes = false;
       this.letGo();
     }
@@ -536,6 +623,9 @@ export class Take {
     this.walks = '';
     this.letGo();
     if (!keeps) this.mark = this.across = undefined;
+    // it is no longer where it looks at the floor; and what was put down came straight down, not along the line of the hand
+    this.looked = false;
+    this.chosen = !this.puts || this.gripped;
   }
   private onward(hand: Hand, q: Angles, is: Angles, fresh: boolean) {
     if (this.step === 'walk') { this.walk(); return; }
@@ -553,19 +643,25 @@ export class Take {
         this.roll = this.rollAt(q, plan.turn);
       }
       this.plan = plan;
-      this.touched = this.up = this.again = false;
+      this.touched = this.up = this.again = this.caught = false;
       this.next('over');
     }
     const { plan } = this;
     if (!plan) return;
     const roll = this.roll === undefined ? {} : { roll: this.roll };
-    const still = this.stalled(is, fresh);
+    const still = this.stalled(q, is, fresh);
     /** It was led all the way, and is there as nearly as servos that carry an arm get. */
     const there = (end: { r: number; z: number }) => {
       const far = this.apart(hand, is, end, plan.turn);
       return this.apart(hand, q, end, plan.turn) < 0.001 && (far < THERE || (still && far < SAGS));
     };
     const to = (end: { r: number; z: number }) => this.lead({ what: 'line', turn: plan.turn, r: end.r, z: end.z, f: plan.f, ...roll });
+    // what was caught by its corners turns between the jaws, also on the way up, until it lies flat against them. Then it is
+    // thinner, and they close on
+    if ((this.step === 'close' || this.step === 'up') && !this.puts) {
+      if (this.caught && !this.gripped) this.jawsTo(this.again ? 0 : ALMOST);
+      this.caught = this.gripped;
+    }
     if (this.step === 'over') {
       // over the mark first, unless the hand is on its line already
       const turned = this.roll === undefined || Math.abs((q[hand.roll ?? ''] ?? 0) - this.roll) < 2 * DEG;
@@ -599,9 +695,15 @@ export class Take {
         this.next(this.puts ? 'open' : 'up');
       }
     } else if (this.step === 'close') {
-      if (this.first) this.jawsTo(0);
+      if (this.first) this.jawsTo(this.again ? 0 : ALMOST);
       this.first = false;
-      if (this.gripped || this.jaws() < 0.03 || this.stalls >= 3 * STALLED) this.next('up'); // a grip is known a little later
+      if (this.jaws() < 0.03 && plan.deep) {
+        // nothing there so high: the picture told too much, and it lies below
+        this.plan = { ...plan, low: plan.deep, deep: undefined };
+        this.next('open');
+        return;
+      }
+      if (this.jaws() < 0.03 || this.stalls >= 3 * STALLED * UNHEARD) this.next('up');
     } else if (this.step === 'open') {
       if (this.first && this.touched && to(plan.low)) {
         const led = this.apart(hand, q, plan.low, plan.turn) < 0.001;
@@ -618,11 +720,18 @@ export class Take {
       // a hand that was led against something is led back from in there first, and stands still so long
       if (far < THERE || !ok || (still && this.apart(hand, q, plan.top, plan.turn) < 0.001)) {
         const took = !this.puts && this.gripped;
+        if (!this.puts) this.hangs = took ? plan.low.z - this.floorZ(hand.x + plan.low.r * Math.cos(plan.turn), hand.y + plan.low.r * Math.sin(plan.turn)) : 0;
         const stuck = !this.puts && !took && !this.touched && this.jaws() > 0.05;
         // what slips a little is held no more by the robot's word, and a new order closes the jaws on it again
         if (stuck && !this.again) { this.again = true; this.next('close'); return; }
         if (!this.puts && !took && !this.touched && !stuck) this.jawsTo(1);
         this.end(this.puts ? (this.gripped ? STUCK : this.touched ? EARLY : PUT) : took ? HELD : this.touched ? TOUCH : stuck ? UNSURE : NOTHING);
+        // nothing was taken: the same hold goes on to where all of the floor is seen, to press on it again
+        if (!this.puts && !took && !stuck) {
+          this.held = this.chosen = false;
+          this.looks = true;
+          this.look();
+        }
       }
     }
   } // prettier-ignore
@@ -650,7 +759,7 @@ export class Take {
     const way = this.held || this.goes ? undefined : this.way();
     const q = this.controls.armNow();
     const lifts = this.rest === 'up' && !!this.plan && !!q && this.onLine(this.plan, q);
-    const does: Does = way === undefined ? this.shown.does : lifts ? 'lift' : typeof way !== 'string' ? (this.gripped ? 'put' : 'take') : way === 'Stand up first' || way === 'No data' ? '' : this.mark ? 'walk' : 'look';
+    const does: Does = way === undefined ? this.shown.does : lifts ? 'lift' : typeof way !== 'string' ? (this.gripped ? 'put' : 'take') : way === 'Stand up first' || way === 'No data' ? '' : this.mark ? 'walk' : this.looked ? '' : 'look';
     const why = way === undefined ? this.shown.why : typeof way === 'string' ? way : '';
     const { step } = this;
     const next: Taking = { at: this.at(), set: !!this.mark, does: this.held && this.step === 'walk' ? 'walk' : this.held && this.step ? (this.puts ? 'put' : 'take') : does, why, step, ended: this.ended, goes: this.goes, view: this.view, held: this.held };
