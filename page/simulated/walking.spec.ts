@@ -4,7 +4,7 @@ import { clearable, holdMouse, panelOf, plays } from '../browser/setup.ts';
 import type { RobotInfo } from '../src/contract/http.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
 import { wifi } from './wifi.ts';
-import { atRobot, button, enter, goTo, lie, notes, PAGE_ADDRESS, presses, stand, state, test } from './hands.ts';
+import { apart, atRobot, button, enter, goTo, lie, notes, PAGE_ADDRESS, presses, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await goTo(page, 'Home');
@@ -80,8 +80,6 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
   await stand(page);
   const rests = () => atRobot('until it rests');
   const offline = () => expect(state(page)).toHaveText('No connection');
-  // After 3 s by its own clock the page gives the connection up. A robot that is simulated slowly may not rest until then.
-  const short = () => Promise.race([rests(), offline()]);
   /** An open question of the browser stops the whole page, as a browser with much to do does. */
   const busy = async () => {
     page.once('dialog', (question) => void rests().then(() => question.accept()));
@@ -94,9 +92,9 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
     await expect(state(page)).toHaveText('Standing');
     return presses(page, () => page.keyboard.down('w'), /Walking forward/);
   };
-  for (const happens of [() => air.gap(short), () => air.gap(offline), busy]) {
+  for (const happens of [() => air.gap(rests), () => air.gap(offline), busy]) {
     const before = await walks();
-    await happens();
+    await apart(happens, happens === busy);
     await expect(state(page)).toHaveText('Standing'); // with the key still down
     await expect.poll(async () => (await notes(page)).length).toBeGreaterThan(before);
     expect((await notes(page))[before]).toContain('Press again');

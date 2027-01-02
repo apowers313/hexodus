@@ -2,6 +2,7 @@
 import { connect } from 'node:net';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { turn } from '../browser/setup.ts';
+import { type Noted, Time } from './time.ts';
 
 export { goTo } from '../browser/setup.ts';
 
@@ -20,7 +21,12 @@ export const atRobot = (line: string) =>
 export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 export const state = (page: Page): Locator => page.locator('.bar .st strong');
 
+/** The time of the test that runs now. */
+let time: Time;
+export const apart = (run: () => Promise<unknown>, busy?: boolean) => time.apart(run, busy);
+
 export async function enter(page: Page) {
+  await time.join(page);
   await page.addInitScript(() => {
     localStorage.setItem('told', 'yes');
     if (!localStorage.getItem('controls')) localStorage.setItem('controls', 'keyboard');
@@ -28,6 +34,8 @@ export async function enter(page: Page) {
     window.WebSocket = class extends WebSocket {
       constructor(...given: ConstructorParameters<typeof WebSocket>) {
         super(...given);
+        if (!String(given[0]).endsWith('/live')) return;
+        Object.assign(window, { line: this, round: undefined });
         this.addEventListener('message', ({ data }) => {
           const { t, round } = JSON.parse(typeof data === 'string' ? data : '{}') as { t?: string; round?: number };
           if (t === 'state') Object.assign(window, { round });
@@ -49,7 +57,7 @@ export async function enter(page: Page) {
   await button(page, 'Continue').click();
 }
 /** Every note that the page has shown since it was opened: each stands there for a moment only. */
-export const notes = (page: Page) => page.evaluate(() => (window as unknown as { notes: string[] }).notes);
+export const notes = (page: Page) => page.evaluate(() => (window as unknown as Noted).notes);
 /**
  * Until the page shows the robot as it is now. Opening the 3D robot keeps the page busy, on a slow computer for seconds.
  * The reports of the robot wait meanwhile, and what is pressed right after that says "seen" of an old one: the robot
@@ -59,7 +67,7 @@ async function fresh(page: Page) {
   const none = page.getByText("This browser can't display the 3D model."); // Firefox without a display
   await expect(page.locator('canvas').or(none).first()).toBeVisible();
   const now = Number(await atRobot('round'));
-  await expect.poll(() => page.evaluate(() => (window as unknown as { round: number }).round)).toBeGreaterThan(now);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Noted).round ?? 0)).toBeGreaterThan(now);
 }
 /** One press, and what comes of it. A note says why nothing does, and ends the test. Returns how many notes stood before. */
 export async function presses(page: Page, press: () => Promise<void>, shown: RegExp) {
@@ -81,9 +89,11 @@ export const test = base.extend<{ entered: undefined }>({
       const wrong: string[] = [];
       page.on('pageerror', (error) => wrong.push(error.message));
       await atRobot('home');
+      time = new Time(PAGE_HAND, async () => Number(await atRobot('round')));
       await enter(page);
       await expect(state(page)).toContainText('Motors off');
       await use(undefined);
+      await time.end();
       expect(wrong).toEqual([]);
     },
     { auto: true },
