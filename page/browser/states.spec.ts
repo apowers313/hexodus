@@ -41,7 +41,7 @@ test.describe('on a phone held sideways', () => {
       await open('/', state, { controls: 'joysticks' });
       await begin(page, server);
       await expect(page.locator('.p-text, .must')).toBeVisible();
-      for (const row of [page.locator('.psw'), page.locator('.tools [data-tip=Body]'), more(page)])
+      for (const row of [page.locator('.tools .posture'), page.locator('.tools [data-tip=Body]'), more(page)])
         await expect.poll(() => free(row)).toBe(true);
     });
 }); // prettier-ignore

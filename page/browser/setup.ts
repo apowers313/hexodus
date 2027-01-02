@@ -221,24 +221,9 @@ export const hold = async (page: Page, name: string) => {
 /** Opens the panel of body or arm on Home, or closes it. */
 export const panelOf = (page: Page, name: 'Body' | 'Arm and gripper') =>
   page.locator('.tools').getByRole('button', { name, exact: true }).click();
-export const posture = (page: Page) => page.getByRole('switch', { name: 'Standing' });
-/** Drags the knob of the switch with the mouse, `part` of the way to its other end, and lets go unless `keep`. */
-export const slide = async (page: Page, to: 'stand up' | 'lie down', part = 1, keep = false) => {
-  await expect(posture(page)).not.toHaveAttribute('aria-disabled');
-  await posture(page).scrollIntoViewIfNeeded();
-  // after a slide that was too short the knob runs back: wait until it rests, or its place is wrong
-  await page.locator('.psw .knob').hover({ trial: true });
-  const [knob, track] = [
-    await page.locator('.psw .knob').boundingBox(),
-    await page.locator('.psw .track').boundingBox(),
-  ];
-  if (!knob || !track) throw new Error('no switch');
-  const [x, y] = [knob.x + knob.width / 2, knob.y + knob.height / 2];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + (to === 'stand up' ? 1 : -1) * part * (track.width - knob.width), y, { steps: 5 });
-  if (!keep) await page.mouse.up();
-};
+/** The button that stands the robot up or lays it down. */
+export const posture = (page: Page) => page.locator('.posture');
+export const turn = (page: Page, to: 'Stand up' | 'Lie down') => page.getByRole('button', { name: to }).click();
 /** Holds a key for so many milliseconds. */
 export const press = async (page: Page, key: string, ms: number) => {
   await page.keyboard.down(key);

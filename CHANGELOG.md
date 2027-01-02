@@ -30,8 +30,8 @@ The first release, 0.1.0.
   - Four joysticks: the large pair walks, turns and raises the body, the small pair moves the arm and the gripper, all at once with four fingers, with the mouse too. A touch alone moves nothing; pushed farther is faster. Behind the three dots choose **Keyboard** for buttons that show their keys. The keys work with the joysticks too. A short press is one small step.
   - A panel of **Home** keeps the size that you drew it to, also when the browser was busy. Before, it could jump back when you let go of its corner.
   - An arm that was paused just before a stored position goes the rest of the way when you press that position again. Before, the page said that it was there, up to 3 degrees short of it.
-  - **Lying / Standing** is one switch: slide its knob all the way. It replaces the two buttons that were held. Enter asks first.
-  - Everything at the bottom of **Home** is one row of signs at every size: lying or standing, speed, photo, video, body, arm and gripper, and three dots. Body and arm open as a panel above it. Behind the three dots are **Joysticks** or **Keyboard**, the length of a video, the measured speed, the keyboard shortcuts, **Install app** and full screen.
+  - Standing up and lying down are one button that shows the posture of the robot: one press each way. It replaces the two buttons that were held.
+  - Everything at the bottom of **Home** is one row of signs at every size: the posture, speed, photo, video, body, arm and gripper, and three dots. Body and arm open as a panel above it. Behind the three dots are **Joysticks** or **Keyboard**, the length of a video, the measured speed, the keyboard shortcuts, **Install app** and full screen.
   - The speed is one button with three steps. A higher speed chosen during a walk counts from the next push, a lower one at once.
   - **Settings**, **This device** chooses what Home shows first, puts the walk joystick at the right, or hides those of the arm. The switch for the keys is gone.
   - To take something from the floor: **Reach down**, a new stored position (`reach_down`, key =), brings the hand over the floor and opens the gripper. Then the small joysticks lead it: the right one also opens and closes the gripper. Two lines in the camera picture show where the jaws will come down, and nothing covers them.
@@ -58,7 +58,7 @@ The first release, 0.1.0.
   - Back leaves **Robot** at once, however many servos were looked at.
   - Before the first warning of the browser it says what to press in this browser, not in every one, and offers the robot's number for a computer on which the name does not open.
   - Its address is the name of the robot alone: `robot-7f3a.local`. The address with `:8443` still works. A robot with an older system on its card keeps that one.
-  - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. **Settings** shows how, and so does **Install app** behind the three dots on **Home**.
+  - It can be installed as an app from Chrome, Edge and Safari, and from Firefox on Windows. Where the browser offers it, as Chrome and Edge do, **Install app** behind the three dots on **Home** opens its question.
   - While the robot is off, the page opens in a browser that knows it, says so, and goes on by itself.
   - It says "Motors off" only when they are off, also of a robot that was stopped while it stood up. When the robot stops or lies down by itself, the page says why and what to do, and the reason stays in sight.
   - On a touch screen several fingers work at once: each control follows its own finger, and STOP, **Clear stop** and every other button work beside a control that is held, also while that finger moves. A button that is held ends when the finger slides off it. Two fingers no longer enlarge the page.

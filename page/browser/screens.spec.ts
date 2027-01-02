@@ -13,7 +13,7 @@ const explain = (page: Page) => page.locator('.bar .bt').click();
 /** Every screen in every situation: what is on it, and what is done before looking. */
 const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page: Page) => Promise<void>][] = [
   ['/', 'lying', 'Take control'],
-  ['/', 'lying', 'Slide to stand up.', click('Take control')],
+  ['/', 'lying', 'Motors off', click('Take control')],
   ['/', 'standing', 'Video length', all(keepStanding, click('More'))],
   ['/', 'standing', 'Standing', keepStanding],
   ['/', 'standing', 'Lying down in'],
@@ -31,7 +31,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'tilted', 'Support the body and set it on level ground.'],
   ['/', 'levelAgain', 'Clear stop'],
   ['/', 'blocked', 'Stopped: right rear knee is blocked'],
-  ['/', 'legFailed', 'Lying'],
+  ['/', 'legFailed', /leg failed/],
   ['/', 'restarted', 'Clear stop'],
   ['/', 'batteryLow', '10.4 V', all(keepStanding, explain)],
   ['/', 'batteryTooLow', '9.9 V', keepStanding],

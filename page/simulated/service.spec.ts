@@ -13,7 +13,7 @@ test('measures what is level, and the programs restart with it', async ({ page }
   await button(page, 'Restart programs').click();
   await expect.poll(back).toBe(true);
   const clear = page.locator('.msg').getByRole('button', { name: 'Clear stop' });
-  await expect(clear.or(page.getByRole('switch', { name: 'Standing' })).first()).toBeVisible();
+  await expect(clear.or(page.locator('.posture')).first()).toBeVisible();
   if (await clear.isVisible()) await clear.click();
   await goTo(page, 'Home');
   await stand(page);

@@ -32,8 +32,8 @@ import { temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
-/** The switch Lying / Standing where it can go to an end. On Home it stands in the rows, in every state. */
-export function PostureSwitch() {
+/** Stands up or lies down, where it can. On Home it stands in the row, in every state. */
+export function PostureButton() {
   const app = useApp();
   const { state, path } = app;
   const no = (action: 'stand' | 'lie_down') => refusal(state, action) !== undefined;
@@ -233,14 +233,14 @@ export function bannerNow(app: App): Banner | null {
       ),
       acts: lies ? (
         <>
-          <PostureSwitch />
+          <PostureButton />
           <MotorsOffButton />
         </>
       ) : (
         <>
           <FreeButton />
           {stop.link && <Open to={stop.link.to}>{stop.link.label}</Open>}
-          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <PostureSwitch />}
+          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <PostureButton />}
           {state.cannot.clear_stop !== 'tilted' && <MotorsOffButton />}
         </>
       ),
@@ -445,11 +445,11 @@ function Next() {
           <TakeButton />
         </Card>
       );
-    if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'} />;
+    if (why === undefined) return foldsFirst ? <Card text={foldsFirst} /> : null;
     return <Card text={sentence({ error: why }, info)} />;
   }
   // standing up was stopped halfway
-  if (state.posture !== 'standing') return <Card text={foldsFirst ?? 'Motors on. Slide to stand up.'} />;
+  if (state.posture !== 'standing') return foldsFirst ? <Card text={foldsFirst} /> : null;
   if (view.inControl) {
     const no = noWalking(state, info);
     return no ? <Card text={temps(no, faultList.find((f) => f.key.startsWith('servo_warm'))?.limit)} /> : null; // the controls are there

@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, goTo, keepStanding, slide, test, pass } from './setup.ts';
+import { expect, goTo, keepStanding, turn, test, pass } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -164,7 +164,7 @@ test('stands up by itself when the legs are out of place, and says that it folds
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
   await expect(page.getByText('The robot will fold its arm and draw in its legs, then stand up.')).toBeVisible();
-  await slide(page, 'stand up');
+  await turn(page, 'Stand up');
   await expect(page.locator('.bar .st strong')).toHaveText('Folding legs...');
   await expect(page.locator('.next')).toContainText('Then it stands up.');
   await expect(page.locator('.bar .st strong')).toHaveText('Standing up...');

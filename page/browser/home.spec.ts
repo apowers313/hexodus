@@ -253,9 +253,9 @@ for (const [width, height, hasTouch] of [[1440, 900, false], [1366, 768, false],
       await expect(tools).toHaveCount(7);
       const boxes = await tools.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
       expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
-      for (const b of boxes) expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(hasTouch ? 44 : 36);
+      for (const b of boxes) expect([b.width, b.height]).toEqual(hasTouch ? [44, 44] : [36, 36]);
       expect(await page.locator('.dash .group').filter({ visible: true }).count()).toBe(0);
-      for (const name of ['Speed: Slow', 'Take photo', 'Record video', 'Body', 'Arm and gripper', 'More'])
+      for (const name of ['Lie down', 'Speed: Slow', 'Take photo', 'Record video', 'Body', 'Arm and gripper', 'More'])
         await expect(page.locator('.tools').getByRole('button', { name, exact: true })).toHaveAttribute('data-tip', name);
       // the tip comes with the keyboard, too
       const tip = () => page.locator('.tools [data-tip="Take photo"]').evaluate((e) => getComputedStyle(e, '::after').display);
