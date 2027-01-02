@@ -4,8 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import ClientNumber, Maybe, Name, Reason, Speaker
-from rospider_os.messages.guard import (
+from hexodus.wire.messages.common import ClientNumber, Maybe, Name, Reason, Speaker
+from hexodus.wire.messages.guard import (
     AllowAssistant,
     Arm,
     ClearStop,

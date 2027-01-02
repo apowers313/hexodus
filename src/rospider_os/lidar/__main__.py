@@ -11,9 +11,10 @@ import sys
 import termios
 from pathlib import Path
 
-from rospider_os import clock, paths, settings
+from hexodus.wire import clock
+from hexodus.wire.messages.sensors import Form, Part
+from rospider_os import paths, settings
 from rospider_os.lidar.turns import Scan, Turns
-from rospider_os.messages.sensors import Form, Part
 from rospider_os.robotfile import load_robot
 from rospider_os.transport import SensorServer, alive, notify
 

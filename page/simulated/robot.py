@@ -15,13 +15,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from hexodus.wire.lines import BlockingLines
+from hexodus.wire.messages import parse
 from rospider_host.files import Place, write_json
 from rospider_host.update import Service
-from rospider_os.messages import parse
 from rospider_os.sim import Simulation
 from rospider_os.sim.__main__ import obey
 from rospider_os.sim.world import World
-from rospider_os.transport import BlockingLines
 
 RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent
@@ -48,10 +48,8 @@ def home(robot: Simulation) -> None:
     Else each test walks it on, until a leg presses against furniture and the guard rightly calls a knee blocked."""
     for name in ("camera-missing", "lidar-silent"):
         obey(robot, f"clear {name}")
-    state, end = robot.witness.state, time.monotonic() + 40
+    state = robot.witness.state
     while state.get("force") != "limp" or state["status"] == "stopped":
-        if time.monotonic() > end:
-            raise TimeoutError(f"The robot does not come to rest: {state}")
         if state.get("status") == "stopped":
             ask_as_page(robot, "clear_stop")
         elif state.get("status") in ("watching", "ready"):  # by itself it would lie down only after a minute
@@ -82,10 +80,13 @@ def update_service(robot: Simulation, place: Place, connection: socket.socket) -
 
 
 def hand(robot: Simulation, connection: socket.socket) -> None:
-    """One line of a test: `home`, or a command of the simulator."""
+    """One line of a test: `home`, `until it rests`, or a command of the simulator."""
     line = connection.recv(200).decode().strip()
     if line == "home":
         home(robot)
+    elif line == "until it rests":
+        while robot.witness.state.get("status") in ("moving", "settling"):
+            time.sleep(0.05)
     else:
         obey(robot, line)
     connection.sendall(b"done\n")

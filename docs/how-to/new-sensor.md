@@ -21,8 +21,9 @@ import asyncio
 import math
 import struct
 
-from rospider_os import clock, paths
-from rospider_os.messages.sensors import Column, Form, Part
+from hexodus.wire import clock
+from rospider_os import paths
+from hexodus.wire.messages.sensors import Column, Form, Part
 from rospider_os.transport import SensorServer, notify
 
 

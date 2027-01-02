@@ -13,7 +13,7 @@ import signal
 import sys
 from pathlib import Path
 
-from rospider_os import clock
+from hexodus.wire import clock
 from rospider_os.sim import FAULTS, ComputerTooLate, Simulation, SimulationFailed
 from rospider_os.sim.run import GIVE_UP
 from rospider_os.tomlfile import FileRefused

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import (
+from hexodus.wire.messages.common import (
     ClientNumber,
     Code,
     Id,
@@ -25,6 +25,10 @@ from rospider_os.messages.common import (
     Speaker,
     Vector,
 )
+
+# Of the safety program (guard/core/authority.hpp).
+FRESH_SECONDS = 0.5  # the oldest round a command may have seen; a wish counts no longer
+PERMISSION_SECONDS = 600.0  # how long the assistant may move the robot
 
 Status = Literal["watching", "ready", "moving", "settling", "stopped", "lying_down", "not_known"]
 Force = Literal["holding", "limp", "mixed", "not_known"]
@@ -88,6 +92,12 @@ class Hello(Command):
     t: Literal["hello"]
     name: Maybe[Name] = None
     state: bool = True  # false: only `round`, no `state`
+
+
+class RosHello(Hello):
+    """The same socket is for the ROS bridge and for programs on the robot. Without `kind` it is the bridge."""
+
+    kind: Maybe[Literal["ros", "program"]] = None
 
 
 class WebHello(Command):
@@ -429,7 +439,7 @@ class MotionRound(GuardMessage):
 # ---------------------------------------------------------------- which message on which socket
 
 RosCommand = Annotated[
-    Hello | Take | Release | Keep | Arm | Wish | Stand | LieDown | Stop,
+    RosHello | Take | Release | Keep | Arm | Wish | Stand | LieDown | Stop,
     Field(discriminator="t"),
 ]
 WebCommand = Annotated[

@@ -17,11 +17,10 @@ import numpy as np
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
+from hexodus.wire import clock
+from hexodus.wire.lines import BlockingLines
 from patience import HANG
-from rospider_os import clock
 from rospider_os.sim import Simulation
-from rospider_os.sim.world import World
-from rospider_os.transport import BlockingLines
 
 WALK = {"velocity": [0.1, 0.0, 0.0]}
 MOVED = 0.012  # radians, almost 3 counts: what a joint may turn and still counts as at rest (Q6)
@@ -37,6 +36,8 @@ def until(true: Callable[[], object], what: Callable[[], object] = str) -> None:
 
 def by_hand(robot: Simulation, pose: dict[str, float]) -> None:
     """Somebody turns limp joints and lets go. With physics they may sink from there."""
+    from rospider_os.sim.world import World  # needs MuJoCo, which the rest does without
+
     body = robot.hardware.body
     with robot.hardware.lock:
         for name, angle in pose.items():

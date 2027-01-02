@@ -8,8 +8,9 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-from rospider_os import errors
-from rospider_os.messages import CHANNELS, HTTP, MAX_TO_GUARD, Refusal, __main__, message_types, parse
+from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, WARNINGS, Error
+from hexodus.wire.messages import MAX_TO_GUARD, Refusal, message_types, parse
+from rospider_os.messages import CHANNELS, HTTP, __main__
 from rospider_os.messages.update import SetupResult
 from rospider_os.paths import TREE
 
@@ -119,10 +120,10 @@ def test_the_longest_plan_of_the_rospider_fits_in_a_line() -> None:
 
 
 def test_codes_are_plain() -> None:
-    tables = (errors.ERRORS, errors.REASONS, errors.WARNINGS, errors.EVENTS, errors.PLAN_CHECKS)
+    tables = (ERRORS, REASONS, WARNINGS, EVENTS, PLAN_CHECKS)
     for table in tables:
         for code, entry in table.items():
-            text = entry.text if isinstance(entry, errors.Error) else entry
+            text = entry.text if isinstance(entry, Error) else entry
             assert code.replace("_", "").isalnum() and code.islower() and len(code) <= 40
             assert text.endswith(".") and text.isascii()
 
@@ -163,5 +164,5 @@ def test_every_code_of_the_design_exists() -> None:
     listed = re.findall(
         r"`(\w+)`", text.split("Error codes are part of the interface:")[1].split(". The full table")[0]
     )
-    assert codes and codes <= set(errors.ERRORS)
-    assert codes <= set(listed) <= set(errors.ERRORS)
+    assert codes and codes <= set(ERRORS)
+    assert codes <= set(listed) <= set(ERRORS)

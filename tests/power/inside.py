@@ -26,16 +26,18 @@ from typing import Any
 
 from mcap.reader import make_reader
 
+from hexodus.wire import clock
+from hexodus.wire.messages.sensors import Part
 from rospider_host import setup
 from rospider_host.files import Place, read_json
 from rospider_host.releases import Releases
 from rospider_host.setupfile import Wifi
-from rospider_os import clock, files, paths, settings
-from rospider_os.messages.sensors import Part
+from rospider_os import files, paths, settings
+from rospider_os.messages.http import LEAST_FREE
 from rospider_os.recorder import media as recorder_media
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media
-from rospider_os.recorder.store import FREE, Item, Store
+from rospider_os.recorder.store import Item, Store
 from rospider_os.settings.model import CalibrationFile
 from rospider_os.transport import SensorServer
 from rospider_os.web.access import Access
@@ -177,7 +179,7 @@ def password(number: int) -> str:
 
 def recorder(marks: Marks) -> None:
     """The robot's time runs faster here than the clock: a new file every 30 portions."""
-    store = Store(RECORDINGS, 12_000_000, SCHEMAS, free=lambda _: 10 * FREE)
+    store = Store(RECORDINGS, 12_000_000, SCHEMAS, free=lambda _: 10 * LEAST_FREE)
     store.start()
     for n in range(1, 100):
         now = 2.0 * n
@@ -210,7 +212,7 @@ async def photographer(marks: Marks, pictures: list[bytes]) -> None:
                 await asyncio.sleep(0.1)
 
     showing = asyncio.create_task(shows())
-    media = Media(paths.media_dir(), where, lambda: FREE)
+    media = Media(paths.media_dir(), where, lambda: LEAST_FREE)
     media.start()
     for _ in range(3):
         await media.begin(None)
@@ -500,7 +502,7 @@ def stored_settings() -> dict[str, Any]:
 def recordings() -> dict[str, Any]:
     if not RECORDINGS.exists():
         return {"ring": [], "faults": {}}
-    store = Store(RECORDINGS, 12_000_000, SCHEMAS, free=lambda _: 10 * FREE)
+    store = Store(RECORDINGS, 12_000_000, SCHEMAS, free=lambda _: 10 * LEAST_FREE)
     store.start()
     faults = {folder.name: numbers(folder) for folder in (RECORDINGS / "faults").iterdir()}
     return {"ring": numbers(RECORDINGS), "faults": faults}
@@ -518,7 +520,7 @@ def numbers(folder: Path) -> list[int]:
 def pictures_and_videos() -> dict[str, Any]:
     if not paths.media_dir().exists():
         return {}
-    media = Media(paths.media_dir(), None, lambda: FREE)
+    media = Media(paths.media_dir(), None, lambda: LEAST_FREE)
     media.start()
     # Every one that the page would offer: what its picture holds, or how long it is.
     return {

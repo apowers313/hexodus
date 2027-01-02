@@ -7,11 +7,13 @@ from typing import Any
 import httpx
 from websockets.asyncio.client import ClientConnection, connect, unix_connect
 
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import MAX_TO_GUARD, parse
+from hexodus.wire.messages.guard import GuardHello, RoundOnly, State, WebHello
 from patience import HANG, happens
-from rospider_os import clock, paths
-from rospider_os.messages import MAX_TO_GUARD, parse
-from rospider_os.messages.guard import GuardHello, RoundOnly, State, WebHello
-from rospider_os.transport import Lines, LineServer, SensorServer
+from rospider_os import paths
+from rospider_os.transport import LineServer, SensorServer
 from rospider_os.web.app import Web
 
 PASSWORD = "a long password for tests"

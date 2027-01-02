@@ -11,20 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from hexodus.wire import clock
+from hexodus.wire.lines import BlockingLines, Lines, LineTooLong, Rate
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.sensors import Form, Lens, Part, SensorRequest
+from hexodus.wire.sensors import SensorReader
 from patience import HANG
-from rospider_os import clock
-from rospider_os.messages import Refusal
-from rospider_os.messages.sensors import Form, Lens, Part, SensorRequest
-from rospider_os.transport import (
-    BlockingLines,
-    Lines,
-    LineServer,
-    LineTooLong,
-    Rate,
-    SensorReader,
-    SensorServer,
-    notify,
-)
+from rospider_os.transport import LineServer, SensorServer, notify
 
 
 async def _echo(lines: Lines) -> None:
@@ -240,7 +233,7 @@ ITEM = {"number": 1, "now": 1.0, "taken": 1.0, "frame": "lidar_link", "parts": [
 async def test_a_sensor_program_that_hangs_or_sends_nonsense_counts_as_gone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sent: bytes
 ) -> None:
-    monkeypatch.setattr("rospider_os.transport.sensors.ANSWER", 0.2)
+    monkeypatch.setattr("hexodus.wire.sensors.ANSWER", 0.2)
 
     async def nonsense(lines: Lines) -> None:
         assert await lines.read()

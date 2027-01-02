@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, glass, hide, hold, holdMouse, middle, tap, test } from './setup.ts';
+import { expect, glass, hide, hold, holdMouse, middle, pass, test } from './setup.ts';
 
 const rows = (page: Page) => page.locator('.two24 tbody tr');
 const names = (page: Page) => page.locator('.two24 tbody th').allTextContents();
@@ -62,7 +62,8 @@ test('says what the robot set by itself, and takes it back', async ({ page, open
   await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   await page.getByRole('button', { name: 'Undo...' }).click();
   await expect(page.getByRole('dialog')).toContainText('The programs restart.');
-  await page.getByRole('dialog').getByRole('button', { name: 'Undo' }).click({ delay: 600 });
+  await pass(600); // what opens under the mouse is dead for half a second
+  await page.getByRole('dialog').getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('What the robot had set by itself is undone.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo...' })).toHaveCount(0);
 });
@@ -109,15 +110,17 @@ test('a hold acts after a second, not before; it goes on when the button moves a
   server,
 }) => {
   await open('/settings/maintenance', 'lying');
-  await tap(page.getByRole('button', { name: 'Hold to start' }), 100);
-  await page.waitForTimeout(1200);
+  await holdMouse(page, 'Hold to start');
+  await pass(900);
+  await page.mouse.up();
+  await pass(1200);
   await holdMouse(page, 'Hold to start');
   await page.mouse.move(5, 300);
-  await page.waitForTimeout(1300);
+  await pass(1300);
   await page.mouse.up();
   expect(server.selfCheck.running).toBe(false);
   await holdMouse(page, 'Hold to start');
-  await page.waitForTimeout(200);
+  await pass(200);
   await page.locator('.hold').evaluate((el) => (el.style.marginTop = '90px'));
   await expect.poll(() => server.selfCheck.running).toBe(true);
   await page.mouse.up();
@@ -133,7 +136,7 @@ test.describe('with a finger', () => {
     await expect(page.locator('.hold')).toHaveClass(/holding/);
     await finger.move(1, [x, y - 60]);
     await expect(page.locator('.hold')).not.toHaveClass(/holding/);
-    await page.waitForTimeout(1300);
+    await pass(1300);
     expect(server.selfCheck.running).toBe(false);
     await finger.lift(1);
     await finger.down(1, [x, y]);
@@ -160,7 +163,7 @@ test('a hidden page does not count as somebody who watches the check', async ({ 
   await expect.poll(() => asked).toBeGreaterThan(2);
   await hide(page);
   const before = asked;
-  await page.waitForTimeout(3000);
+  await pass(3000);
   expect(asked).toBe(before);
   server.selfCheck = { ...server.selfCheck, doing: '', left: 0 };
   await page.evaluate(() => {

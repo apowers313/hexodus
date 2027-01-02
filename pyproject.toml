@@ -12,6 +12,7 @@ license-files = ["LICENSE", "third_party/*/LICENSE*"]
 requires-python = ">=3.12"
 dependencies = [
   "fastapi",
+  "hexodus==0.1.0", # published beside this package, always of the same version
   "mcap",
   "numpy",
   "pydantic>=2.11",
@@ -21,7 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 sim = ["mujoco", "rospider-os[mcp]"]  # python -m rospider_os.sim, which also offers the tools of the assistant
-mcp = ["mcp", "httpx", "Pillow"]    # the assistant's tools stand on hexodus, published beside this package
+mcp = ["mcp"] # the assistant's tools
 
 [dependency-groups]
 dev = [
@@ -41,6 +42,9 @@ dev = [
 [tool.uv]
 package = false
 required-version = ">=0.8"
+
+[tool.uv.sources]
+hexodus = { path = "client", package = false } # only what it requires
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
@@ -70,6 +74,9 @@ extend-exclude = ["third_party", "tmp", "ros", "docs", "*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "PTH", "RET", "RUF", "SIM", "S102", "S307", "S602"]
 
+[tool.ruff.lint.per-file-ignores]
+"client/src/hexodus/aio.py" = ["ASYNC109"]  # `timeout`, as in the form that waits
+
 [tool.pyright]
 include = ["src", "client", "host", "deploy", "boards", "tests", "robots", "tools"]
 exclude = ["**/node_modules", "**/__pycache__", ".venv", "tmp", "build"]
@@ -81,7 +88,7 @@ venv = ".venv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "client/tests"]
-pythonpath = ["client/tests", "tests/robots", "tests/robot"]  # fake_robot.py, also for the assistant's tools; parts.py; scripts
+pythonpath = [".", "client/tests", "tests/robots", "tests/robot"]  # simulated.py and script.py, for others too; parts.py; scripts
 addopts = "--strict-markers -q --import-mode=importlib"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

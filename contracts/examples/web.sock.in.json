@@ -4,7 +4,7 @@
   {"name": "hello for a page", "error": null, "message": {"t": "hello", "v": 1, "kind": "page", "name": "Desktop", "state": false}},
   {"name": "hello for the assistant", "error": null, "message": {"t": "hello", "v": 1, "kind": "assistant", "name": "Assistant", "state": false}},
   {"name": "end_permission", "error": null, "message": {"t": "end_permission", "v": 1}},
-  {"name": "stop for a page", "error": null, "message": {"t": "stop", "v": 1, "by": {"kind": "page", "name": "Desktop"}, "reason": "stop_button"}},
+  {"name": "stop for a page", "error": null, "message": {"t": "stop", "v": 1, "by": {"kind": "page", "name": "Desktop"}, "reason": "page_stop"}},
   {"name": "allow_assistant", "error": null, "message": {"t": "allow_assistant", "v": 1, "id": 6, "seen": 88213, "client": 4}},
   {"name": "motors_off, question", "error": null, "message": {"t": "motors_off", "v": 1, "id": 7, "seen": 88213}},
   {"name": "motors_off, confirmed", "error": null, "message": {"t": "motors_off", "v": 1, "id": 8, "seen": 88213, "code": "09af3c1e"}},

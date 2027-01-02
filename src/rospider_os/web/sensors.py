@@ -9,11 +9,12 @@ from collections.abc import Mapping
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from rospider_os import clock, paths
-from rospider_os.messages import MAX_TO_GUARD, Refusal, parse
-from rospider_os.messages.sensors import Form, SensorError, SensorRequest
+from hexodus.wire import clock
+from hexodus.wire.messages import MAX_TO_GUARD, Refusal, parse
+from hexodus.wire.messages.sensors import Form, SensorError, SensorRequest
+from hexodus.wire.sensors import Answer, SensorReader
+from rospider_os import paths
 from rospider_os.robotfile.model import Sensor
-from rospider_os.transport import Answer, SensorReader
 from rospider_os.web.connections import first
 from rospider_os.web.meters import Seen
 from rospider_os.web.refused import Refused, sentence

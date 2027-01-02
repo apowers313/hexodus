@@ -452,7 +452,7 @@ export class Live {
 
   private sendStop() {
     this.stopSentAt = this.now();
-    this.send({ t: 'stop', reason: 'stop_button' });
+    this.send({ t: 'stop', reason: 'page_stop' });
     void this.outside.postStop().then(({ guardSilent }) => {
       if (guardSilent && this.view.stop) this.set({ guardSilent });
     });

@@ -3,6 +3,8 @@
 import asyncio
 import hashlib
 import json
+import os
+import signal
 import sys
 from collections.abc import AsyncIterator
 from contextlib import suppress
@@ -14,12 +16,13 @@ from tests.web.fakes import ASSISTANT, until
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
+from hexodus.wire import clock
+from hexodus.wire.connection import Connection
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import WebHello
 from patience import HANG
-from rospider_os import clock, paths
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import WebHello
+from rospider_os import paths
 from rospider_os.sim import Simulation
-from rospider_os.web import guard
 
 
 def _built() -> bool:
@@ -147,11 +150,11 @@ async def test_stand_walk_stop_turn_off_and_calibrate(robot: Simulation) -> None
         assert answer["ok"] and answer["velocity"][0] == pytest.approx(0.05), answer
         await asyncio.sleep(0.05)
     assert live.state["status"] == "moving" and live.state["moved"][0] > 0.02
-    assert (await page.http.post("stop", json={"reason": "stop_button"})).status_code == 204
+    assert (await page.http.post("stop", json={"reason": "page_stop"})).status_code == 204
     live.lease = ""
     await live.becomes(status="stopped")
     stop = (await page.http.get("stops")).json()["stops"][0]
-    assert stop["by"] == {"kind": "page", "name": "Desktop"} and stop["reason"] == "stop_button"
+    assert stop["by"] == {"kind": "page", "name": "Desktop"} and stop["reason"] == "page_stop"
     level = {"tilt": {"acceleration": [0.0, 0.0, 9.81], "turn": [0.0, 0.0, 0.0]}}
     assert (await page.http.post("calibration", json=level)).json()["error"]["code"] == "motors_on"
 
@@ -163,7 +166,7 @@ async def test_stand_walk_stop_turn_off_and_calibrate(robot: Simulation) -> None
     report = {item["name"]: item for item in (await page.http.get("check")).json()["items"]}
     for name in ("guard", "board", "supply", "joints", "tilt", "motion", "battery", "settings", "calibration"):
         assert report[name]["ok"], report[name]
-    assert "Desktop: stop_button" in (await page.http.get("logs")).text
+    assert "Desktop: page_stop" in (await page.http.get("logs")).text
     cleared = await live.ask("clear_stop")
     assert cleared["ok"] and cleared["lease"], cleared
     await live.close()
@@ -244,7 +247,7 @@ async def test_pages_find_room_beside_every_program(robot: Simulation) -> None:
     clients += [await page.open("Desktop") for _ in range(9)]
     full = "Too many pages and programs are connected to the robot. Close one of them first."
     with pytest.raises(Refusal, match=full) as refused:
-        await guard.connect(robot.run / "guard/web.sock", WebHello(t="hello", v=1))
+        await Connection.open(robot.run / "guard/web.sock", WebHello(t="hello", v=1))
     assert refused.value.code == "busy"
     address = robot.address.replace("http", "ws") + "/api/v1/live"
     async with connect(address, additional_headers=await page.cookie("Laptop")) as late:
@@ -269,6 +272,22 @@ async def test_the_assistant_stops_when_the_last_page_vanishes_without_closing(r
     assert clock.now() - gone > 2.5
     await page.close()
     await assistant.close()
+
+
+async def test_a_stop_that_a_guard_did_not_hear_while_it_hung_is_sent_again(robot: Simulation) -> None:
+    page = Page(robot)
+    live = await page.open("Desktop")
+    guard = robot.programs["guard"].pid
+    assert guard
+    os.kill(guard, signal.SIGSTOP)
+    try:
+        await until(lambda: live.last.get("error") == "guard_silent")  # its connection has been given up
+        answer = await page.http.post("stop", json={"reason": "heard late"})
+        assert answer.json()["error"]["code"] == "guard_silent"
+    finally:
+        os.kill(guard, signal.SIGCONT)
+    await until(lambda: robot.witness.state.get("last_stop", {}).get("reason") == "heard late")
+    await live.close()
 
 
 async def test_the_guard_restarts(robot: Simulation) -> None:

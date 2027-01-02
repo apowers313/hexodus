@@ -4,7 +4,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
-from rospider_os.messages.common import Code, Maybe, Message, Request, Round, Seconds
+from hexodus.wire.messages.common import Code, Maybe, Message, Request, Round, Seconds
 
 Form = Literal["raw", "jpeg", "png", "table"]
 LARGEST = (

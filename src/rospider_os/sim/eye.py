@@ -18,7 +18,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from rospider_os import clock
+from hexodus.wire import clock
 from rospider_os.sim.engine import mujoco
 from rospider_os.sim.world import HEIGHT, WIDTH, World
 

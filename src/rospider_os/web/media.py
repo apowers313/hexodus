@@ -5,10 +5,10 @@ from typing import Any, Literal
 
 from fastapi.responses import FileResponse
 
+from hexodus.wire.lines import Lines, LineTooLong
+from hexodus.wire.messages import Message, parse
 from rospider_os import paths
-from rospider_os.messages import Message, parse
 from rospider_os.messages.media import MediaAnswer, MediaRefused
-from rospider_os.transport import Lines, LineTooLong
 from rospider_os.web.refused import Refused
 
 LONGEST_LIST = 4_000_000  # bytes: about 25,000 files

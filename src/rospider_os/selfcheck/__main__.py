@@ -13,11 +13,11 @@ import math
 import signal
 import sys
 
+from hexodus.wire.connection import Connection
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import WebHello
 from rospider_os import paths, robotfile, settings
-from rospider_os.messages import MAX_FROM_GUARD, Refusal, parse
-from rospider_os.messages.guard import GuardHello, WebHello
 from rospider_os.selfcheck.check import TOUCHES, Check
-from rospider_os.transport import Lines
 
 
 def _options() -> argparse.Namespace:
@@ -37,14 +37,11 @@ async def _main(wanted: argparse.Namespace) -> int:
         sys.exit(f"The robot has no joint {', '.join(sorted(joints - names))}. It has {', '.join(sorted(names))}.")
     if wanted.past < 0:
         sys.exit("--past cannot be negative.")
-    lines = await Lines.connect(paths.guard_socket("web"), MAX_FROM_GUARD)
+    hello = WebHello(t="hello", v=1, kind="program", name="Self-check")
+    guard = await Connection.open(paths.guard_socket("web"), hello)
     try:
-        await lines.send(WebHello(t="hello", v=1, kind="program", name="Self-check").to_line())
-        hello = parse("web.sock.out", await lines.read() or b"")
-        assert isinstance(hello, GuardHello)
         check = Check(
-            lines,
-            hello,
+            guard,
             robot,
             settings.description(joined),
             zeros={name: joint.zero for name, joint in joined.joint.items()},
@@ -61,7 +58,7 @@ async def _main(wanted: argparse.Namespace) -> int:
             await asyncio.wait([running], timeout=0.1)
         await running
     finally:
-        await lines.close()
+        await guard.close()
     for name in sorted(joints):
         found = check.found[name]
         ends = [f"{stop.why} at {math.degrees(stop.at):.1f}" if stop else "not reached" for stop in found.stops]

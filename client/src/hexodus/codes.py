@@ -21,17 +21,17 @@ ERRORS: Mapping[str, Error] = {
     "no_lease": Error(409, "Not in control. Take control first."),
     "held_by_other": Error(409, "Somebody else is in control."),
     "not_armed": Error(409, "Motion is not allowed yet. Arm the robot first."),
-    "stopped": Error(409, "The robot is stopped. Clear the stop on the website."),
+    "stopped": Error(409, "The robot is stopped. Clear the stop on the website first."),
     "locked_hot": Error(409, "A servo is too hot. Wait until it has cooled."),
     "locked_battery": Error(409, "The battery is too low. Charge it."),
     "supply_off": Error(409, "The servos have no power. Turn on the servo power."),
     "outside_limits": Error(422, "That is outside the limits of this robot."),
     "own_body": Error(409, "The arm would hit the robot. Move it another way, or fold the arm first."),
-    "too_old": Error(409, "The request came too late, or the connection is too slow."),
+    "too_old": Error(409, "The command reached the robot too late. Try again."),
     "not_stopped": Error(409, "Stop the robot first."),
-    "newer_stop": Error(409, "The robot was stopped again. Check the new stop first."),
+    "newer_stop": Error(409, "The robot was stopped again. Check it, then clear the stop."),
     "board_not_known": Error(503, "Control board not responding. The state of the robot is unknown."),
-    "busy": Error(409, "The robot is busy with something else. Try again in a moment."),
+    "busy": Error(409, "The robot is busy. Try again in a moment."),
     "not_supported": Error(422, "This robot cannot do that."),
     "settings_refused": Error(409, "The settings file has an error. Fix it to move the robot."),
     "tilted": Error(409, "The robot is tilted. Set it on level ground first."),
@@ -78,8 +78,8 @@ ERRORS: Mapping[str, Error] = {
 # A person or program may send words of its own as the reason of a Stop; those are not in this table.
 REASONS: Mapping[str, str] = {
     # Stop
-    "stop_button": "STOP was pressed in a browser.",
-    "button_k1": "The stop button on the robot was pressed.",
+    "page_stop": "STOP was pressed in a browser.",
+    "robot_button": "The stop button on the robot was pressed.",
     "asked": "A program or person asked for it.",
     "joint_blocked": "A joint did not follow its target. Something may be pressing against it.",
     "joint_silent": "A servo did not respond three times in a row.",
@@ -114,6 +114,9 @@ REASONS: Mapping[str, str] = {
     "gone": "The client that asked disconnected.",
 }
 
+# Reasons that had another word before the first release. Lists and notes on a robot may still hold the old one.
+RENAMED: Mapping[str, str] = {"stop_button": "page_stop", "button_k1": "robot_button"}
+
 # What is wrong now: `warnings` in the state. `part` names the joint; without it, all of them are meant, or the robot.
 WARNINGS: Mapping[str, str] = {
     "servo_warm": "A servo is warm. No walking until it has cooled.",
@@ -138,6 +141,40 @@ WARNINGS: Mapping[str, str] = {
     "board_silent": "Control board not responding.",
     "tilted": "The robot is tilted.",
 }
+
+# The serious ones: the page shows them as warnings and ROS as errors. The others are cautions.
+SEVERE = (
+    "servo_hot", "battery_empty", "battery_flat", "settings_refused", "limits_disagree", "board_silent", "tilted",
+    "motor_off", "part_missing",
+)  # fmt: skip
+
+# With what the robot is busy, where its `status` says it.
+BUSY: Mapping[str, str] = {
+    "lying_down": "The robot is lying down. Try again when it lies.",
+    "settling": "The robot is still coming to rest. Try again in a moment.",
+}
+
+
+# Who drives or stopped the robot, within a sentence: by `kind` of a party.
+SPEAKERS: Mapping[str, str] = {
+    "page": "{name}",
+    "program": "program {name}",
+    "assistant": "the assistant",
+    "ros": "ROS",
+    "button": "the stop button on the robot",
+    "guard": "the robot itself",
+}
+
+
+def who(kind: str, name: str) -> str:
+    return SPEAKERS.get(kind, "{name}").replace("{name}", name)
+
+
+def in_control(kind: str, name: str) -> str:
+    """Who is, in a sentence, for error `held_by_other`."""
+    text = who(kind, name)
+    return f"{text if kind == 'page' else text[:1].upper() + text[1:]} is in control."
+
 
 # `what` of an event.
 EVENTS: Mapping[str, str] = {

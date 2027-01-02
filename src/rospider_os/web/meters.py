@@ -3,9 +3,9 @@
 import asyncio
 from collections import defaultdict, deque
 
-from rospider_os import clock
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import State
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import State
 from rospider_os.messages.http import Meters, SensorMeters
 from rospider_os.meters import Reader
 from rospider_os.web.guard import Shared

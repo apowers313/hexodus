@@ -28,12 +28,13 @@ from mcap.stream_reader import breakup_chunk
 from mcap.summary import Summary
 from mcap.writer import Writer
 
+from rospider_os.messages.http import LEAST_FREE
+
 FORMAT = "1"  # a higher number: a reader of the old files cannot read the new ones (docs/how-to/recordings.md)
 FILE_SECONDS = 60.0
 FAULT_SECONDS = 600.0  # how much is set aside
 AFTER_FAULT = 10.0  # seconds that still belong to a fault
 FAULTS = 5
-FREE = 2_000_000_000  # bytes that stay free on the card
 NEXT = 1 << 25  # bytes that pictures and old files leave for the next minutes of the ring; one takes about 6 MB
 AGAIN = 60.0  # seconds without writing after the card has failed
 CHUNK = 1 << 20  # bytes: more than one flush holds. A chunk is what a power cut can cost
@@ -107,11 +108,11 @@ class Store:
         if not items or now < self._quiet_until:
             return False
         try:
-            if self._free(self._folder) < FREE:
+            if self._free(self._folder) < LEAST_FREE:
                 self._make_room()
-            if self._free(self._folder) < FREE:
+            if self._free(self._folder) < LEAST_FREE:
                 self.close()
-                self._say("Recording rests: the card has less than 2 GB of free space")
+                self._say(f"Recording rests: the card has less than {LEAST_FREE / 1e9:g} GB of free space")
                 return False
             if self._writer is None:
                 self._open(now)
@@ -218,7 +219,7 @@ class Store:
 
     def room(self) -> int:
         """Bytes that other things may still take without a loss for the recordings: these keep room to grow."""
-        return self._free(self._folder) - FREE - NEXT - max(0, self._keep - self._total())
+        return self._free(self._folder) - LEAST_FREE - NEXT - max(0, self._keep - self._total())
 
     def _total(self) -> int:
         sizes = dict[int, int]()
@@ -234,7 +235,7 @@ class Store:
         A file that is also set aside frees nothing, so the next one goes too. Never the file that is open.
         """
         old = [(p, p.stat()) for p in self._ring() if self._writer is None or p != self._path]
-        short = FREE + NEXT - self._free(self._folder)
+        short = LEAST_FREE + NEXT - self._free(self._folder)
         if short > sum(about.st_size for _, about in old if about.st_nlink == 1):
             short = 0  # all of them would not be enough: then old minutes are better than none
         over = max(short, self._total() - self._keep)

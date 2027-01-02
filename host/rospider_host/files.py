@@ -106,7 +106,7 @@ def sync_folder(folder: Path) -> None:
 
 
 class Failed(Exception):
-    """With a code of the table in rospider_os/errors.py."""
+    """With a code of the table in hexodus/codes.py."""
 
     def __init__(self, code: str, message: str = "") -> None:
         super().__init__(message or code)

@@ -6,7 +6,7 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import pytest
@@ -26,14 +26,23 @@ from hexodus import (
     RobotError,
     Stopped,
     Warn,
+    aio,
     model,
 )
 from hexodus.errors import CLASSES, from_answer
+from hexodus.wire.messages import guard
 
 TREE = Path(__file__).parents[2]
 SOURCE = TREE / "client/src/hexodus"
-INTERFACE = ast.parse((TREE / "docs/interfaces/hexodus/__init__.pyi").read_text(encoding="utf-8"))
-CLASSES_IN_FILE = [node for node in INTERFACE.body if isinstance(node, ast.ClassDef)]
+Function = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _classes(file: str) -> list[ast.ClassDef]:
+    published = ast.parse((TREE / "docs/interfaces/hexodus" / file).read_text(encoding="utf-8"))
+    return [node for node in published.body if isinstance(node, ast.ClassDef)]
+
+
+CLASSES_IN_FILE, AWAITED = _classes("__init__.pyi"), _classes("aio.pyi")
 CODES: dict[str, dict[str, Any]] = json.loads((TREE / "contracts/errors.json").read_text(encoding="utf-8"))
 
 
@@ -42,9 +51,9 @@ def _plain(text: str) -> str:
     return re.sub(r"\b(np|typing|types|collections\.abc|model|errors)\.", "", text).replace("'", "").replace('"', "")
 
 
-def _signature(function: ast.FunctionDef) -> str:
+def _signature(function: Function) -> str:
     returns = ast.unparse(function.returns) if function.returns else ""
-    return _plain(f"({ast.unparse(function.args)}) -> {returns}")
+    return _plain(f"{type(function).__name__} ({ast.unparse(function.args)}) -> {returns}")
 
 
 def _fields(node: ast.ClassDef) -> dict[str, str]:
@@ -58,18 +67,16 @@ def _fields(node: ast.ClassDef) -> dict[str, str]:
     return found
 
 
-def _source_class(name: str) -> ast.ClassDef:
-    for file in SOURCE.glob("*.py"):
-        for node in ast.parse(file.read_text(encoding="utf-8")).body:
-            if isinstance(node, ast.ClassDef) and node.name == name:
-                return node
-    raise AssertionError(f"{name} is not in the package")
+def _source_class(real: type) -> ast.ClassDef:
+    file = SOURCE / f"{real.__module__.removeprefix('hexodus.')}.py"
+    nodes = ast.parse(file.read_text(encoding="utf-8")).body
+    return next(node for node in nodes if isinstance(node, ast.ClassDef) and node.name == real.__name__)
 
 
 @pytest.mark.parametrize("wanted", CLASSES_IN_FILE, ids=lambda node: node.name)
 def test_class_is_as_published(wanted: ast.ClassDef) -> None:
     real: type = getattr(hexodus, wanted.name)
-    source = _source_class(wanted.name)
+    source = _source_class(real)
     bases = [ast.unparse(base) for base in wanted.bases]
     assert [b.__name__ for b in real.__mro__[1:2]] == [b if b != "NamedTuple" else "tuple" for b in bases or ["object"]]
     fields, has = _fields(wanted), _fields(source)
@@ -77,32 +84,28 @@ def test_class_is_as_published(wanted: ast.ClassDef) -> None:
     if dataclasses.is_dataclass(real):
         assert [f.name for f in dataclasses.fields(real)] == list(fields)
         assert "frozen=True" in ast.unparse(source.decorator_list[0])
-    functions = {n.name: n for n in source.body if isinstance(n, ast.FunctionDef)}
-    for method in (n for n in wanted.body if isinstance(n, ast.FunctionDef)):
+    _has_the_methods(source, wanted)
+
+
+def _has_the_methods(source: ast.ClassDef, wanted: ast.ClassDef) -> None:
+    functions = {n.name: n for n in source.body if isinstance(n, Function)}
+    for method in (n for n in wanted.body if isinstance(n, Function)):
         assert _signature(functions[method.name]) == _signature(method), method.name
+
+
+@pytest.mark.parametrize("wanted", AWAITED, ids=lambda node: node.name)
+def test_class_to_await_is_as_published(wanted: ast.ClassDef) -> None:
+    source = _source_class(getattr(aio, wanted.name))
+    fields, has = _fields(wanted), _fields(source)
+    assert {name: has.get(name) for name in fields} == fields
+    _has_the_methods(source, wanted)
 
 
 def test_nothing_more_and_nothing_less_is_public() -> None:
     published = {node.name for node in CLASSES_IN_FILE} | {"Floats", "Kind"}
     assert set(hexodus.__all__) == published
     assert all(hasattr(hexodus, name) for name in published)
-
-
-def test_the_package_stands_alone() -> None:
-    # moving.py is not public, and the others may not use it, until the files it needs are here (tests/test_layers.py)
-    for file in set(SOURCE.glob("*.py")) - {SOURCE / "moving.py"}:
-        assert not {"rospider_os", "hexodus.moving"} & {
-            part
-            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
-            for name in (
-                [a.name for a in node.names]
-                if isinstance(node, ast.Import)
-                else [node.module or "", *(f"{node.module}.{a.name}" for a in node.names)]
-                if isinstance(node, ast.ImportFrom)
-                else []
-            )
-            for part in (name.split(".")[0], name)
-        }
+    assert set(aio.__all__) == {node.name for node in AWAITED}
 
 
 # ------------------------------------------------------------------ codes
@@ -129,6 +132,14 @@ def test_reasons_named_in_the_interface_are_in_the_table() -> None:
     named = re.search(r"class ControlLost\(RobotError\): +# (.*)", text)
     assert named
     assert {r.strip() for r in named[1].split(",")} <= set(CODES["reasons"])
+
+
+@pytest.mark.parametrize(
+    ("part", "kind"),
+    [("status", guard.Status), ("force", guard.Force), ("posture", guard.Posture), ("supply", guard.Supply)],
+)
+def test_the_words_of_a_state_are_those_of_the_robot(part: str, kind: Any) -> None:
+    assert model.WORDS[part] == set(get_args(kind))
 
 
 # ------------------------------------------------------------------ examples of messages

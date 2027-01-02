@@ -166,12 +166,14 @@ class Item:
     info: Mapping[str, object]                       # the answer line of section 11.6
     data: bytes
 class Sensor:                                        # a sensor for which this package has no class
-    # One key has at most 4 sensor connections, and a stream or a call that waits has one each. A fifth raises Refused, code busy
+    # Through the web server one key has at most 4 sensor connections, and a stream or a call that waits has one each. A fifth raises Refused, code busy
     def read(self, kind: str, form: str = "raw", timeout: float = 2) -> Item: ...
     def stream(self, kind: str, form: str = "raw", timeout: float = 2) -> Iterator[Item]: ...
 
 class Robot:
-    """address: the argument, else HEXODUS_ADDRESS, else the local socket. key: the argument, else HEXODUS_KEY, else the key file."""
+    """address: the argument, else HEXODUS_ADDRESS, else the robot of this computer, whether its web server runs or not.
+    key: the argument, else HEXODUS_KEY, else the key file. Needed with an address, and for what only the web server has:
+    meters, computer, display, and the pictures and videos kept on the robot."""
     description: Description
     camera: Camera                                   # the sensor named "camera"
     lidar: Lidar                                     # the sensor named "scan"

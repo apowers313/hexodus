@@ -10,24 +10,23 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from rospider_os import clock, paths, settings
-from rospider_os.clock import is_set as clock_set
-from rospider_os.errors import WARNINGS
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import State
-from rospider_os.messages.http import CheckItem, CheckReport
+from hexodus.codes import WARNINGS
+from hexodus.wire import clock
+from hexodus.wire.clock import is_set as clock_set
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import State
+from rospider_os import paths, settings
+from rospider_os.messages.http import LEAST_FREE, CheckItem, CheckReport
 from rospider_os.robotfile import RobotFile
 from rospider_os.robotfile.model import Joint, Sensor
 from rospider_os.settings import Joined
+from rospider_os.settings.about import robot_name
 from rospider_os.web import address
 from rospider_os.web.computer import read_only, room_folder, wall_time
 from rospider_os.web.guard import Shared
 from rospider_os.web.refused import sentence
-from rospider_os.web.robot import robot_name
 from rospider_os.web.sensors import Sensors
 
-GIB = 1024**3
-LEAST_FREE = 2 * GIB  # the recorder stops there
 CERTIFICATE_DAYS = 60
 OLD_RELEASE_DAYS = 183
 HOST_UPDATE = "host-update"  # the host makes this file in /run/rospider when a newer system waits for the next start
@@ -126,8 +125,8 @@ def _storage(folder: Path) -> CheckItem:
     except OSError as error:
         return _item("storage", title, f"It cannot be written: {error.strerror}.", "", broken)
     free = shutil.disk_usage(room_folder()).free
-    text = f"Only {free / GIB:.1f} GB are free. Nothing is recorded." if free < LEAST_FREE else None
-    return _item("storage", title, text, f"{free / GIB:.1f} GB free.", "Delete files you do not need.")
+    text = f"Only {free / 1e9:.1f} GB are free. Nothing is recorded." if free < LEAST_FREE else None
+    return _item("storage", title, text, f"{free / 1e9:.1f} GB free.", "Delete files you do not need.")
 
 
 def certificate_ends(pem: str) -> datetime:

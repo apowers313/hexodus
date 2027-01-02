@@ -13,10 +13,10 @@ import struct
 from collections.abc import Sequence
 from typing import Any
 
-from rospider_os.messages.guard import Event, GuardHello, State
+from hexodus.wire.messages.guard import Event, GuardHello, State
+from hexodus.wire.sensors import Answer
 from rospider_os.paths import TREE
 from rospider_os.recorder.store import FORMAT
-from rospider_os.transport import Answer
 
 TOPICS = {"/hello": GuardHello, "/state": State, "/event": Event}
 

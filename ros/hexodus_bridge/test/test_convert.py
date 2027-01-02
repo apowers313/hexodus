@@ -13,10 +13,10 @@ from hexodus_bridge import convert
 from rclpy.serialization import serialize_message
 from sensor_msgs_py import point_cloud2
 
-from rospider_os.messages import parse
-from rospider_os.messages.guard import Pose, State
+from hexodus.wire.messages import parse
+from hexodus.wire.messages.guard import Pose, State
+from hexodus.wire.messages.sensors import Column, Lens, Part
 from rospider_os.messages.http import Meters
-from rospider_os.messages.sensors import Column, Lens, Part
 from rospider_os.paths import TREE
 
 EXAMPLES = json.loads((TREE / "contracts/examples/guard.out.json").read_text())["examples"]

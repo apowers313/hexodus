@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Client, FakeRobot } from '../fake/robot.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
@@ -187,14 +187,14 @@ describe('history', () => {
     expect(history.log.map((e) => e.text)).toEqual(['Walked forward 1.2 m']);
   });
   it('sets its clock anew when the computer of the robot was restarted', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 1) });
     const r = robot();
     const history = new History();
     r.now = 5000;
     history.readState(r.state(), view({ hello: { boot: 'a' } as LiveHelloAnswer }), r.info);
     r.now = 10;
-    const before = Date.now();
     history.readState(r.state(), view({ hello: { boot: 'b' } as LiveHelloAnswer }), r.info);
-    expect(history.timeOf(10)).toBeGreaterThanOrEqual(before - 1);
-    expect(history.timeOf(10)).toBeLessThanOrEqual(Date.now() + 1);
+    expect(history.timeOf(10)).toBe(new Date(2027, 0, 1).getTime());
+    vi.useRealTimers();
   });
 });

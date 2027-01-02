@@ -19,9 +19,9 @@ from tests.robots.block import hand_over
 
 from hexodus import ControlLost, Moved, Robot, Stopped
 from hexodus.order import seen_from
+from hexodus.wire.messages import parse
 from patience import HANG, until
 from rospider_os import paths, settings
-from rospider_os.messages import parse
 from rospider_os.motion.rules import Rules
 from rospider_os.motion.trial import robot_for
 from rospider_os.sim import Simulation

@@ -19,9 +19,10 @@ from sensor_msgs.msg import JointState, LaserScan
 from std_srvs.srv import Trigger
 from tf2_msgs.msg import TFMessage
 
-from conftest import HANG, Launched, Program, make_run_folder, wait_until
-from fake_robot import FakeRobot
+from conftest import HANG, SMALL, Launched, Program, make_run_folder, simulated, wait_until
+from hexodus.wire import clock
 from rospider_os.paths import TREE
+from simulated import SimulatedRobot
 
 # Plays the part of ssh: `cat` on the robot, and -L for Unix sockets. Everything else it is asked is written down.
 SSH = """#!{python}
@@ -30,7 +31,7 @@ run, words = {run!r}, sys.argv[1:]
 with open({log!r}, "a") as log:
     print(json.dumps(words), file=log)
 if words[-1].startswith("cat "):
-    sys.stdout.write(open(run + "/settings/settings.json").read())
+    sys.stdout.write(open(words[-1].removeprefix("cat ").replace("/run/rospider", run)).read())
     sys.exit()
 
 def copy(a, b):
@@ -58,10 +59,10 @@ threading.Event().wait()
 
 
 def test_from_a_laptop_with_a_prefix(
-    robot: FakeRobot, run_folder: Path, program: Program, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    robot: SimulatedRobot, program: Program, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     log = tmp_path / "ssh.log"
-    (tmp_path / "ssh").write_text(SSH.format(python=sys.executable, run=str(run_folder), log=str(log)))
+    (tmp_path / "ssh").write_text(SSH.format(python=sys.executable, run=str(robot.sim.run), log=str(log)))
     (tmp_path / "ssh").chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     monkeypatch.setenv("HEXODUS_RUN", str(tmp_path / "nothing"))
@@ -96,13 +97,13 @@ def test_a_laptop_that_cannot_reach_the_robot(tmp_path: Path, monkeypatch: pytes
 
 
 def test_a_robot_without_limb_and_sensors(program: Program, tmp_path: Path) -> None:
-    with FakeRobot(make_run_folder(tmp_path, "small")) as robot:
+    with simulated(SMALL) as robot:
         launched = Launched(tmp_path / "log", "robot.launch.py", "prefix:=small")
         try:
             states = program.listen("small/control_state", ControlState, kept=True)
             joints = program.listen("small/joint_states", JointState)
             wait_until(lambda: states and states[-1].status != "not_known" and len(joints) > 10)
-            assert set().union(*(m.name for m in joints)) == set(robot.guard.names)
+            assert set().union(*(m.name for m in joints)) == set(robot.names)
             assert program.call(TakeControl, "small/take_control").ok
             assert program.call(Trigger, "small/arm").success and program.call(Trigger, "small/stand").success
             wait_until(lambda: states[-1].posture == "standing")
@@ -117,8 +118,8 @@ def test_a_robot_without_limb_and_sensors(program: Program, tmp_path: Path) -> N
 
 def test_sensors_without_the_guard(program: Program, tmp_path: Path) -> None:
     """The safety program may be the one that is missing; whoever looks at the pictures goes on."""
-    with FakeRobot(make_run_folder(tmp_path)) as robot:
-        robot.do(robot.guard.close)
+    with simulated() as robot:
+        robot.sim.programs["guard"].end(HANG)
         launched = Launched(tmp_path / "log", "robot.launch.py")
         try:
             scans, states = program.listen("scan", LaserScan), program.listen("control_state", ControlState, kept=True)
@@ -140,17 +141,23 @@ def test_ros_switched_off(tmp_path: Path) -> None:
 
 
 def test_another_version_is_refused(tmp_path: Path) -> None:
-    with FakeRobot(make_run_folder(tmp_path)) as robot:
-        robot.guard.release = "9.9.9"
+    path = make_run_folder(tmp_path) / "guard/ros.sock"
+    path.parent.mkdir()
+    hello = {"t": "hello", "v": 1, "now": clock.now(), "boot": clock.boot_id(), "round": 1, "round_seconds": 0.033}
+    hello |= {"release": "9.9.9", "robot": "rospider", "client": 1, "joints": [], "offsets": []}
+    with socket.create_server(str(path), family=socket.AF_UNIX) as door:
         launched = Launched(tmp_path / "log", "robot.launch.py")
-        assert launched.process.wait(HANG) != 0, "systemd starts again only what has failed"
-        assert "The robot runs version 9.9.9 and this bridge is version" in launched.log
-        assert "Traceback" not in launched.log
+        guard = door.accept()[0]
+        with guard:
+            guard.sendall(json.dumps(hello).encode() + b"\n")
+            assert launched.process.wait(HANG) != 0, "systemd starts again only what has failed"
+    assert "The robot runs version 9.9.9 and this bridge is version" in launched.log
+    assert "Traceback" not in launched.log
 
 
 def test_a_bridge_that_crashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ROS_DOMAIN_ID", "7")  # Fast DDS would go on offering its services to the tests that follow
-    with FakeRobot(make_run_folder(tmp_path)):
+    with simulated():
         launched = Launched(tmp_path / "log", "robot.launch.py")
         wait_until(lambda: "Connected to" in launched.log)
         launched.kill("bridge")
@@ -170,7 +177,7 @@ def alive(pid: int) -> bool:
 def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
     """A bridge without its launch would keep control for ever. SIGTERM ends `ros2 launch` without its programs."""
     ctypes.CDLL(None).prctl(36, 1)  # PR_SET_CHILD_SUBREAPER: orphans come to us, or they would stay as zombies
-    with FakeRobot(make_run_folder(tmp_path)) as robot:
+    with simulated() as robot:
         launched = Launched(tmp_path / "log", "robot.launch.py")
         wait_until(lambda: "Connected to" in launched.log)
         try:
@@ -180,7 +187,7 @@ def test_nothing_outlives_the_launch(program: Program, tmp_path: Path) -> None:
         finally:
             launched.process.terminate()
             launched.process.wait(HANG)
-        wait_until(lambda: robot.guard.holder is None)
+        wait_until(lambda: robot.holder is None)
         wait_until(lambda: not any(map(alive, programs)))  # ROS may name a program for 20 s more
 
 
@@ -235,7 +242,7 @@ def test_everything_over_zenoh() -> None:
     assert run.returncode == 0, run.stdout
 
 
-def test_only_this_computer_is_listened_to(robot: FakeRobot, program: Program, tmp_path: Path) -> None:
+def test_only_this_computer_is_listened_to(robot: SimulatedRobot, program: Program, tmp_path: Path) -> None:
     """Zenoh's router would by itself listen on every address."""
     if os.environ.get("RMW_IMPLEMENTATION") != "rmw_zenoh_cpp":
         pytest.skip("runs with Zenoh")

@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from hexodus_bridge.start import SSH, THERE, TOGETHER, ended, nodes, settings_of
+from hexodus_bridge.start import SSH, THERE, TOGETHER, ended, nodes, read_there
 from launch import LaunchContext, LaunchDescription
 from launch.action import Action
 from launch.actions import (
@@ -23,18 +23,17 @@ from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
 
 from rospider_os import paths, settings
-from rospider_os.robotfile import load_robot
 
 
 def _start(context: LaunchContext) -> list[Action]:
     robot = LaunchConfiguration("robot").perform(context)
-    text = settings_of(robot)
+    found = [(path.name, read_there(robot, path)) for path in (settings.joined_path(), settings.about_path())]
     here = Path(tempfile.mkdtemp(prefix="rospider-"))  # readable by this account only
     os.environ["HEXODUS_RUN"] = str(here)
     settings.joined_path().parent.mkdir()
-    settings.joined_path().write_text(text, encoding="utf-8")
-    joined = settings.load_joined()
-    sensors = {paths.sensor_socket(sensor.socket) for sensor in load_robot(joined.owner.robot).sensor}
+    for name, text in found:
+        settings.joined_path().with_name(name).write_text(text, encoding="utf-8")
+    sensors = {paths.sensor_socket(name) for name in settings.load_about().sockets.values()}
     sockets = [paths.guard_socket("ros"), *sorted(sensors)]
     for path in sockets:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,7 +47,7 @@ def _start(context: LaunchContext) -> list[Action]:
             prefix=TOGETHER,
             on_exit=ended,
         ),
-        *nodes(joined, LaunchConfiguration("prefix").perform(context)),
+        *nodes(LaunchConfiguration("prefix").perform(context)),
     ]
 
 

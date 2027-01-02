@@ -1,7 +1,8 @@
 """The way of a newcomer, on every Python we promise: python tests/package.py
 
-Installs the wheels of dist/ (tools/wheels) into empty environments, starts the simulator there, asks for the page, runs
-the first ten lines, the tools of the assistant and the check of a gait, and ends it as Ctrl-C does.
+Installs the wheels of dist/ (tools/wheels) into empty environments: the library alone, where every module of it must
+load, then both. There it starts the simulator, asks for the page, runs the first ten lines, the tools of the assistant
+and the check of a gait, and ends it as Ctrl-C does.
 """
 
 import os
@@ -31,6 +32,16 @@ def installed(version: str, folder: Path, *packages: str) -> Path:
     run(uv, "uv", "venv", "--no-project", "--python", version, folder)
     run(uv, "uv", "pip", "install", "--python", folder / "bin/python", *packages)
     return folder / "bin/python"
+
+
+def library_alone(python: Path) -> None:
+    """Every module of the library, without our programs."""
+    code = (
+        "import hexodus, importlib, pkgutil\n"
+        "for module in pkgutil.walk_packages(hexodus.__path__, 'hexodus.'):\n"
+        "    print(importlib.import_module(module.name).__name__)"
+    )
+    assert "hexodus.wire.messages.guard" in run(python, "-I", "-c", code)
 
 
 def try_it(python: Path, folder: Path) -> None:
@@ -69,6 +80,7 @@ def main() -> int:
         folder = Path(name)
         for version in PYTHONS:
             place = folder / version
+            library_alone(installed(version, folder / f"{version}-library", str(client)))
             try_it(installed(version, place, f"{robot}[sim]", str(client)), place)
             print(f"Python {version}: installed, walked, ended")
     return 0

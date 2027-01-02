@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from rospider_os.messages.common import (
+from hexodus.wire.messages.common import (
     Code,
     JointName,
     Maybe,
@@ -26,6 +26,9 @@ from rospider_os.messages.network import Failure, KnownWifi, Password, WifiName,
 Range = tuple[float, float]
 MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
 LONGEST_VIDEO = 1800.0  # seconds: about 230 MB
+LEAST_FREE = 2_000_000_000  # bytes on the card: with less nothing is recorded
+
+INTERFACE = "1.0"  # version of the public interface under /api/v1
 
 
 class Login(Request):

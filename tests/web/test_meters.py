@@ -3,7 +3,7 @@
 import pytest
 from tests.web.fakes import ASSISTANT, KEY, Robot, until
 
-from rospider_os import clock
+from hexodus.wire import clock
 from rospider_os.messages.http import Meters, SensorMeters
 from rospider_os.web.meters import Pace, Seen
 

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Self
 
-from rospider_os.messages.common import MAX_FROM_GUARD
+from hexodus.wire.messages.common import MAX_FROM_GUARD
 
 
 class LineTooLong(Exception):
@@ -73,6 +73,7 @@ class Rate:
     def __init__(self, count: int, seconds: float) -> None:
         self._times = [float("-inf")] * count
         self._seconds, self._next = seconds, 0
+        self._first = asyncio.Lock()
 
     def ok(self, now: float | None = None) -> bool:
         """Counts one, and says whether it still fits."""
@@ -83,12 +84,24 @@ class Rate:
         self._next = (self._next + 1) % len(self._times)
         return True
 
+    async def turn(self) -> None:
+        """Returns when one more fits, in the order of asking."""
+        async with self._first:
+            while True:
+                if self.ok():
+                    return
+                await asyncio.sleep(self._seconds)
+
 
 class BlockingLines:
     """For a program with one loop and no asyncio: the walking program."""
 
-    def __init__(self, path: Path, limit: int = MAX_FROM_GUARD) -> None:
+    def __init__(self, path: Path, limit: int = MAX_FROM_GUARD, connecting: float = 0) -> None:
+        """connecting: seconds to wait for a place where too many wait already, then BlockingIOError. 0: without end."""
         self._socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        # Not settimeout: with it a socket of this kind does not wait for a place at all.
+        seconds = struct.pack("ll", int(connecting), int(connecting % 1 * 1_000_000))
+        self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, seconds)
         self._limit, self._rest = limit, b""
         try:
             self._socket.connect(str(path))

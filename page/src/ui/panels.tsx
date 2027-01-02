@@ -167,6 +167,7 @@ function load(): Kept[] {
 /** Where everything stands now. It is measured after every drawing and when a size changes, and drawn again only for a change. */
 export function usePanels(homeRef: RefObject<HTMLElement | null>, only: PanelName[], tall: boolean, group: boolean) {
   const [list, setList] = useState(load);
+  const latest = useRef(list); // what comes next builds on it, also when a busy browser has not drawn it yet
   const [around, setAround] = useState<Around>();
   const shown = only.join();
   const look = () => {
@@ -207,11 +208,12 @@ export function usePanels(homeRef: RefObject<HTMLElement | null>, only: PanelNam
   const places = around && arrange(mine, around);
   const keep = useCallback((next: Kept[], stored = true) => {
     if (stored) for (const { name, ...rest } of next) localStorage.setItem(keyOf(name), JSON.stringify(rest));
+    latest.current = next;
     setList(next);
   }, []);
   const change = (name: PanelName, to: Partial<Kept>, stored = true) =>
-    keep(list.map((p) => (p.name === name ? { ...p, ...to } : p)), stored); // prettier-ignore
-  return { list: mine, around, places, change, move: (name: PanelName) => keep(moved(list, name, { tall, room: places?.room ?? 0 }, Date.now())) }; // prettier-ignore
+    keep(latest.current.map((p) => (p.name === name ? { ...p, ...to } : p)), stored); // prettier-ignore
+  return { list: mine, around, places, change, move: (name: PanelName) => keep(moved(latest.current, name, { tall, room: places?.room ?? 0 }, Date.now())) }; // prettier-ignore
 }
 export type Panels = ReturnType<typeof usePanels>;
 

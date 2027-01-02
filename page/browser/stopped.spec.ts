@@ -1,6 +1,6 @@
 // The way on after a stop, wherever the person goes. All that the robot can say of itself meanwhile: tests/stopped.test.ts.
 import type { Page } from '@playwright/test';
-import { clearable, expect, goTo, keepStanding, middle, test } from './setup.ts';
+import { clearable, expect, goTo, keepStanding, middle, pass, test } from './setup.ts';
 
 const PATHS = ['/', '/media', '/robot', '/robot/gripper', '/robot/rm_lower', '/sensors', '/computer', '/logs', '/logs/active', '/logs/faults', '/logs/stops', '/logs/all', '/settings', '/settings/update', '/nothing']; // prettier-ignore
 const clear = (page: Page) => page.locator('.msg').getByRole('button', { name: 'Clear stop' });
@@ -57,7 +57,7 @@ for (const [width, height] of [
     await page.mouse.click(...stop);
     await expect(page.locator('body')).toHaveAttribute('data-hurried', 'yes');
     await page.mouse.click(stop[0], 48 + 16); // just under STOP
-    await page.waitForTimeout(300);
+    await pass(300);
     expect(server.robot.status).toBe('stopped');
     await expect(page.locator('.toast')).toHaveCount(0); // the strip and the line say it
     const box = await clear(page).boundingBox();
@@ -98,7 +98,7 @@ test('a stop that cannot be cleared says what to do first, and so does a press o
 test('a stop made while this page or another window drives is cleared from either', async ({ page, open, server }) => {
   await open('/', 'other');
   await expect(page.locator('.next')).toContainText('Laptop is in control.');
-  server.robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
+  server.robot.latch({ kind: 'page', name: 'Laptop' }, 'page_stop');
   await clearable(page);
   await clear(page).click();
   await expect.poll(() => server.robot.status).toBe('ready');

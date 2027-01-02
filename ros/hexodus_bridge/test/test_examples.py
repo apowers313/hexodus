@@ -14,7 +14,9 @@ import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import pytest
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import Pose, PoseStamped
@@ -24,9 +26,9 @@ from nav_msgs.msg import OccupancyGrid
 from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
 
-from conftest import HANG, Launched, Program, make_run_folder, wait_until
-from fake_robot import PILLAR, FakeRobot
+from conftest import HANG, Launched, Program, simulated, wait_until
 from rospider_os.robotfile import load_robot
+from simulated import SimulatedRobot
 
 pytest.importorskip("nav2_msgs", reason="the programs of the examples are not installed")
 from action_msgs.msg import GoalStatus
@@ -46,11 +48,29 @@ from shape_msgs.msg import SolidPrimitive
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # move_group sometimes crashes while it ends
 
 
+HALF_ROOM = (2.0, 1.5)  # meters from the middle to the walls
+PILLAR = (0.9, 0.05, 0.12)  # x, y, radius
+LIDAR_AT = 0.09  # meters in front of the middle of the robot
+
+
+def room(place: list[float], angles: Any) -> Any:
+    """Meters from the lidar to the nearest thing in each direction."""
+    x, y = place[0] + LIDAR_AT * math.cos(place[2]), place[1] + LIDAR_AT * math.sin(place[2])
+    c, s = np.cos(angles + place[2]), np.sin(angles + place[2])
+    with np.errstate(divide="ignore"):
+        walls = np.minimum((np.copysign(1, c) * HALF_ROOM[0] - x) / c, (np.copysign(1, s) * HALF_ROOM[1] - y) / s)
+    px, py = PILLAR[0] - x, PILLAR[1] - y
+    along = px * c + py * s
+    inside = PILLAR[2] ** 2 - (px * s - py * c) ** 2
+    pillar = np.where((inside > 0) & (along > 0), along - np.sqrt(np.maximum(inside, 0)), np.inf)
+    return np.where(np.abs(angles) > math.radians(120), np.nan, np.minimum(walls, pillar))  # its own body
+
+
 @pytest.fixture
-def standing(program: Program, tmp_path: Path) -> Iterator[FakeRobot]:
+def standing(program: Program, tmp_path: Path) -> Iterator[SimulatedRobot]:
     """A robot under control, on its feet, with the bridge."""
-    with FakeRobot(make_run_folder(tmp_path)) as robot:
-        robot.room = True
+    with simulated() as robot:
+        robot.sensors.ranges = lambda angles: room(robot.moved, angles)
         launched = Launched(tmp_path / "bridge.log", "robot.launch.py")
         try:
             states = program.listen("control_state", ControlState, kept=True)
@@ -64,7 +84,7 @@ def standing(program: Program, tmp_path: Path) -> Iterator[FakeRobot]:
             print(launched.log)
 
 
-def test_walk_around_a_pillar(standing: FakeRobot, program: Program, tmp_path: Path) -> None:
+def test_walk_around_a_pillar(standing: SimulatedRobot, program: Program, tmp_path: Path) -> None:
     launched = Launched(tmp_path / "navigation.log", "navigation.launch.py")
     try:
         maps = program.listen("map", OccupancyGrid, kept=True)
@@ -78,22 +98,21 @@ def test_walk_around_a_pillar(standing: FakeRobot, program: Program, tmp_path: P
         result, nearest = handle.get_result_async(), math.inf
         end = time.monotonic() + 3 * HANG
         while not result.done() and time.monotonic() < end:
-            x, y, _ = standing.guard.moved
+            x, y, _ = standing.moved
             nearest = min(nearest, math.hypot(x - PILLAR[0], y - PILLAR[1]) - PILLAR[2])
             time.sleep(0.05)
         assert result.done() and result.result().status == GoalStatus.STATUS_SUCCEEDED
-        x, y, _ = standing.guard.moved
+        x, y, _ = standing.moved
         assert math.hypot(x - 1.5, y) < 0.25 and nearest > 0.2
-        fastest = max(abs(w.velocity[0]) for w in standing.guard.wishes if w.velocity)
+        fastest = max(abs(w["velocity"][0]) for w in standing.wishes)
         assert 0.05 < fastest <= 0.101
     finally:
         assert launched.close() == 0
         print(launched.log)
 
 
-def test_plan_and_move_the_limb(standing: FakeRobot, program: Program, tmp_path: Path) -> None:
+def test_plan_and_move_the_limb(standing: SimulatedRobot, program: Program, tmp_path: Path) -> None:
     launched = Launched(tmp_path / "moveit.log", "moveit.launch.py")
-    guard = standing.guard
     poses = load_robot("rospider").limb_pose
 
     def move(group: str, wanted: Constraints) -> int:
@@ -123,7 +142,7 @@ def test_plan_and_move_the_limb(standing: FakeRobot, program: Program, tmp_path:
         assert touching(poses["straight_up"] | {"limb_shoulder": -1.6, "limb_elbow": -1.8, "limb_wrist": -1.7})
 
         assert move("limb", angles(poses["look_ahead"])) == MoveItErrorCodes.SUCCESS
-        assert all(abs(guard.commanded[n] - p) < 0.02 for n, p in poses["look_ahead"].items())
+        assert all(abs(standing.q(n) - p) < 0.02 for n, p in poses["look_ahead"].items())
 
         place = PositionConstraint(link_name="gripper_tip", weight=1.0)
         place.header.frame_id = "base_link"
@@ -136,13 +155,13 @@ def test_plan_and_move_the_limb(standing: FakeRobot, program: Program, tmp_path:
         assert math.dist((found.x, found.y, found.z), (0.20, 0.0, 0.15)) < 0.02
 
         assert move("gripper", angles({"gripper": 0.7})) == MoveItErrorCodes.SUCCESS
-        assert abs(guard.commanded["gripper"] - 0.7) < 0.02
+        assert abs(standing.q("gripper") - 0.7) < 0.02
     finally:
         assert launched.close() == 0
         print(launched.log)
 
 
-def test_rviz_shows_the_robot(standing: FakeRobot, program: Program, tmp_path: Path) -> None:
+def test_rviz_shows_the_robot(standing: SimulatedRobot, program: Program, tmp_path: Path) -> None:
     config = Path(get_package_share_directory("hexodus_bridge")) / "config/robot.rviz"
     screen = ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"]
     picture = Path(os.environ.get("RVIZ_PICTURE", tmp_path / "rviz.xwd"))

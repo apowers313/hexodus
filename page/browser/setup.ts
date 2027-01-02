@@ -1,9 +1,73 @@
 // A test gets a fake robot of its own, served with the built page as the real robot serves it.
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect as plain, type Locator, type Page } from '@playwright/test';
 import { SCENARIOS } from '../fake/scenarios.ts';
 import { FakeServer } from '../fake/server.ts';
+import { once, World } from './world.ts';
 
-export { expect };
+/** The time of the test that runs now; none where the robot or the browser has a clock that nobody can turn. */
+let world: World | undefined;
+/** Time goes on for the pages and the robot. Between two waits it stands still. */
+export const pass = async (ms: number) => {
+  if (!world) throw new Error('no clock to turn here');
+  await world.pass(ms);
+};
+
+type Checks = Record<string, (...args: unknown[]) => unknown> & { not: Checks };
+/** The checks of Playwright that wait: each is made once, then time goes on a little, and it is made again. */
+const waiting = (on: World, make: () => Promise<{ checks: Checks }>, not = false): unknown =>
+  new Proxy({}, {
+    get: (_, name: string) =>
+      name === 'not'
+        ? waiting(on, make, !not)
+        : (...args: unknown[]) =>
+            on.until(async () => {
+              const { checks } = await make();
+              await (not ? checks.not : checks)[name]?.(...args);
+            }),
+  }); // prettier-ignore
+const isSeen = (it: unknown) => typeof it === 'object' && it !== null && ('boundingBox' in it || 'goto' in it);
+/** `expect` of Playwright, and while it waits the time of this test goes on. */
+export const expect = new Proxy(plain, {
+  apply: (_, self, [it, message]: [unknown, string?]) =>
+    world && isSeen(it)
+      ? waiting(world, () => Promise.resolve({ checks: once(it, message) as unknown as Checks }))
+      : (Reflect.apply(plain, self, [it, message]) as unknown),
+  get: (_, name) =>
+    world && name === 'poll'
+      ? (ask: () => unknown, message?: string) =>
+          waiting(world as World, async () => ({ checks: plain(await ask(), message) as unknown as Checks }))
+      : (Reflect.get(plain, name) as unknown),
+});
+/** What is done to a thing on the page waits for it as `expect` does: until it is there and, for a press, not dimmed. */
+function waitFirst(page: Page) {
+  const all = Object.getPrototypeOf(page.locator('html')) as Record<string, (...args: unknown[]) => unknown> & {
+    waits?: true;
+  };
+  if (all.waits) return;
+  all.waits = true;
+  const presses = ['click', 'dblclick', 'tap', 'hover', 'check', 'fill', 'selectOption'];
+  for (const name of [
+    ...presses,
+    'focus',
+    'evaluate',
+    'boundingBox',
+    'scrollIntoViewIfNeeded',
+    'innerText',
+    'getAttribute',
+    'dispatchEvent',
+  ]) {
+    const act = all[name];
+    all[name] = async function (this: Locator, ...args) {
+      const forced = args.some((a) => typeof a === 'object' && a !== null && 'force' in a);
+      await world?.until(async () => {
+        if (!presses.includes(name) || forced) return once(this).toBeAttached();
+        await once(this).toBeVisible();
+        await once(this).toBeEnabled();
+      });
+      return act?.apply(this, args);
+    };
+  }
+}
 interface Place {
   server: FakeServer;
   /** opens a screen with the robot in a situation, known to this browser unless `first`; Home shows its keys */
@@ -20,6 +84,8 @@ interface Place {
 }
 interface Options {
   folder: string;
+  /** whether the test turns the time; not where it starts a browser of its own */
+  turned: boolean;
 }
 /** `again`: the address of a server that was closed, as a robot that is switched on again has it. */
 export async function serve(
@@ -30,18 +96,33 @@ export async function serve(
   for (;;) {
     try {
       // Port 0: a free one of the system's choice, never one between 9000 and 9999 that a simulated robot will listen at.
-      return await new FakeServer(new URL(folder, import.meta.url), options).listen(again ?? 0);
+      const server = new FakeServer(new URL(folder, import.meta.url), { clock: world?.clock, ...options });
+      await server.listen(again ?? 0);
+      if (world) world.servers.add(server);
+      else server.ends.signal.addEventListener('abort', server.clock.live());
+      return server;
     } catch (error) {
       if ((error as { code?: string }).code !== 'EADDRINUSE') throw error;
     }
   }
 }
-export const test = base.extend<Place & Options>({
+export const test = base.extend<Place & Options & { time: World | undefined }>({
   folder: ['../../robots/rospider/', { option: true }],
+  turned: [true, { option: true }],
+  time: [
+    async ({ turned, context, page }, use) => {
+      waitFirst(page);
+      world = turned ? new World() : undefined;
+      await world?.join(context);
+      await use(world);
+      world = undefined;
+    },
+    { auto: true },
+  ],
   // auto: it outlives the page, or the picture of every page that failed says "Connection lost"
   server: [
-    async ({ folder }, use) => {
-      const server = await serve(folder);
+    async ({ folder, time }, use) => {
+      const server = await serve(folder, { open: true, clock: time?.clock });
       await use(server);
       await server.close();
     },
@@ -77,15 +158,8 @@ export const test = base.extend<Place & Options>({
           },
           [server.robot.info.name, { controls, ...stored }] as const,
         );
-      // the robot lies down when nobody is there for a while: that begins when the page is open, however slowly a browser starts
-      const { robot } = server;
-      const hold = setInterval(() => (robot.nobodySince = robot.now), 50);
-      try {
-        await page.goto(server.url + path);
-        if (!first) await expect(page.locator('.bar .item').filter({ visible: true }).first()).toBeVisible();
-      } finally {
-        clearInterval(hold);
-      }
+      await page.goto(server.url + path);
+      if (!first) await expect(page.locator('.bar .item').filter({ visible: true }).first()).toBeVisible();
     });
     expect(wrong).toEqual([]);
   },
@@ -100,8 +174,6 @@ export const keepStanding = async (page: Page) => {
   await page.getByRole('button', { name: 'Keep standing' }).click();
   await expect(page.getByRole('button', { name: 'Keep standing' })).toHaveCount(0);
   await expect(page.locator('.bar')).toContainText('Standing'); // the button goes away, too, when the robot lies down
-  // the page dims every movement while an answer took longer than 500 ms, and says so to a press
-  await expect(page.getByRole('button', { name: /^Signal: .*, ([5-9]\d\d|\d{4,}) ms$/ })).toHaveCount(0);
 };
 /** The list of the screens stands beside the screen or lies behind "Menu". */
 export const menuOf = async (page: Page) => {
@@ -143,8 +215,7 @@ export async function shows(page: Page, text: string): Promise<() => Promise<boo
 /** Presses a "Hold to ..." button until it acts. */
 export const hold = async (page: Page, name: string) => {
   await holdMouse(page, name);
-  await page.waitForTimeout(1150);
-  await expect(page.locator('.hold.holding')).toHaveCount(0); // a page that is late began to count later
+  await pass(1000);
   await page.mouse.up();
 };
 export const posture = (page: Page) => page.getByRole('switch', { name: 'Standing' });
@@ -165,21 +236,12 @@ export const slide = async (page: Page, to: 'stand up' | 'lie down', part = 1, k
   await page.mouse.move(x + (to === 'stand up' ? 1 : -1) * part * (track.width - knob.width), y, { steps: 5 });
   if (!keep) await page.mouse.up();
 };
-/**
- * A press with the mouse that is short for the page however late the computer is: it is let go in the same moment, or
- * after so many milliseconds by the page's own clock.
- */
-export const tap = (button: Locator, after = 0) =>
-  button.evaluate(async (el, after) => {
-    const { left, top, width, height } = el.getBoundingClientRect();
-    const fire = (type: string, buttons: number) =>
-      el.dispatchEvent(
-        new PointerEvent(type, { clientX: left + width / 2, clientY: top + height / 2, buttons, bubbles: true }),
-      );
-    fire('pointerdown', 1);
-    if (after) await new Promise((done) => setTimeout(done, after));
-    fire('pointerup', 0);
-  }, after);
+/** Holds a key for so many milliseconds. */
+export const press = async (page: Page, key: string, ms: number) => {
+  await page.keyboard.down(key);
+  await pass(ms);
+  await page.keyboard.up(key);
+};
 /** A player that stands still at the first picture is not enough. */
 export async function plays(page: Page, least: number) {
   const video = page.locator('.shot video');

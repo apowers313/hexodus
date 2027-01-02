@@ -65,12 +65,10 @@ export const linkOf = (joint: string) => `/robot/${joint}`;
 
 // ---------------------------------------------------------------- who
 
-export function nameOf(party: Party): string {
-  if (party.kind === 'program') return `Program ${party.name}`;
-  if (party.kind === 'assistant') return 'Assistant';
-  if (party.kind === 'ros') return 'ROS';
-  return party.name;
-}
+/** Within a sentence. */
+const who = (party: Party) => errors.speakers[party.kind].replace('{name}', () => party.name);
+/** As a title: without the article. */
+export const nameOf = (party: Party) => (party.kind === 'page' ? party.name : upper(who(party).replace(/^the /, '')));
 /** Who is in control, when it is not this page. */
 export function other(view: View): { name: string; kind: Party['kind'] } | null {
   const holder = view.state?.holder;
@@ -169,10 +167,6 @@ export interface Around {
   silent?: string[];
   mistakes: { file: string; line?: number; reason: string }[];
 }
-const LEVEL: Record<string, Level> = {
-  servo_hot: 'warning', battery_empty: 'warning', battery_flat: 'warning', settings_refused: 'warning',
-  limits_disagree: 'warning', board_silent: 'warning', tilted: 'warning', motor_off: 'warning', part_missing: 'warning',
-}; // prettier-ignore
 
 /** The warnings the robot sends and the few that only this page can see, worst first. One cause gives one entry. */
 export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] {
@@ -207,6 +201,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     });
 
   for (const [code, list] of byCode) {
+    const level: Level = errors.severe.includes(code) ? 'warning' : 'caution';
     const first = list[0];
     const joint = jointOf(info, first?.part);
     const title = jointTitle(info, first?.part);
@@ -235,12 +230,12 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
     const several = list.length > 1;
     switch (code) {
       case 'joint_pushed':
-        add(code + title, 'caution', `${title} was pushed`, 'It stays where it is until the next movement.', at);
+        add(code + title, level, `${title} was pushed`, 'It stays where it is until the next movement.', at);
         break;
       case 'servo_warm':
         add(
           code + title,
-          'caution',
+          level,
           `${title} is warm${heat === undefined ? '' : ` (${Math.round(heat)} C)`}`,
           'Let it cool before walking.',
           at,
@@ -250,13 +245,13 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         if (joint?.direct && !down)
           add(
             code + title,
-            'warning',
+            level,
             `${title} motor overheated${heat === undefined ? '' : ` (${Math.round(heat)} C)`}`,
             'The arm is resting.',
             at,
           );
         else
-          add(code + title, 'warning', `${title} overheated`, lies, {
+          add(code + title, level, `${title} overheated`, lies, {
             ...at,
             facts: [
               ...(at.facts ?? []),
@@ -271,7 +266,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         break;
       case 'battery_warning': {
         const charge = `${state.battery.charge ?? first?.value}%`;
-        add(code, 'caution', `Battery low (${charge})`, down ? 'Charge it before standing up.' : 'Walk the robot to where it can lie down.', {
+        add(code, level, `Battery low (${charge})`, down ? 'Charge it before standing up.' : 'Walk the robot to where it can lie down.', {
           parts: ['battery'],
           facts: [['Charge (estimated)', charge], ['Warning level', `${info.battery?.warning}%`]],
         }); // prettier-ignore
@@ -280,25 +275,25 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       case 'battery_low':
         add(
           code,
-          'caution',
+          level,
           `Battery too low to walk (${volts})`,
           down ? 'Charge it before standing up.' : 'Lie down and charge it.',
           battery,
         );
         break;
       case 'battery_empty':
-        add(code, 'warning', 'Charge the battery', lies, {
+        add(code, level, 'Charge the battery', lies, {
           ...battery,
           facts: [['Voltage', volts], ['Note', 'Do not charge a pack that reads below 9 V.']],
         }); // prettier-ignore
         break;
       case 'supply_off':
-        add(code, 'caution', 'The servos have no power', switchOn(info), { parts: ['battery'] });
+        add(code, level, 'The servos have no power', switchOn(info), { parts: ['battery'] });
         break;
       case 'settings_refused': {
         const mistake = around.mistakes[0];
         const where = mistake?.line === undefined ? '' : `, line ${mistake.line}`;
-        add(code, 'warning', `Settings file error${where}`, 'Fix it to move the robot.', {
+        add(code, level, `Settings file error${where}`, 'Fix it to move the robot.', {
           facts: mistake
             ? [
                 ['File', mistake.file],
@@ -312,7 +307,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       case 'servo_exchanged':
         add(
           code,
-          'caution',
+          level,
           several
             ? `${list.length} servos were replaced since calibration`
             : `${joint ? numbered(joint) : title}: servo replaced since calibration`,
@@ -324,7 +319,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         const leg = legOf(info, first?.part);
         add(
           code + title,
-          'warning',
+          level,
           `${leg ? leg.title + ' leg' : title} failed`,
           `Check ${servosIn(info, parts)} before standing up.`,
           at,
@@ -334,7 +329,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       case 'no_temperature':
         add(
           code,
-          'caution',
+          level,
           several ? `${list.length} servos report no temperature` : `${title} reports no temperature`,
           `The robot will not start a new walk. Check the cable${several ? 's' : ` of ${servoIn(info, first?.part)}`}.`,
           at,
@@ -343,7 +338,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       case 'part_missing':
         add(
           code + (first?.part ?? ''),
-          'warning',
+          level,
           `${joint ? title : readable(first?.part ?? 'A part')} not responding`,
           joint ? `Check the cable of ${servoIn(info, joint.name)}.` : 'Check its cable.',
           at,
@@ -352,7 +347,7 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       case 'board_silent':
         add(
           code,
-          'warning',
+          level,
           'Control board not responding',
           "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch: if it stands, it will drop. Then check the USB cable and turn it on again.",
           {
@@ -361,14 +356,14 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         );
         break;
       case 'tilted':
-        add(code, 'warning', 'Robot is tilted', 'Set it on level ground.', {
+        add(code, level, 'Robot is tilted', 'Set it on level ground.', {
           parts: ['tilt'],
           view: 'Open System check',
         });
         break;
       default: {
         const [what = text, ...todo] = text.split(/(?<=\.) /);
-        add(code + (first?.part ?? ''), LEVEL[code] ?? 'caution', bare(what), todo.join(' '), at);
+        add(code + (first?.part ?? ''), level, bare(what), todo.join(' '), at);
       }
     }
   }
@@ -505,18 +500,14 @@ export function stoppedBy(by: Party | undefined, me: string | undefined): string
   if (!by || by.kind === 'guard' || (by.kind === 'page' && by.name === me)) return 'Stopped';
   if (by.kind === 'page') return `Stopped from ${by.name}`;
   if (by.kind === 'button') return 'Stopped at the robot';
-  return `Stopped by ${by.kind === 'ros' ? 'ROS' : by.kind === 'program' ? `program ${by.name}` : 'assistant'}`;
+  return `Stopped by ${who(by)}`;
 }
 
 // ---------------------------------------------------------------- refusals
 
+/** The page arms the robot by itself, so the robot's own sentence would not help here. */
 const REFUSED: Record<string, string> = {
-  busy: 'The robot is busy. Try again in a moment.',
-  too_old: 'The command reached the robot too late. Try again.',
-  stopped: 'The robot is stopped. Clear the stop first.',
   not_armed: 'The robot is not ready to move. A motor may be off. Let it lie down, then stand up.',
-  newer_stop: 'The robot was stopped again. Check it, then clear the stop.',
-  joint_silent: 'A servo is not responding. Check its cable.',
 };
 export function sentence(
   result: Pick<Result, 'error' | 'message' | 'part' | 'allowed' | 'holder'>,
@@ -560,14 +551,7 @@ export interface Entry {
 export function eventEntry(event: Event, view: View, info: RobotInfo, at: number): Entry | undefined {
   const me = view.hello?.name;
   const by = event.by;
-  const from =
-    !by || by.kind === 'guard'
-      ? 'Robot'
-      : by.kind === 'button'
-        ? 'Stop button on the robot'
-        : by.kind === 'page' && by.name === me
-          ? ''
-          : nameOf(by);
+  const from = !by || by.kind === 'guard' ? 'Robot' : by.kind === 'page' && by.name === me ? '' : nameOf(by);
   const reason = event.reason ? (errors.reasons as Record<string, string>)[event.reason] : undefined;
   const line = (kind: Entry['kind'], text: string, more?: string): Entry => ({ at, text, kind, from, more });
   switch (event.what) {

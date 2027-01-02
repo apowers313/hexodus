@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SCENARIOS } from '../fake/scenarios.ts';
+import { Clock } from '../fake/clock.ts';
 import { FakeServer } from '../fake/server.ts';
 import { didAndDo, eventEntry, faultsNow, sentence, stateWords, stopInfo } from '../src/robot/words.ts';
 import { History } from '../src/robot/history.ts';
@@ -16,7 +17,13 @@ afterEach(() => {
 });
 /** What the page says about a state of the fake robot. */
 async function words(name: string) {
-  SCENARIOS[name]?.(Object.assign(Object.create(FakeServer.prototype) as FakeServer, { robot: line.robot, media: [] }));
+  SCENARIOS[name]?.(
+    Object.assign(Object.create(FakeServer.prototype) as FakeServer, {
+      robot: line.robot,
+      media: [],
+      clock: new Clock(),
+    }),
+  );
   await pass(300);
   const { info, mistakes } = line.robot;
   const { view } = line.live;

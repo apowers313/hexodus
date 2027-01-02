@@ -213,8 +213,9 @@ rate = 5.0
 SONAR = """
 import asyncio
 from pathlib import Path
-from rospider_os import clock, paths
-from rospider_os.messages.sensors import Part
+from hexodus.wire import clock
+from rospider_os import paths
+from hexodus.wire.messages.sensors import Part
 from rospider_os.transport import SensorServer
 
 def render(_, kind, form):

@@ -69,7 +69,7 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     wait_until(lambda: states[-1].status == "ready")  # silence stops it, and control stays
     most = 0.09 * (time.monotonic() - begin)
     assert states[-1].in_control and 0.25 < odom[-1].pose.pose.position.x - first < most
-    program.node.destroy_publisher(walk)
+    program.forget(program.node.destroy_publisher, walk)
 
     goal, first = Walk.Goal(meters=0.2), odom[-1].pose.pose.position.x
     goal.velocity.linear.x = 0.1
@@ -89,7 +89,7 @@ def test_a_walk(states: list[ControlState], program: Program) -> None:
     told = program.listen("commanded_pose", PoseStamped, kept=True)
     wait_until(lambda: told)
     assert math.isnan(told[-1].pose.position.z), "nobody has asked for a height"
-    knee = [p for m in joints[-5:] for n, p in zip(m.name, m.position, strict=True) if n == "lm_upper"][-1]
+    knee = [p for m in joints for n, p in zip(m.name, m.position, strict=True) if n == "lm_upper"][-1]
     lift.publish(pose)
     wait_until(lambda: any(abs(p - knee) > 0.1 for m in joints[-5:] for n, p in zip(m.name, m.position, strict=True)
                            if n == "lm_upper"))  # fmt: skip

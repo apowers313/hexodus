@@ -82,8 +82,8 @@ client or network fails, without the walking program.
 **ROS 2 is a complete interface, not the foundation.** One program, `ros-bridge`, turns the robot into ordinary ROS 2 topics, services
 and actions. A new ROS release changes that program and nothing else.
 
-**The owner and programs come in through one web interface.** Browser, Python client and assistant all use it. ROS programs use the bridge.
-Both lead to the guard, and there is no other way to the servos.
+**Pages, the assistant and programs on another computer come in through one web interface.** ROS programs use the bridge, and a Python program on
+the robot opens the guard's socket itself. All ways lead to the guard, and there is no other way to the servos. Our Python programs and those of the owner share one library for it, `hexodus` (record [0029](docs/decisions/0029-one-library-in-the-middle.md)).
 
 **The same release runs on every computer.** It is one read-only file holding Ubuntu 26.04, ROS 2 Lyrical, Python 3.14 and our
 programs. The host system starts it. Everything a computer board differs in stands in that board's folder.
@@ -173,7 +173,9 @@ walking, ROS or the web exist; it knows sockets and joints. Knowledge of one *ki
 | Names of computer boards | `boards/` |
 | Browsers, the password | `web/` |
 
-A test reads all imports and includes and fails when one breaks this table. Without such a test the rule would not last (judgment).
+**Our programs know the Python library, and it knows none of them.** What both need stands once, in `client/src/hexodus`: the messages of the safety program, of `live` and of the sensors, the table of codes, the connection to the safety program, the lines over local sockets, the reader's end of a sensor socket, and the clock.
+
+A test reads all imports and includes and fails when one breaks this table or this rule. Without such a test the rule would not last (judgment).
 
 **There is deliberately no layer that wraps ROS, no general GPU layer and no general driver framework.** Each would protect against a
 change nobody expects, and would cost upkeep every month. Each boundary that does exist answers a named change:
@@ -196,7 +198,8 @@ change nobody expects, and would cost upkeep every month. Each boundary that doe
 ```mermaid
 flowchart TB
   page["Page in the browser"] ==> web
-  pyc["Python client"] ==> web
+  far["Python programs<br/>on another computer"] ==> web
+  near["Python programs<br/>on the robot"] == "ros.sock" ==> guard
   mcp["mcp<br/>one per SSH session"] ==> web
   rosprog["ROS programs"] ==> bridge
 
@@ -224,6 +227,7 @@ flowchart TB
   camera -- "camera.sock" --> bridge
   lidar -- "lidar.sock" --> web
   lidar -- "lidar.sock" --> bridge
+  sensors -- "both sockets" --> near
   lidar --> rec
   guard -- "watch.sock" --> rec
   subgraph host["Host, as administrator"]
@@ -248,8 +252,8 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 | **lidar** (Python, program) | Turns packets into scans | Serial protocol, angle direction | Serial port | Recorded bytes, damaged bytes |
 | **ros-bridge** (Python, program) | Presents the robot as standard ROS 2 | ROS release, transport, message types | ROS 2, the sockets, `path.py` and `moving.py` of `hexodus`: paths, and one wish out of what several programs want | Started against a simulated robot |
 | **web** (Python FastAPI, TypeScript page) | Lets the owner and programs in, shows live data, runs the system check | Sign-in, HTTP, browser rules | The sockets | Interface tests without a browser; a few tests in Chromium, Firefox and WebKit |
-| **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | Python client | Tool by tool, with and without permission |
-| **Python client** (library) | Makes ten-line programs possible | HTTP and connection details, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow` | Example programs run in every build |
+| **mcp** (Python, started on demand) | Offers a few honest tools | MCP version | `hexodus.aio` | Tool by tool, with and without permission |
+| **hexodus** (Python library) | Makes ten-line programs possible, and holds what all our Python programs share | Connections, messages, timing of paths | `httpx`, `websockets`, `numpy`, `Pillow`, Pydantic | Every call and every example program against the guard itself, on the simulator without physics |
 | **recorder** (Python, program; for videos it starts `hexodus-video`, C++) | Keeps the last minutes of small data, and the owner's pictures and videos | File formats, the encoder | The sockets, `mcap` package, `libvpx` | Full card, damaged end of file, camera that drops out |
 | **setup, network and update services** (Python with its standard library only, three host programs) | Apply the setup file and mount the release at start; first setup in a browser and joining a Wi-Fi; exchange releases | Host accounts, network, signatures | The host's Python, `netplan`, `wpa_supplicant`, `nft`, `curl`, `ssh-keygen`; `gh`, brought along | Every wrong file and request; program cut off at each step |
 | **settings** (Python library) | Defines, joins and checks every setting | File layout | Pydantic | Wrong files, loosened limits |
@@ -444,7 +448,7 @@ RestartSec=200ms
 
 | Command | Does |
 |---|---|
-| `python -m rospider_os.settings join` | checks and joins the settings, before everything else (9.5) |
+| `python -m rospider_os.settings join` | checks and joins the settings and says what the robot is, before everything else (9.5): `settings.json` and `about.json` |
 | `rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE` | `FILE`s are `robots/<name>/robot.json` and `/run/rospider/settings/settings.json`; the sockets are made in `FOLDER`, `/run/rospider/guard`, and beside it the host makes `on-trial` |
 | `python -m rospider_os.motion`, `.recorder` | one program each; they read `settings.json`. The walking program starts a second one, `rospider_os.motion.way`, which measures with the lidar how far a walk came (11.5) and ends with it |
 | `hexodus-video` | started by the recorder while a video is recorded: JPEG pictures in, VP8 pictures out. In the working tree `HEXODUS_VIDEO` may name another one |
@@ -780,7 +784,7 @@ There is one lease for the whole robot. The guard keeps it, because the guard is
 | Who | Take a free lease | Take it from another | Stop | Arm | Clear a stop, turn off the motors, allow the assistant |
 |---|---|---|---|---|---|
 | Page, signed in | yes | yes; the robot settles first | yes | yes | yes |
-| Python program with an application key | yes | no | yes | yes | no |
+| Python program: on the robot in the two groups of 12.2, elsewhere with an application key | yes | no | yes | yes | no |
 | ROS programs, together one client | yes | no | yes | yes | no |
 | Assistant | only while the owner allows it | no | yes | no | no |
 | Button K1 on the robot | -- | -- | yes | no | no |
@@ -1258,13 +1262,13 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 - **`stop` is the exception: it is obeyed whatever else is wrong in its message**, on `web.sock`, `ros.sock` and `watch.sock`, and with or without a `v`. The other two sockets know no `stop`: the update service has no need of one, and a walking program that finds a fault sends no more plans, which stops a moving robot after three rounds. What cannot be read is left out, and a reason is cut to 200 characters, with a space for each that cannot be printed. A robot older than a client, or a program that puts the text of an error into the reason, must not lose a Stop. Only a line that is no JSON, or longer than 4 KiB on a local socket (64 KiB on `live`), is no Stop.
 - **A field that does not apply is left out, never null.** Only inside arrays null stands for "not known".
 - `id` is optional and chosen by the sender. A command with an `id` gets exactly one `result` with the same `id`. Without one, only a refusal is answered.
-- A line that is too long is answered with `bad_message`, and the connection is closed. So is a connection that has not said `hello` within 5 s, except that `stop` is obeyed before `hello`. A 17th connection gets `busy` and is closed.
+- A line that is too long is answered with `bad_message`, and the connection is closed. So is a connection that has not said `hello` within 5 s, except that `stop` is obeyed before `hello`. A 17th connection gets `busy` and is closed. On `ros.sock` so does a 13th program when it says `hello`, so that programs always leave room for the bridge.
 - `contracts/examples/` holds good and bad examples of every message, each with the error expected.
 
 | Socket | Who may connect | In | Out |
 |---|---|---|---|
 | `web.sock` | account of `web` | take, release, keep, allow_assistant, end_permission, arm, wish, stand, lie_down, motors_off, clear_stop (the answer carries a new lease), stop, show | hello, round, state, event, result |
-| `ros.sock` | account of `ros-bridge`, owner | take, release, keep, arm, wish, stand, lie_down, stop | same |
+| `ros.sock` | account of `ros-bridge`, the owner's programs in the group `rospider-ros`, owner | take, release, keep, arm, wish, stand, lie_down, stop | same |
 | `service.sock` | administrator, for the update service | lock: refuse arming until this connection closes or the guard restarts; granted only when every servo is known to be limp, or was told to let go and is silent, or the servo supply is off | hello, result |
 | `watch.sock` | group `rospider-watch` | stop | same as `web.sock` |
 | `motion.sock` | account of `motion` | plan | hello, round, result (only for a line that is no plan) |
@@ -1274,7 +1278,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 {"t":"result","now":5123.930,"id":812,"ok":true,"velocity":[0.10,0.0,0.0]}
 {"t":"keep","v":1,"lease":"7f3a91","seen":88213}
 {"t":"result","now":5123.930,"id":812,"ok":false,"error":"held_by_other","holder":{"kind":"page","name":"Desktop","client":3,"since":5000.5}}
-{"t":"event","round":88240,"now":5123.922,"what":"stopped","by":{"kind":"page","name":"Laptop"},"reason":"stop_button"}
+{"t":"event","round":88240,"now":5123.922,"what":"stopped","by":{"kind":"page","name":"Laptop"},"reason":"page_stop"}
 {"t":"plan","v":1,"for":88216,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false,"gripped":false}
 ```
 
@@ -1286,7 +1290,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 
 | Command | Fields |
 |---|---|
-| `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind the connection speaks for nobody and may send only `stop`, `end_permission` and `show` |
+| `hello` | `name`?, `state`? (true: send the state; default true). On `web.sock` also `kind`? (`page`, `program`, `assistant`). Without a kind that connection speaks for nobody and may send only `stop`, `end_permission` and `show` |
 | `take` | `seen`, `from_other`? (page), `name`? (a new name for this connection; not for page and assistant). The result carries `lease`, after settling if somebody else had it |
 | `release`; `keep`, `stand` | `lease`; `lease`, `seen` |
 | `arm` | `lease`, `seen` |
@@ -1302,13 +1306,13 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 | `show` | `text`: at most 18 ASCII characters for the second line of the robot's display. The guard writes the first line, the state, itself, and clears the second when this connection closes |
 | `plan` | `for`, `lease`, `q1`, `q2`, `ending`, `velocity_estimate`, `done`, `gripped`?, `walked`?, `walking`? |
 
-- **Who speaks.** On `ros.sock` the kind is `ros`, on `watch.sock` `program`. Where a name is left out, the kind stands for it.
+- **Who speaks.** On `ros.sock` the client says in `hello` whether it is `ros` or a `program`; left out, it is `ros`. Both may do exactly the same: the kind is for the sentence "program nav2 is in control" and for the 12 places that programs have. On `watch.sock` the kind is `program`. Where a name is left out, the kind stands for it.
 - **When the result comes.** At once, when the command is accepted; how a movement goes on is told by the state and by events. Four wait: `take`, until a former holder's movement has settled; `arm`, `clear_stop` and `lie_down` with limp servos, until all joints have answered; `allow_assistant`, which does everything in one step: it ends any lease, arms and hands the new lease to the assistant, and is refused for the same reasons as `arm`.
 
 **Answers.** `hello` gives `v`, `boot`, `round`, `round_seconds`, `release`, `robot`, `client`, `joints` (the order of all arrays), `offsets` and `stored_limits`: the lowest and the highest angle that each servo has stored, `null` until it is read. Who said `hello` before that hears both in the event `offsets`. Every round each connection gets either `state` or, when it asked for no state, the short message `round` with the number alone.
 A `result` that says `ok: false` carries `error` and, where they apply, `part` and `allowed` (`outside_limits`), `holder` (`held_by_other`), `reason` and `by` (`no_lease`, `stopped`). `reason` is a code when guard, button or web program chose it, and free text when a person or program sent it with a Stop.
 
-**Codes.** `src/rospider_os/errors.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
+**Codes.** `client/src/hexodus/codes.py` is the one table of error codes, reasons, warnings, events and failed plan checks, each with a plain sentence, of which warnings are serious, and of what a client is called in a sentence. No program has such a table of its own; `tests/test_one_source.py` looks for one. `contracts/errors.json` is its copy for page and programs, `contracts/errors.hpp` that for C++.
 
 **Why a command is refused**, where the code does not say it by itself. The order is that of the checks: the first that applies is the answer.
 
@@ -1346,6 +1350,7 @@ Every plan on the way is checked as ever. Near the place where the foot stood, e
 
 **One connection for each client.**
 
+- The Python library and all our programs in Python use one piece of code for it, `hexodus/wire/connection.py`. Exceptions: the walking program, which must not wait for an event loop; the judge of the simulator; and the host's trial of a new release, which runs without our packages. It sends at most 7 messages in a round and, beside them, 3 Stops, which do not wait for the others; what comes faster waits for its turn. Without a line for 2 s it takes the guard for hung.
 - `web` opens one connection to the guard for each `live` connection, says once at the start who is speaking (kind and name), and closes it when `live` closes. So lease, message limit and disconnection apply to each client alone.
 - One further connection is opened first and kept: it delivers the state that `web` shares among its viewers, and carries Stop from HTTP. On the others the state is switched off in the first message. At most 16 connections.
 - The bridge is one client and has one connection.
@@ -1382,7 +1387,7 @@ Every plan on the way is checked as ever. Near the place where the foot stood, e
   With `end_by`, a plan must be at rest by that round: `for + 1 + s / round_seconds <= end_by`, where `s` is that of the first way point after which nothing changes; `for + 1` when all way points equal `q2`, and `for` when `q1` does too. A plan that comes a round late is used from `q2` on. By then the robot is not at `q1` but where the plan before, or the ending, has it. If `q2` is too far from there, or the end was fixed in the meantime and this plan ends later, it is dropped: it counts as missing, but not as refused, because its sender could not know.
   This happens when the first plan of a quick movement comes late, for example the first step of a walk, and when a Stop meets a plan on its way.
 - **When motion is asked.** `round` goes to motion once a round, half a round before the next targets are due, so that wishes and readings of the first half count at once; after a Stop or silence it goes at once, with a new round number. A plan answers it before the next round.
-- `stop` is acted on as soon as it is read, before any other waiting message. Each client may send 20 messages a round; one that sends more is disconnected. So nobody can bury a Stop.
+- `stop` is acted on as soon as it is read, before any other waiting message. Each client may send 20 messages a round; one that sends more is disconnected. So nobody can bury a Stop. When the guard itself was late, what came meanwhile counts for the rounds that it missed.
 - Unknown message types, unknown fields in a command other than `stop`, and values that are not finite numbers are refused.
 
 `mcp.sock` lies in `/run/rospider/` but carries MCP, not our messages (12.4).
@@ -1525,7 +1530,7 @@ All parts belong to one exposure; their bytes follow in this order, at most 8 Mi
 
 - The first answer on a connection also carries `lens` for each kind of picture: `fx`, `fy`, `cx`, `cy`, `distortion`. The camera program delivers depth laid over the color picture as a lens without distortion would show it, so the `distortion` of `depth` is five zeros also when that of `color` is not. All numbers are little endian. The clock is that of 11.4. `taken` of a camera picture is the moment when the picture reached the computer: exposure, depth and transfer lie before it, and how long they take is not measured.
 - **A new sensor** is a new program with this socket, its folder (13.3) and a `[[sensor]]` entry in the robot file. A new *kind* that is not a table also needs one converter in the bridge and one panel in the page.
-- **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python client do not. Web, bridge and recorder read the list of sensors from the joined settings, not from fixed names.
+- **An owner's own sensor goes in through ROS**, beside the bridge in the ROS network. Then ROS programs see it, and page and Python library do not. Web, bridge and recorder read the list of sensors from the robot file or from `about.json`, not from fixed names.
 - Sound will return every block after number N that is still held, not the newest. This is an exception to rule 7 and is built with the first microphone.
 - If more than about four sensor programs of our own come to exist, this protocol has to be compared again with using ROS inside.
 
@@ -1668,7 +1673,7 @@ the Zenoh transport lacks them.
 
 ### 12.2 Python
 
-One plain package, `hexodus`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy and Pillow. It speaks the web interface: on the robot through its local socket, elsewhere through HTTPS or an SSH tunnel.
+One plain package, `hexodus`, without ROS, for Python 3.12 or newer. It needs httpx, websockets, numpy, Pillow and Pydantic. On the robot it speaks to the safety program and the sensors itself, through `ros.sock` and the sensor sockets, as the ROS bridge does: a program works with the web server ended. From elsewhere, and for the assistant, it goes through the web interface, by HTTPS or an SSH tunnel. `hexodus/local.py` and `hexodus/remote.py` are these two ways; all above them is the same ([record 27](docs/decisions/0027-programs-speak-to-the-safety-program.md)).
 
 **Three levels in one package.** All share one lease, arming, one set of limits, Stop, units, joint names and the robot's clock.
 
@@ -1748,7 +1753,7 @@ class Control:
 **What the package promises**
 
 - A program can never get round the guard, clear a stop, turn off the motors or take control from another client.
-- While the robot stands still, control stays for 5 minutes after the last command of the program. **One background thread receives and sends `keep` ten times a second. It never sends a movement.** A program that dies loses control at once, because its connection closes.
+- While the robot stands still, control stays for 5 minutes after the last command of the program. **One background thread receives, and sends `keep` ten times a second. Only while a call waits for a movement does it repeat the wish of that movement, once a round; between calls it never sends one.** If no wish is answered for 0.5 s, the connection counts as lost. A program that dies loses control at once, because its connection closes.
 - **Interrupting a waiting call** (Ctrl-C, a notebook's stop button): the package repeats the zero wish until the robot is at rest, at most 2 s, then raises `KeyboardInterrupt`; control stays. During `stand()` it sends one empty wish; the robot then holds where it is, and its posture is `other`.
   `lie_down()` and a pose that has begun are finished; `stop()` ends them.
 - **`walk` ends after a time, a way, an angle or a number of steps.** `estimated` in its answer is calculated from the movement of the legs; feet that slip are not noticed. No amount, two, zero, one without end, or a speed that does not lead there raises `ValueError`; a walk of more than 10 minutes at the asked speed raises `OutOfLimits`. That is as long as a permission of the assistant, and the most that `lie_down_after` allows. Steps count with the longest cycle, 2.4 s, so at most 250.
@@ -1757,7 +1762,7 @@ class Control:
 - End a `drive` loop with `walk(seconds=0)`: it returns when the robot is at rest and keeps control. When streaming a path, send the point that lies `within` ahead, or the joints lag by that time.
 - Leaving the `with` block, or `release()`, gives control back. `lie_down()` returns normally although control ends with it; leaving the block afterward is silent, and standing up again needs a new `control()`.
 - `control()` again on the same `Robot` gives a new `Control` and ends the old one; the robot settles first. When the holder has the same name and computer, the message of `HeldByOther` says "an earlier connection of this program".
-- **`stop()` returns when the guard has latched the stop, not when the robot is at rest.** Without that answer within 1 s it raises `ConnectionLost`: the robot may still be moving. `drive()` raises `ConnectionLost` when no answer comes within 0.5 s.
+- **`stop()` returns when the guard has latched the stop, not when the robot is at rest.** Without that answer within 1 s it raises `ConnectionLost`: the robot may still be moving. That holds also when the connection was lost before and the guard takes up no new one. `drive()` raises `ConnectionLost` when no answer comes within 0.5 s.
 - After `ControlLost` or `ConnectionLost` the package never takes control again by itself. After `ConnectionLost` a `Robot` is finished; make a new one.
 - `control()` raises `Refused` with code `busy` while the robot settles or lies down, as it does a minute after a program that left it standing. The message says which.
 - One movement at a time: a second call from another thread raises `RobotError` with code `busy`. `stop()` works from every thread and without control. One `Robot` may be read from several threads at once.
@@ -1768,10 +1773,16 @@ class Control:
 - **`Scan.nearest` leaves out the robot itself**: legs and arm that stand in the plane of the lidar. `scan.own` marks these rays, and `scan.ranges` keeps what was measured. The rule is that of the page, worked out from the drawing and the joint angles of the moment: what lies less than 0.085 m from the middle line of a part is the robot. With 0.05 m, 41 to 74 % of the scans of a robot that stood or walked kept a hit on its own legs (measured, 10,722 scans of three sessions). The farthest hit on a leg lay 0.084 m from the middle line, so with 0.085 m none is kept, there and in 4,266 scans of a fourth session. In a fifth, 3 % of the scans keep near points, mostly 0.1 to 0.2 m from every part; what they are was not looked at. `tests/own_body.json` holds both to it. The assistant's `look_around` uses it too.
 - What is not known is nan or `None`. A sensor that stays silent for longer than `timeout` raises Python's own `TimeoutError`.
 - `RobotError.code` is always the code of the web interface. An unknown code becomes `Refused`.
-- The key is required on every path, the local socket and the SSH tunnel included. It comes from the argument, else from `HEXODUS_KEY`, else from `~/.config/rospider/key`, readable by the owner only; without one the package raises `NotSignedIn`.
+- **On the robot the groups `rospider-ros` and `rospider-sensors` give the right, not a key**; the error for an account without them names both. `HEXODUS_RUN` names the folder of another robot, such as a simulated one. What only the web server has, `media`, `take_picture`, `record_video`, `end_video`, `download`, `meters`, `computer` and `display`, needs web server and key there too; all else goes on without.
+- With an address the key is required, the web server's local socket and the SSH tunnel included. It comes from the argument, else from `HEXODUS_KEY`, else from `~/.config/rospider/key`, readable by the owner only; without one the package raises `NotSignedIn`.
+- A loop that calls `drive` without a pause is slowed down to what the guard takes, 7 messages a round.
+- Words of a state that a later robot may send are read as `not_known`, and unknown messages and fields are left out, also while a movement goes on.
+- **A program that stood still itself keeps its `Robot`**, for example while it loaded a model and no thread of it ran. What the robot sent meanwhile is read first, and only who then sends nothing counts as silent. Control has ended by then, with the reason `silent`.
 - **For `https` the package trusts only the robot's certificate**, read from `~/.config/rospider/certificate.pem`, or from the file named in `HEXODUS_CERTIFICATE`. Without it the connection fails and the message says where to get the file. There is no switch to turn the check off. `http://` is accepted only for this computer (the SSH tunnel and the simulator).
 
-An `async` version, classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
+**`hexodus.aio` is the same library for programs with an event loop**, [`docs/interfaces/hexodus/aio.pyi`](docs/interfaces/hexodus/aio.pyi): `from hexodus.aio import Robot`, then `async with Robot() as robot, await robot.control("first walk") as c: await c.arm()`. Names and arguments are the same, and a test compares them. There is one implementation: the waiting `Robot` is a cover that runs this form in its background thread, and both move the robot with `moving.py`, as the ROS bridge does. Canceling a call does what Ctrl-C does. A loop that something blocks for half a second stops the robot. Sensors, and what only the web server has, are still read in threads.
+
+Classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
 
 **Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream arm targets; walk and move the arm; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
 somebody when the robot stops; read a sensor without a class; center every joint of any robot; react to errors; log what was accepted, for learning; own gait. 
@@ -1827,7 +1838,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 - **When the guard ends, `web` ends every `live` connection** with `guard_silent`; the clients connect again. So a `live` connection has one guard, one `client` number and one `hello`.
 - **How slow the connection is**, a page measures with the answer to a message that has an `id`: `keep` or `wish` while it is in control, otherwise `visible`.
 - **Turning off the motors takes two messages.** The first result returns what will happen and a code, valid for 60 s and only while the robot's state is the same; `motors_off` with the code turns them off.
-- **The page sends Stop on `live` and as `POST stop` at the same time**; the second one changes nothing, and the list of stops shows one entry until the stop is cleared or somebody else stops the robot too. On `live` a Stop overtakes all waiting messages of its client. Stops over HTTP that the same client sends within 0.05 s are joined into one. It sends `keep` ten times a second while it is in control and visible. After an arrow is let go it repeats the zero wish until the robot is at rest.
+- **The page sends Stop on `live` and as `POST stop` at the same time**; the second one changes nothing, and the list of stops shows one entry until the stop is cleared or somebody else stops the robot too. On `live` a Stop overtakes all waiting messages of its client. Stops over HTTP that the same client sends within 0.05 s are joined into one. One that the guard does not confirm is answered with `guard_silent`, and `web` sends it once more as soon as it reaches the guard again. The page sends `keep` ten times a second while it is in control and visible. After an arrow is let go it repeats the zero wish until the robot is at rest.
 - **Sensors.** Names are those of `[[sensor]]` in the robot file; others are refused. `as=raw` gives unaltered pictures to an owner's program; `web` passes the bytes on without reading them. Asking for `gray` costs a third of the bytes of raw color.
 - **Slow work never runs in the loop that carries wishes and Stop.**
 - **Pictures and videos.** A name that is not of the form in section 6 is refused, so none leads out of the folder. The content type follows from the ending. A video goes on without the client that began it; anybody signed in can see and end it.
@@ -1949,6 +1960,8 @@ keep_gib = 4
 **What the programs read** is one file, `/run/rospider/settings/settings.json`, written by `python -m rospider_os.settings join`: `owner` (the settings above with their defaults), `speed` (x, y, turn in force), `joint` (for each joint `limits` in force, `zero`, `offset`, `calibrated`), `tilt`, `origins` (which file set what), `chimes` (the notes of each: when, hertz, seconds), `ignored` (the chimes and the entries of the calibration that cannot be used), and `refused`, the list of mistakes. With a mistake the other fields hold the last good settings,
 kept in `/var/lib/rospider/settings/settings-good.json`, and the guard does not arm while `refused` is not empty. `join` begins by putting the values of the release in the place of the old file, with one entry in `refused`: when it cannot finish, those hold, the page says so, and the guard does not arm. While a release is on trial the file `/run/rospider/on-trial` exists, and the guard does not arm either.
 
+**What this robot is** stands beside it in `about.json`, readable by every account: `robot` (the answer of `GET robot`, which the web program takes from here), `urdf` (the drawing) and `sockets` (the socket of each sensor, 11.6). So a program needs no web server to know joints, limits and drawing. Only the web program adds what it alone knows: `own_build`, and a `lie_down_after` set on the page since. Format: `contracts/schemas/about.json`.
+
 ```toml
 # /var/lib/rospider/web/calibration.toml
 format = 1
@@ -2050,7 +2063,7 @@ An older host has no `network.json`: `web` then has nothing to set up, and says 
 |---|---|
 | Open on a fresh system | The page's HTTPS address with the locked setup screen (13.4), the answer to `robot-7f3a.local` (UDP 5353), and SSH, with a key only; no password login, no root login. A firewall drops the rest, as a second barrier. With `web_server = false` SSH alone |
 | First setup | Needs a code that only the display shows, or the Wi-Fi whose password only the display shows. For an hour after a start, and never again once there is a password. What remains is listed in [SECURITY.md](SECURITY.md#who-could-disturb-the-first-setup) |
-| Page | The page and the name are answered: `https://robot-7f3a.local`, see below, unless the setup file says `web_server = false`. Then `web` listens only on a local socket file; programs can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
+| Page | The page and the name are answered: `https://robot-7f3a.local`, see below, unless the setup file says `web_server = false`. Then `web` listens only on a local socket file; programs on another computer can reach it through SSH: `ssh -L 8080:/run/rospider/web/api.sock robot` |
 | Address of the page | `https://robot-7f3a.local`, without a port. `web` has no right to a port under 1024, so the firewall sends 443 to its 8443, and 80 to its 8080. A browser that comes to 80 gets one short page, whatever it asks for: why the next screen warns, and "Continue" to `https://` and the robot's own name, or its number for who came by that number, because the name may not work there; never the name that the request gave. It tells the steps of the browser that asks (its `User-Agent` header; all of them when that is not clear), and offers who came by name the number too: on a Mac, Safari opened this page by name and hung on `https://` with the same name, while the number worked (2026-12-31, cause not found). A browser that trusts or has accepted the certificate goes on by itself. A request to `/api` is sent to `https://` without the page. A browser that asks for the page at `robot-7f3a.local:8443` is sent to the short address, so that one robot is one app; `/api` answers there too, for programs. By number both stay open. With an older host system the page is at `:8443` as before, and the robot shows that |
 | Certificate | Made on the robot for its name. The browser warns at the first visit. The owner copies the certificate over SSH, or from the card, and installs it, and the warning does not return; or compares the fingerprint the browser shows with the one read over SSH or in `result.txt`. The key that signed it is deleted at once, so it can sign nothing else. It is valid for 825 days, the most Apple's systems accept, counted from the release's date if the clock is behind it. The system check tells 60 days before the end; a start in the last 30 days, or with a new name, makes a new one, and the browser warns once more |
 | Plain HTTP over the network | Only the one setup page on the robot's own, encrypted Wi-Fi, whose password was on the display. Not offered anywhere else (record [0010](docs/decisions/0010-web-access.md)) |
@@ -2060,7 +2073,7 @@ An older host has no `network.json`: `web` then has nothing to set up, and says 
 | What the page leaves in a browser | A manifest, so that it can be installed, and a service worker that keeps no file. When the robot does not answer within 5 s, the worker shows a page of its own that says so and goes on when the robot is back. The page itself always comes from the robot, so an old one cannot drive a newer robot. A tab that was kept open or frozen compares its own script with the one the robot serves now, and loads itself anew before it takes control. The manifest is answered by `web` with the robot's name. The rule `default-src 'self'` covers both files. [How to take the worker away](docs/how-to/release.md#take-away-the-program-that-the-page-leaves-in-browsers) |
 | New or forgotten password | Changed in the page's settings, which signs out all other browsers; or set with the setup file, which signs out every browser. The page closes those connections at once; if one of them was in control, the robot settles as after a lost connection. It does not change the application keys or the assistant's key |
 | Lost laptop | From another computer, over SSH or with the card in it: in the setup file take out the laptop's keys (the owner's and the assistant's), set a new password, restart. Then delete the laptop's application key on the page |
-| Programs | One application key for each of the owner's programs or computers, or one for all, 20 at most, stored as hashes. A key cannot clear a stop, turn off the motors, take over, allow the assistant or change the password. Asked for on the local socket and through the SSH tunnel too. Made on the page and shown once. A key that is replaced or deleted ends its connections at once, those of no other key; if one was in control, the robot settles |
+| Programs | On the robot itself two groups of the system, `rospider-ros` and `rospider-sensors`, in place of a key (12.2); only an administrator puts an account into them. Everywhere else one application key for each of the owner's programs or computers, or one for all, 20 at most, stored as hashes. A key cannot clear a stop, turn off the motors, take over, allow the assistant or change the password. Asked for on the local socket and through the SSH tunnel too. Made on the page and shown once. A key that is replaced or deleted ends its connections at once, those of no other key; if one was in control, the robot settles. That does not end programs on the robot that use the two groups |
 | ROS 2 | Private network with loopback only. Not a safety barrier: limits lie below it |
 | System accounts on the computer | One per program of ours; no shell; no administrator rights; read-only release. The one account with a shell beside the owner's is the SSH account for the assistant, whose key can start only the connection to its socket (12.4) |
 | Updates | GitHub's signature is checked before unpacking: our repository by its number, our workflow, the tag of this version. Unsigned software comes only over SSH, and is shown as such. `web` can only ask; section 15.1 |
@@ -2127,10 +2140,10 @@ refuses everything else, unknown fields included:
 | Interface | Marked by | Rule |
 |---|---|---|
 | Release | `1.4.2`, semantic versioning | Major: something public was removed. Minor: added. Patch: repaired. Versions start at 0.1.0; before 1.0 a minor release may change a public interface |
-| ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract files: `contracts/`, `docs/interfaces/`, `docs/reference/settings.md`, `ros/hexodus_msgs/`, `compute/hexodus_compute.h` | The build stops when code and stored files differ. `tests/test_public.py` compares the stored files with those of the last release: each name that is new, changed or gone must be named in `CHANGELOG.md` (this stays: what others build on cannot be repaired after it is published, and nobody sees such a change by eye), and from 1.0 on what goes must have been marked "to be removed" in the release before. Web operations that only a signed-in page may use belong to the release, as the page does, and may change with it |
+| ROS names and types, web `/api/v1` with the JSON Schemas of `live` and `sensors`, those of `ros.sock` and `about.json` for programs on the robot, Python package, tool names, setting names, error codes; experimental until 1.0: `Body`, `Observation`, `Wish` and `Plan`, compute interface | stored contract files: `contracts/`, `docs/interfaces/`, `docs/reference/settings.md`, `ros/hexodus_msgs/`, `compute/hexodus_compute.h` | The build stops when code and stored files differ. `tests/test_public.py` compares the stored files with those of the last release: each name that is new, changed or gone must be named in `CHANGELOG.md` (this stays: what others build on cannot be repaired after it is published, and nobody sees such a change by eye), and from 1.0 on what goes must have been marked "to be removed" in the release before. Web operations that only a signed-in page may use belong to the release, as the page does, and may change with it |
 | Settings, robot and board files | `format = 1` | Old formats are read for one major version |
 | Recordings | `format` in the metadata `rospider` of each file; stored in `contracts/recording.json` | New fields come without a new number. A new number is a change that a reader of the old files cannot read |
-| Local sockets, plan message | `"v":1` | Internal; both ends are in one release. `update.sock` and `service.sock` belong to the host and are covered by its number (15.1). The exception is the bridge on a laptop: it must be the robot's version, and says so |
+| Local sockets, plan message | `"v":1` | Internal; both ends are in one release, but for `ros.sock` and the sensor sockets, where programs of others keep the library they were installed with. `update.sock` and `service.sock` belong to the host and are covered by its number (15.1). The exception is the bridge on a laptop: it must be the robot's version, and says so |
 
 **Clients and robots of different versions understand each other.** This must hold from the first published client on, because installed clients cannot be repaired.
 
@@ -2162,18 +2175,20 @@ README.md  ARCHITECTURE.md  SAFETY.md  SECURITY.md  CONTRIBUTING.md  CHANGELOG.m
 guard/             C++: door, authority, rules, player, limiter, health; tests beside the code
   drivers/rospider_board/        packets, wire plan
 src/rospider_os/         one Python package
-  messages/        every message of every socket, of live and of HTTP: the only definition
-  errors.py        every error, reason, warning and event code with its sentence
+  messages/        the messages that only our own programs use, and those of HTTP
   robotfile/       model of robot.toml, compiler to robot.json, typed description
   settings/        settings model, calibration and board file, what the self-check stores, joining, reference page
-  transport/       lines over sockets, both ends of a sensor socket, systemd messages
-  tomlfile.py  paths.py  clock.py
+  transport/       the listening ends of our sockets, systemd messages
+  tomlfile.py  paths.py
   motion/          Body, legged, leg geometry, Limb, check, program loop
   lidar/  recorder/  mcp/
   selfcheck/       the robot tries its own servos: course, what their ends and the floor say about the legs
   web/             FastAPI server, system check
   sim/             simulated board, servo model, body in MuJoCo, faults
-client/            hexodus, published on its own; examples/
+client/            hexodus, the library, published on its own; examples/
+  src/hexodus/local.py, remote.py  the two ways to the robot: its own sockets, or its web server
+  src/hexodus/codes.py           every error, reason, warning and event code with its sentence
+  src/hexodus/wire/              messages of safety program, live and sensors: the only definition; the connection to the safety program; lines over sockets; clock
 camera/            C++ program; sources/aurora930, sources/recorded, sources/simulated; hexodus-video
 compute/           C header, CPU version, cuda/, Python wrapper, stored pictures
 page/              TypeScript, React, Vite
@@ -2182,7 +2197,7 @@ robots/rospider/   robot.toml; made from it: robot.json, model.json (what the pa
 boards/jetson-nano/  jetson-orin/  raspberry-pi/  laptop/
 host/              setup service, network service, update service
 deploy/            Dockerfile, systemd units of the release, release scripts
-contracts/         made from messages/ and errors.py: schemas/, errors.json, errors.hpp; written by hand: examples/
+contracts/         made from both folders messages/ and from codes.py: schemas/, errors.json, errors.hpp; written by hand: examples/
 docs/              tutorials/, how-to/, reference/, decisions/, interfaces/ (Python); README.md lists the pages
 brand/             the logo: files for every use, the colors, and README.md, the guide to using them; made by page/tools/brand.ts
 tests/             tests of the shared parts; whole-system scenarios, named after section 19; board/ and robot/, run on a robot;
@@ -2223,7 +2238,7 @@ The two GPU driver trees are fetched from the account of the volunteer project t
 | Whole system simulated | Newcomer's tutorial, example programs, page in Chromium, Firefox and WebKit, ROS with Fast DDS. Grip an object, then walk 10 s without a stop. A flood of sign-ins and a log download during a walk: no wish and no Stop is late. The last published client against the new server | every change; ROS with Zenoh once before a release |
 | Another robot | `tests/robots/small/robot.toml`: other joint names and number, no arm, camera or lidar. Guard, `web`, Python package, page and bridge start with it on the simulated board; it stands up, lies down, stops and lists its joints. No walking | every change |
 | Compute | CPU against stored results; CUDA against CPU | CPU always; CUDA on the board |
-| Contracts, layers, secrets | Section 15.3; the stand-ins for the guard in the tests of page, client and ROS bridge give its answers (`tests/guard_answers.json`); the import table of section 5, a search for secrets and private names in release and repository | every change |
+| Contracts, layers, secrets | Section 15.3; the stand-in for the guard in the tests of the page gives its answers (`tests/guard_answers.json`); library, assistant and ROS bridge are tested with the guard itself, on the simulator without physics; the import table of section 5, a search for secrets and private names in release and repository | every change |
 | Setup file | Every kind of mistake, Windows line ends and byte order mark, a damaged file, program cut off at each step; no password found afterward in any file or log | every change |
 | First setup | With a stand-in for `wpa_supplicant` and real `networkd` and firewall in a network namespace: own Wi-Fi opened, closed, died; wrong password, no network, no address; cut off at each step. Forged host name, form sent by another page, second computer, many codes, `network.sock` with a password present; nothing but the setup answers. The screens in three browsers, with the keyboard only | every change; with a real radio by hand |
 | Update | The real `gh` with a real signature of GitHub, and what differs in one point from it; a fork, no signature, wrong board, older release, own build and back, malformed requests, robot standing, failing self-check, program cut off at each step; newest release on the oldest supported host; install, mark good, calibrate, go back, arm | every change; on the board per release |
@@ -2416,7 +2431,7 @@ Every step runs in simulation first and leaves something that works. The first t
 | 7 | Sign-in, application key, minimal page: state, arrows, Stop, system check, calibration; update service with `restart` and `power_off` only. Trial 9 | A stranger drives the simulator |
 | 8 | Lidar program, recorder, log and its download | A fall can be explained |
 | 9 | ROS bridge with state, `cmd_vel`, scan, arm actions; RViz from a laptop. Trial 11 | Nav2 and MoveIt messages accepted |
-| 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. If it is too high, `hexodus` may later read the camera's socket directly on the robot, behind the same Python calls | Same features on CPU and GPU |
+| 10 | Camera program, JPEG, compute library on the CPU, then CUDA. Trial 5. Load in `web` with gray and with raw color at 10 a second. Programs on the robot do not go through it: `hexodus` reads the camera's socket itself | Same features on CPU and GPU |
 | 11 | Arm from the page, assistant tools; install, check and return of releases | Permission tests; power cut during an update |
 | 12 | Second computer board | Files changed outside `boards/`: none |
 

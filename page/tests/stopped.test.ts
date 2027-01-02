@@ -16,9 +16,9 @@ const guard = { kind: 'guard' as const, name: 'guard' };
 const ALL = {
   stop: [
     undefined, // a robot that does not say why
-    { by: page('Desk'), reason: 'stop_button' },
-    { by: page('Laptop'), reason: 'stop_button' },
-    { by: { kind: 'button' as const, name: 'button' }, reason: 'button_k1' },
+    { by: page('Desk'), reason: 'page_stop' },
+    { by: page('Laptop'), reason: 'page_stop' },
+    { by: { kind: 'button' as const, name: 'button' }, reason: 'robot_button' },
     { by: { kind: 'program' as const, name: 'gait' }, reason: 'asked' },
     ...['tilted', 'joint_blocked', 'joint_silent', 'restarted', 'own_body', 'walking_silent', 'board_silent', 'own_fault', 'new_one'].map(
       (reason) => ({ by: guard, reason, part: 'lf_lower' }),

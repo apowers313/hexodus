@@ -6,7 +6,7 @@ import { poseNow } from '../src/robot/moves.ts';
 import { readUrdf } from '../src/robot/shape.ts';
 import { ACTS, Controls, digitOf, goPose, keysOf, type StickName, wayOf } from '../src/ui/controls.ts';
 import { Block } from '../fake/block.ts';
-import { Line, pass } from './line.ts';
+import { Line, now, pass } from './line.ts';
 
 type Sent = Extract<LiveIn, { t: 'wish' }>;
 let line: Line;
@@ -17,7 +17,7 @@ beforeEach(async () => {
   line = new Line();
   line.robot.standNow();
   line.robot.poseNow('look_ahead');
-  c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now());
+  c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, now);
   end = c.start();
   await pass(300);
   void line.live.take();
@@ -230,6 +230,24 @@ describe('what goes by itself', () => {
         expect(Math.abs(at(joint) - to), `${joint}, after ${after} ms`).toBeLessThan(DEG / 2);
     }
   });
+  it('goes the rest of the way at the next press when it was paused just before the position', async () => {
+    const arm = Object.entries(line.robot.info.poses['straight_up'] ?? {});
+    const off = () => Math.max(...arm.map(([joint, to]) => Math.abs(at(joint) - to)));
+    let close = 0;
+    for (let after = 50; after < 2500; after += 50) {
+      line.robot.poseNow('look_ahead');
+      await pass(1000);
+      c.go(goPose('straight_up'));
+      await pass(after);
+      line.stall(900); // the browser does nothing for so long
+      await pass(3000);
+      if (off() > DEG / 2 && off() < 3 * DEG) close++;
+      c.go(goPose('straight_up'));
+      await pass(6000);
+      expect(off(), `after ${after} ms`).toBeLessThan(DEG / 2);
+    }
+    expect(close).toBeGreaterThan(0); // it was paused there
+  });
   it('is canceled by the same press later, and not by a double click', async () => {
     c.go(goPose('straight_up'));
     await pass(200);
@@ -300,7 +318,7 @@ describe('what goes by itself', () => {
     expect((body?.height ?? 0) + tip().tip.z).toBeGreaterThan(0);
   });
   it('waits until the feet have stood once, because before that nobody knows what is in the way', async () => {
-    const early = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now()); // prettier-ignore
+    const early = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, now); // prettier-ignore
     for (const press of [() => early.go(goPose('reach_forward')), () => void early.press('arm-down', 'key'), () => void early.press('body-up', 'key')]) {
       line.live.note('');
       press();
@@ -492,7 +510,11 @@ describe('the hand', () => {
   });
   it('never runs ahead of an arm that the robot holds still', async () => {
     const yaw = line.robot.index('limb_yaw');
-    const stop = setInterval(() => (line.robot.commanded[yaw] = line.robot.measured[yaw] = 0), 1);
+    const tick = line.robot.tick.bind(line.robot);
+    line.robot.tick = () => {
+      tick();
+      line.robot.commanded[yaw] = line.robot.measured[yaw] = 0;
+    };
     c.choose({ speed: 'Slow' });
     c.press('arm-left', 'key');
     await pass(1500);
@@ -503,7 +525,7 @@ describe('the hand', () => {
     c.letGo('walk-turn-left', 'key');
     expect(Math.max(...wishes().map((w) => w.joints?.limb_yaw ?? 0))).toBeLessThan(8 * DEG);
     expect(wishes().findLast((w) => w.joints)?.joints?.limb_yaw).toBeLessThan(1 * DEG);
-    clearInterval(stop);
+    line.robot.tick = tick;
     await pass(1500);
     expect(at('limb_yaw')).toBeGreaterThan(8 * DEG);
   });
@@ -807,7 +829,7 @@ describe('something moves', () => {
       const live = Object.create(line.live, {
         view: { value: { ...view, state: { ...view.state, holder, status } } },
       }) as Live;
-      return new Controls({ live, info: line.robot.info, shape: undefined }, () => Date.now() + 60_000).moving();
+      return new Controls({ live, info: line.robot.info, shape: undefined }, () => now() + 60_000).moving();
     };
     const program = { client: 99, kind: 'program', name: 'patrol' } as const;
     expect(asSeen(program, 'ready')).toBe(true);
@@ -816,7 +838,7 @@ describe('something moves', () => {
   });
   it('is not denied before the robot has told how it is', () => {
     const live = Object.create(line.live, { view: { value: { ...line.live.view, state: undefined } } }) as Live;
-    const early = new Controls({ live, info: line.robot.info, shape: undefined }, () => Date.now());
+    const early = new Controls({ live, info: line.robot.info, shape: undefined }, now);
     expect(early.moving()).toBe(true);
   });
 });

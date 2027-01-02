@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Motion, signalOf } from '../src/robot/live.ts';
-import { Line, pass } from './line.ts';
+import { later, Line, now, pass } from './line.ts';
 import { faultsNow } from '../src/robot/words.ts';
 
 let line: Line;
@@ -176,7 +176,7 @@ describe('a robot that did not let itself be moved when control was taken', () =
     line.robot.answer = (client, message) => {
       if (message.t !== 'arm') return answer(client, message);
       if (error) return { t: 'result', now: line.robot.now, ok: false, error, id: message.id };
-      setTimeout(() => client.tell(answer(client, message) as never), 300);
+      later(300, () => client.tell(answer(client, message) as never));
       return { t: 'result', now: line.robot.now, ok: true }; // without a number it answers nothing
     };
     return () => (line.robot.answer = answer);
@@ -196,7 +196,7 @@ describe('a robot that did not let itself be moved when control was taken', () =
   it('may be moved although the connection was held up for half a second', async () => {
     line.robot.standNow();
     await pass(380); // the news of the page is some 80 ms old
-    line.heldUntil = Date.now() + 460;
+    line.heldUntil = now() + 460;
     void line.live.take();
     await pass(1000);
     expect(line.live.view.note).toBeNull();
@@ -322,7 +322,7 @@ describe('stop', () => {
   });
   it('is not confirmed by an older stop', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'button', name: 'button' }, 'button_k1');
+    line.robot.latch({ kind: 'button', name: 'button' }, 'robot_button');
     await pass(300);
     line.live.stop();
     expect(line.live.view.stop).toBe('sent');
@@ -331,7 +331,7 @@ describe('stop', () => {
   });
   it('gives control back when it is cleared', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     const cleared = line.live.clearStop(false);
     expect(line.live.view.clearing).toBe('Clearing...');
@@ -342,7 +342,7 @@ describe('stop', () => {
   });
   it('is cleared although the first request was held up on its way', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     line.gap(800);
     const cleared = line.live.clearStop(false);
@@ -353,19 +353,19 @@ describe('stop', () => {
   });
   it('is not cleared by a request that was held up while somebody stopped it again', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     line.gap(800);
     void line.live.clearStop(false);
     await pass(400);
-    line.robot.latch({ kind: 'button', name: 'button' }, 'button_k1');
+    line.robot.latch({ kind: 'button', name: 'button' }, 'robot_button');
     await pass(1500);
     expect(line.robot.status).toBe('stopped');
     expect(line.live.view).toMatchObject({ clearing: '', inControl: false, panel: true }); // with the reason
   });
   it('wins over clearing, and nothing says otherwise in between', async () => {
     line.robot.standNow();
-    line.robot.latch({ kind: 'page', name: 'Desk' }, 'stop_button');
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
     await pass(300);
     line.delay = 150;
     void line.live.clearStop(false);
@@ -528,7 +528,7 @@ it('shows the details of a stop that the robot made itself, and drops a note tha
   await pass(300);
   void live.clearStop(false);
   await pass(300);
-  robot.latch({ kind: 'page', name: 'Laptop' }, 'stop_button');
+  robot.latch({ kind: 'page', name: 'Laptop' }, 'page_stop');
   await pass(300);
   expect(live.view).toMatchObject({ panel: false, note: null }); // who pressed there reads it there
 });

@@ -1,8 +1,8 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
 import { expect, type Page } from '@playwright/test';
-import { holdMouse, plays } from '../browser/setup.ts';
+import { clearable, holdMouse, plays, shows } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
-import { wifi } from '../browser/wifi.ts';
+import { wifi } from './wifi.ts';
 import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
@@ -68,19 +68,29 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
   await goTo(page, 'Home');
   await stand(page);
   await expect(page.locator('.cam img')).toBeVisible();
-  const busy = (ms: number) =>
-    page.evaluate((time) => {
-      const end = performance.now() + time;
-      while (performance.now() < end);
-    }, ms);
-  // on a computer with much to do a gap of its own may come in between: then, too, one more press goes on
-  const walks = () =>
-    expect(async () => {
+  const rests = () => atRobot('until it rests');
+  const offline = () => expect(state(page)).toHaveText('No connection');
+  /** An open question of the browser stops the whole page, as a browser with much to do does. */
+  const busy = async () => {
+    page.once('dialog', (question) => void rests().then(() => question.accept()));
+    await page.evaluate(() => {
+      alert('');
+    });
+  };
+  // The simulated robot goes by the clock of this computer. A gap of the computer's own, or a late camera, may end a walk:
+  // the page says so, and then, too, one more press goes on.
+  const walks = async () => {
+    const walking = state(page).filter({ hasText: 'Walking forward' });
+    const said = page.locator('.toast');
+    do {
       await page.keyboard.up('w');
+      await expect(state(page)).toHaveText('Standing');
+      await expect(said).toHaveCount(0);
       await page.keyboard.down('w');
-      await expect(state(page)).toContainText('Walking forward', { timeout: 5000 });
-    }).toPass();
-  for (const happens of [() => air.gap(700), () => air.gap(1300), () => busy(700)]) {
+      await expect(walking.or(said).first()).toBeVisible();
+    } while (!(await walking.count()));
+  };
+  for (const happens of [() => air.gap(rests), () => air.gap(offline), busy]) {
     await walks();
     await happens();
     await expect(state(page)).toHaveText('Standing'); // with the key still down
@@ -102,21 +112,17 @@ test('Stop wins over clearing the stop before it', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(state(page)).toHaveText('Stopped');
-  await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
+  await clearable(page);
   // both presses in one moment, so that the second one is on its way before the first is answered
+  const cleared = await shows(page, 'Stop cleared');
   await page.evaluate(() => {
     const clear = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Clear stop');
     clear?.click();
     document.querySelector<HTMLElement>('#stop')?.click();
   });
-  const said: string[] = [];
-  for (let i = 0; i < 30; i++) {
-    said.push(...(await page.locator('.toast').allInnerTexts()));
-    await page.waitForTimeout(30);
-  }
-  expect(said).toEqual([]);
+  await clearable(page); // a second after the newer stop, long after the answer to the older press
+  expect(await cleared()).toBe(false);
   await expect(state(page)).toHaveText('Stopped');
-  await page.waitForTimeout(600);
   await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
   await expect(page.getByText('Stop cleared').first()).toBeVisible();
   await expect(state(page)).toHaveText('Standing');
@@ -208,14 +214,16 @@ test('goes to every stored position, opens and closes the gripper, changes heigh
     await expect(state(page)).toHaveText('Standing');
     expect(Math.abs((await height()) - before)).toBeGreaterThan(15);
   }
-  await page.keyboard.press('f', { delay: 900 });
+  const high = await height();
+  await page.keyboard.down('f');
+  await expect.poll(height).toBeLessThan(high - 10);
+  await page.keyboard.up('f');
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
     await page.keyboard.down(key);
     await expect(body).toContainText(/Tilt [3-9] deg/);
     await page.keyboard.up(key);
     await expect(state(page)).toHaveText('Standing');
-    await page.waitForTimeout(350); // X right after a body key counts as a slip of the finger
-    await page.keyboard.press('x');
+    await page.locator('.dash [data-go="body-level"]').click();
     await expect(body).toContainText('Tilt 0 deg');
     await expect(going).toHaveCount(0);
   }

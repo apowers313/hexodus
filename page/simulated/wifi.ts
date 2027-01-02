@@ -23,10 +23,11 @@ export async function wifi(address: string) {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return {
     address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    async gap(milliseconds: number) {
+    /** until that has happened */
+    async gap(until: () => Promise<unknown>) {
       gone = true;
       for (const end of ends) end.pause();
-      await new Promise((done) => setTimeout(done, milliseconds));
+      await until();
       gone = false;
       for (const end of ends) end.resume();
     },

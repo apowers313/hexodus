@@ -13,7 +13,7 @@ from collections.abc import Callable
 from math import radians
 from pathlib import Path
 
-from rospider_os import clock
+from hexodus.wire import clock
 from rospider_os.robotfile import RobotFile
 from rospider_os.settings import Joined
 from rospider_os.sim.board import Board
@@ -129,6 +129,11 @@ class Hardware:
     @property
     def lidar_path(self) -> Path:
         return self._folder / "lidar"
+
+    @property
+    def thread(self) -> int | None:
+        """Its number for the system, once it runs."""
+        return self._thread.native_id
 
     def start(self) -> None:
         self._thread.start()

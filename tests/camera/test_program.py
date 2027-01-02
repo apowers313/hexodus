@@ -19,13 +19,14 @@ import numpy.typing as npt
 import pytest
 from PIL import Image
 
+from hexodus.wire import clock
+from hexodus.wire.lines import Lines
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.sensors import SensorRequest
+from hexodus.wire.sensors import SensorReader
 from patience import HANG, happens
-from rospider_os import clock
 from rospider_os.compute import FEATURE
-from rospider_os.messages import Refusal
-from rospider_os.messages.sensors import SensorRequest
 from rospider_os.paths import TREE, guard_program
-from rospider_os.transport import Lines, SensorReader
 
 BUILT = Path(os.environ.get("HEXODUS_CAMERA", TREE / "build/dev/camera/rospider-camera"))
 pytestmark = pytest.mark.skipif(

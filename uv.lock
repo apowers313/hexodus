@@ -280,6 +280,27 @@ wheels = [
 ]
 
 [[package]]
+name = "hexodus"
+version = "0.1.0"
+source = { virtual = "client" }
+dependencies = [
+    { name = "httpx" },
+    { name = "numpy" },
+    { name = "pillow" },
+    { name = "pydantic" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "numpy" },
+    { name = "pillow" },
+    { name = "pydantic", specifier = ">=2.11" },
+    { name = "websockets", specifier = ">=15" },
+]
+
+[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -1052,6 +1073,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "hexodus" },
     { name = "mcap" },
     { name = "numpy" },
     { name = "pydantic" },
@@ -1061,15 +1083,11 @@ dependencies = [
 
 [package.optional-dependencies]
 mcp = [
-    { name = "httpx" },
     { name = "mcp" },
-    { name = "pillow" },
 ]
 sim = [
-    { name = "httpx" },
     { name = "mcp" },
     { name = "mujoco" },
-    { name = "pillow" },
 ]
 
 [package.dev-dependencies]
@@ -1088,12 +1106,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi" },
-    { name = "httpx", marker = "extra == 'mcp'" },
+    { name = "hexodus", virtual = "client" },
     { name = "mcap" },
     { name = "mcp", marker = "extra == 'mcp'" },
     { name = "mujoco", marker = "extra == 'sim'" },
     { name = "numpy" },
-    { name = "pillow", marker = "extra == 'mcp'" },
     { name = "pydantic", specifier = ">=2.11" },
     { name = "rospider-os", extras = ["mcp"], marker = "extra == 'sim'" },
     { name = "uvicorn" },

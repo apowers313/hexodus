@@ -20,8 +20,8 @@ from typing import Any
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from hexodus.wire.lines import Lines, LineTooLong
 from rospider_os import robotfile
-from rospider_os.transport import Lines, LineTooLong
 
 A_ROUND, A_ROUND_OF_LIVE = 18, 7
 FIELD = re.compile(rb'"(round|lease|client)":\s*"?([0-9a-f]+)')

@@ -19,6 +19,7 @@ constexpr double kAssistantSound = 1;  // before its first movement from rest
 constexpr double kNoTemperature = 5;   // s without one: no walking
 constexpr double kSame = 1e-4;         // rounding of a number in a message
 constexpr int kFirstPlan = 3;          // rounds more that the walking program has to begin anew
+constexpr int kPrograms = 12;          // on the socket they share with the ROS bridge, which has 16 places
 constexpr int kStandLooks = 3;         // rounds between two looks at the way up, which takes some 120
 
 bool moves(const Command& wish) {
@@ -331,14 +332,28 @@ void Core::command(Client& client, const Command& command, Time now) {
   }
 }
 
+void Core::introduce(Client& client, const Command& hello) {
+  if (hello.kind) {
+    client.speaks = true;
+    client.who = {*hello.kind, *hello.kind};
+  }
+  if (hello.name) client.who.name = *hello.name;
+}
+
 void Core::hello(Client& client, const Command& command, Time now) {
+  if (client.door == Door::ros && command.kind == "program") {
+    const auto programs = std::ranges::count_if(clients_, [](const auto& entry) {
+      return entry.second.door == Door::ros && entry.second.greeted && entry.second.who.kind == "program";
+    });
+    if (programs >= kPrograms) {
+      refused(client.number, command.id, {error::busy, {}, {}, {}}, now);
+      drop(client.number, now);  // and with it `client`
+      return;
+    }
+  }
   client.greeted = true;
   client.wants_state = command.state;
-  if (command.kind) {
-    client.speaks = true;
-    client.who = {*command.kind, *command.kind};
-  }
-  if (command.name) client.who.name = *command.name;
+  introduce(client, command);
   json joints = json::array();
   for (JointIndex j = 0; j < robot_.joints.size(); ++j) {
     joints.push_back(robot_.joints[j].name);
@@ -781,7 +796,7 @@ void Core::stop(Client& client, const Command& command, Time now) {
     by = *command.by;
     if (by.kind == "button" || by.kind == "guard") by.kind = "program";  // those two are not behind any socket
   }
-  latch(by, command.reason.empty() ? std::string(reason::asked) : command.reason, std::nullopt, now);
+  latch(by, std::string(command.reason.empty() ? reason::asked : reason::renamed(command.reason)), std::nullopt, now);
   done(client, command, now);
 }
 

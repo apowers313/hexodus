@@ -20,8 +20,8 @@ import h11
 from uvicorn.protocols.http.h11_impl import H11Protocol
 from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
-from rospider_os import clock
-from rospider_os.messages.common import Speaker
+from hexodus.wire import clock
+from hexodus.wire.messages.common import Speaker
 from rospider_os.web.computer import network_of
 
 MOST = 200  # open connections at all listeners together. systemd allows a program 1024 open files

@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, tap, test, goTo } from './setup.ts';
+import { expect, holdMouse, keepStanding, pass, press, test, goTo } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -29,26 +29,9 @@ const go = (page: Page, id: string) => page.locator(`.dash [data-go="${id}"], .a
 const act = (page: Page, id: string) => page.locator(`[data-act="${id}"]`);
 const at = ({ robot }: FakeServer, joint: string) => robot.measured[robot.index(joint)] ?? 0;
 const pose = ({ robot }: FakeServer) => poseNow(robot.info, robot.state());
-/** What the page says when it ended or refused a motion because the connection, or a busy computer, was silent. */
-const paused = (page: Page) => page.locator('.toast').filter({ hasText: /Press again|No connection|too slow|busy/ });
-/** Presses, and again only when the page says that it was paused, as a person does. */
-const press = async (
-  page: Page,
-  { robot }: FakeServer,
-  how: () => Promise<void>,
-  done: () => boolean,
-  message: string,
-) => {
-  await how();
-  const over = async () => {
-    const again = !done() && (await paused(page).count()) > 0 && !['moving', 'settling'].includes(robot.status);
-    if (again && (await page.locator('.going').count()) === 0) await how();
-    return done();
-  };
-  await expect.poll(over, { message }).toBe(true);
-};
 const arrives = async (page: Page, server: FakeServer, name: string, how: () => Promise<void>) => {
-  await press(page, server, how, () => pose(server) === name, name);
+  await how();
+  await expect.poll(() => pose(server), name).toBe(name);
   await expect(page.locator('.going')).toHaveCount(0);
   await rests(server);
 };
@@ -56,7 +39,7 @@ const arrives = async (page: Page, server: FakeServer, name: string, how: () => 
 const ended = async (server: FakeServer, wishes: Wish[]) => {
   await rests(server);
   const count = wishes.length;
-  await new Promise((done) => setTimeout(done, 400));
+  await pass(400);
   expect(wishes.slice(count).filter(moves)).toEqual([]);
 };
 const drive = async (page: Page, open: (path: string, state: string) => Promise<void>, path = '/') => {
@@ -64,8 +47,7 @@ const drive = async (page: Page, open: (path: string, state: string) => Promise<
   await keepStanding(page);
 };
 test.describe('on Home', () => {
-  test.beforeEach(async ({ page, open, server }) => {
-    server.robot.limp_at = 2; // no test here is about gaps: a browser that pauses for a moment ends no motion
+  test.beforeEach(async ({ page, open }) => {
     await drive(page, open);
   });
 
@@ -83,13 +65,8 @@ test.describe('on Home', () => {
     const wishes = listen(server);
     for (const [id, { key, axis, way }] of Object.entries(ACTS)) {
       wishes.length = 0;
-      await press(
-        page,
-        server,
-        () => page.keyboard.press(key, { delay: 60 }),
-        () => wishes.some(moves),
-        id,
-      );
+      await press(page, key, 60);
+      expect(wishes.some(moves), id).toBe(true);
       await expect(act(page, id), id).not.toHaveClass(/pressed/);
       await rests(server);
       const asked = wishes.filter(moves);
@@ -140,7 +117,7 @@ test.describe('on Home', () => {
     for (const name of Object.keys(info.poses).reverse()) {
       await arrives(page, server, name, async () => {
         await go(page, `go-${name}`).click();
-        await expect(go(page, `go-${name}`).filter({ hasText: 'Cancel' }).or(paused(page)).first()).toBeVisible();
+        await expect(go(page, `go-${name}`).filter({ hasText: 'Cancel' })).toBeVisible();
       });
     }
     for (const name of Object.keys(info.poses)) {
@@ -154,9 +131,9 @@ test.describe('on Home', () => {
   });
 
   test('a second click on the same position cancels, a double click does not', async ({ page, server }) => {
-    await go(page, 'go-straight_up').dblclick({ delay: 20 });
+    await go(page, 'go-straight_up').dblclick();
     await expect(go(page, 'go-straight_up')).toHaveClass(/going/);
-    await page.waitForTimeout(700); // longer than a double click
+    await pass(700); // longer than a double click
     await go(page, 'go-straight_up').click();
     await expect(page.locator('.going')).toHaveCount(0);
     await rests(server);
@@ -175,16 +152,16 @@ test.describe('on Home', () => {
     const wishes = listen(server);
     for (const id of ['go-look_ahead', 'go-reach_forward', 'grip-open', 'grip-close', 'body-level']) {
       if (id === 'body-level') {
-        await page.keyboard.press('ArrowUp', { delay: 300 });
+        await press(page, 'ArrowUp', 300);
         await rests(server);
       }
       await go(page, id).click();
       await expect(page.locator('.going')).toHaveCount(0);
       await rests(server);
-      await page.waitForTimeout(1300); // for a second after it moved Space still stops
+      await pass(1300); // for a second after it moved Space still stops
       wishes.length = 0;
       await page.keyboard.press(' ');
-      await page.waitForTimeout(200);
+      await pass(200);
       expect(wishes, id).toEqual([]);
       expect(server.robot.status, id).toBe('ready');
     }
@@ -212,7 +189,7 @@ test.describe('on Home', () => {
       'ten steps',
       async (page) => {
         await page.getByRole('button', { name: '10', exact: true }).click();
-        await tap(act(page, 'walk-left'));
+        await act(page, 'walk-left').click();
       },
     ],
     ['a stored position', (page) => go(page, 'go-straight_up').click()],
@@ -387,7 +364,7 @@ test.describe('on Home', () => {
       ['j', 'joints'],
       ['r', 'pose'],
     ] as const) {
-      await tap(act(page, 'walk-forward'));
+      await act(page, 'walk-forward').click();
       await expect(page.locator('.runbox')).toBeVisible();
       await page.keyboard.down(key); // at once, within the time of a double click
       await expect(page.locator('.runbox')).toHaveCount(0);
@@ -410,7 +387,7 @@ test.describe('on Home', () => {
     await page.keyboard.press(' ');
     await expect.poll(() => server.robot.status).toBe('stopped');
     const before = wide();
-    await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
+    await pass(1100); // in the first second of a stop nothing clears it
     await page.getByRole('button', { name: 'Clear stop and open gripper' }).click();
     await expect.poll(wide).toBeGreaterThan(before + 0.1);
     expect(server.robot.status).not.toBe('stopped');
@@ -437,7 +414,7 @@ for (const pop of [false, true])
           await expect(page.locator('.bar .st strong')).toContainText('Walking forward');
         else {
           await expect(page.locator('.bar .st small')).toContainText('in control');
-          await page.waitForTimeout(1100); // longer than a movement counts after its end
+          await pass(1100); // longer than a movement counts after its end
           await expect(page.locator('.bar .st strong')).toHaveText('Standing');
         }
         await page.keyboard.press(key);
@@ -457,7 +434,7 @@ test('a key works only where its button is, and says where that is', async ({ pa
     await goTo(page, screen);
     wishes.length = 0;
     for (const key of keysOf(server.robot.info).keys()) await page.keyboard.press(key);
-    await page.waitForTimeout(150);
+    await pass(150);
     expect(wishes.filter(moves), screen).toEqual([]);
   }
   await page.keyboard.press('Escape');

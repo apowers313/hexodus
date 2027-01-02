@@ -21,9 +21,10 @@ from typing import Any, cast
 
 import uvicorn
 
-from rospider_os import clock, paths, settings
-from rospider_os.messages import Refusal
-from rospider_os.messages.guard import State
+from hexodus.wire import clock
+from hexodus.wire.messages import Refusal
+from hexodus.wire.messages.guard import State
+from rospider_os import paths, settings
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import notify
 from rospider_os.web import address, check, display, first_setup, updates

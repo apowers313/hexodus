@@ -21,14 +21,15 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, cast
 
-from rospider_os import clock, paths, robotfile, settings
+from hexodus.wire import clock
+from hexodus.wire.lines import BlockingLines, LineTooLong
+from rospider_os import paths, robotfile, settings
 from rospider_os.robotfile import RobotFile
 from rospider_os.settings import CalibrationFile, JointCalibration, Tilt
 from rospider_os.sim.board import REST_ACCELERATION, REST_TURN
 from rospider_os.sim.body import GRAVITY, stored_offset
 from rospider_os.sim.hardware import Hardware
 from rospider_os.tomlfile import TomlFile
-from rospider_os.transport import BlockingLines, LineTooLong
 
 BOARD = "laptop"
 AGAIN = 0.2  # seconds until a program that ended by itself is started again, as systemd does
@@ -36,6 +37,7 @@ GIVE_UP = 10  # starts without success in a row; then the program stays away
 LONG = 5.0  # seconds: a program that ran this long was a success
 LIE_DOWN = 20.0  # seconds that the guard may take to lie down and end
 GAIT = "own"  # the name that a gait given with --gait gets in the settings
+ROOM = 1 << 20  # bytes: what the folder of the sockets may come to need
 ALIVE = "alive"  # a file in the folder of the sockets, locked as long as its simulator runs
 NOT_COUNTED = "A failure on a computer so late does not count: repeat the test."
 ZEROS = (0.004, -0.007, 0.002, 0.009, -0.003)  # radians: no two servos are mounted alike
@@ -129,6 +131,23 @@ class Program:
                 process.wait(seconds)
         process.kill()
         process.wait()
+
+
+class Queue:
+    """How long processes or threads had something to do and this computer no processor for them."""
+
+    def __init__(self) -> None:
+        self._before: dict[int, float] = {}
+
+    def longest(self, numbers: list[int | None]) -> float:
+        """Seconds since the last call, for the one that waited longest. One that is new counts from now on."""
+        now: dict[int, float] = {}
+        for number in filter(None, numbers):
+            with contextlib.suppress(OSError, IndexError):  # it has ended; or a kernel that does not tell
+                text = Path(f"/proc/{number}/schedstat").read_text(encoding="ascii")
+                now[number] = int(text.split()[1]) / 1e9
+        before, self._before = self._before, now
+        return max((seconds - before[number] for number, seconds in now.items() if number in before), default=0.0)
 
 
 class Witness(threading.Thread):
@@ -246,10 +265,10 @@ class Simulation:
         # Sockets and joined settings, as /run/rospider: in memory, so that a busy disk does not hold up the guard.
         # And short, because the path of a socket has at most 107 characters.
         memory = Path("/dev/shm")
-        if os.access(memory, os.W_OK):
-            _sweep(memory)
-        else:
+        _sweep(memory)
+        if not os.access(memory, os.W_OK) or shutil.disk_usage(memory).free < ROOM:
             memory = Path(tempfile.gettempdir())
+            _sweep(memory)
         self.run = Path(tempfile.mkdtemp(prefix="rospider-", dir=memory))
         self._alive = (self.run / ALIVE).open("w")
         fcntl.flock(self._alive, fcntl.LOCK_EX)
@@ -277,6 +296,7 @@ class Simulation:
             for name, command in self._commands(guard, physics).items()
             if programs is None or name in programs
         }
+        self._queue = Queue()
         self._supervisor = threading.Thread(target=self._supervise, name="supervisor", daemon=True)
 
     # ---------------------------------------------------------------- before the start
@@ -429,6 +449,9 @@ class Simulation:
                 return
             for program in self.programs.values():
                 program.look()
+            waited = self._queue.longest([self.hardware.thread, *(program.pid for program in self.programs.values())])
+            with self.hardware.lock:
+                self.hardware.late = max(self.hardware.late, waited)
 
     def wait(self, seconds: float = 60.0) -> None:
         """Until the guard knows its robot and the web program listens. Raises SimulationFailed."""

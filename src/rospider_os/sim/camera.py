@@ -14,7 +14,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from rospider_os import clock
+from hexodus.wire import clock
 from rospider_os.sim.eye import Eye
 from rospider_os.sim.world import FOCAL, HEIGHT, WIDTH, World
 

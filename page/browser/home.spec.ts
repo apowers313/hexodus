@@ -1,7 +1,7 @@
 // Home as a whole: the picture stays free, the two panels over it, and the notes in the picture.
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, middle, test } from './setup.ts';
+import { expect, keepStanding, middle, test, pass } from './setup.ts';
 
 const map = (page: Page) => page.getByRole('region', { name: 'Lidar map' });
 const model = (page: Page) => page.getByRole('region', { name: 'Robot model' });
@@ -102,7 +102,7 @@ test('a panel is closed, brought back and resized, and the device keeps it', asy
   await expect(model(page)).toHaveCount(0);
   await page.reload();
   await expect(map(page)).toBeVisible();
-  expect(await width(map(page))).toBe(large);
+  await expect.poll(() => width(map(page))).toBe(large);
   await expect(model(page)).toHaveCount(0);
   await press(page, 'Show robot model');
   await expect(model(page)).toBeVisible();
@@ -142,10 +142,25 @@ test('the corner of a panel resizes it, and moves nothing', async ({ page, open,
   await page.mouse.down();
   await page.mouse.move(x - 80, y + 40, { steps: 5 });
   await page.mouse.up();
-  expect(await width(model(page))).toBeGreaterThan(before + 40);
+  await expect.poll(() => width(model(page))).toBeGreaterThan(before + 40);
   expect(server.robot.status).toBe('ready');
   expect(await page.evaluate(() => String(getSelection()))).toBe('');
 });
+
+test('a panel keeps its new size when the browser was too busy to draw it before the corner was let go', async ({ page, open }) => {
+  await open('/', 'lying');
+  const before = await width(model(page));
+  await model(page).locator('.grip').evaluate((grip) => {
+    Element.prototype.setPointerCapture = () => undefined; // there is no such pointer
+    const { x, y } = grip.getBoundingClientRect();
+    const at = (kind: string, dx: number) => grip.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 7, clientX: x + dx, clientY: y }));
+    at('pointerdown', 0);
+    at('pointermove', -80);
+    at('lostpointercapture', -80);
+  });
+  await pass(500);
+  expect(await width(model(page))).toBeGreaterThan(before + 40);
+}); // prettier-ignore
 
 test('a touch on the map does not walk, and on a small map a drag says what to do', async ({ page, open, server }) => {
   await open('/', 'standing', { stored: { 'panel map': '{"open":true,"size":"s"}' } });
@@ -157,7 +172,7 @@ test('a touch on the map does not walk, and on a small map a drag says what to d
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 3, y - 4); // a hand that settles
-    await page.waitForTimeout(200);
+    await pass(200);
     expect(server.robot.status).toBe('ready');
     await page.mouse.move(x, y - 50, { steps: 4 });
   };

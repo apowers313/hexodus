@@ -333,6 +333,8 @@ Command read(Door door, Type type, Fields& fields) {
       if (door == Door::web) {
         command.kind = fields.maybe(
             "kind", [](std::string_view text) { return text == "page" || text == "program" || text == "assistant"; });
+      } else if (door == Door::ros) {
+        command.kind = fields.maybe("kind", [](std::string_view text) { return text == "ros" || text == "program"; });
       }
       command.name = fields.maybe("name", is_name);
       command.state = fields.yes("state", true);

@@ -96,7 +96,7 @@ export const api = {
   /** Goes on after the page is gone. */
   stop: async (): Promise<{ guardSilent: boolean }> => {
     try {
-      await ask('stop', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{"reason":"stop_button"}' }, 2);
+      await ask('stop', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{"reason":"page_stop"}' }, 2);
     } catch (e) {
       return { guardSilent: e instanceof Refused && e.code === 'guard_silent' };
     }
