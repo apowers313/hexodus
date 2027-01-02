@@ -41,7 +41,8 @@ class PowerOffRequest(Request):
 
 
 class LogsRequest(Request):
-    """Alone all of the last 7 days as text. With `lines` only the newest so many, one `LoggedLine` each."""
+    """Alone all of the last 7 days as text. With `lines` only the newest so many, one `LoggedLine` each.
+    When all of these have one time, all lines of that time."""
 
     t: Literal["logs"]
     lines: Maybe[Annotated[str, Field(pattern=r"^([1-9][0-9]?|[1-4][0-9][0-9]|500)$")]] = None

@@ -620,7 +620,7 @@ async def test_log_lines(robot: Robot) -> None:
 
 async def test_older_log_lines_come_whole_and_once(robot: Robot) -> None:
     page = await robot.page()
-    times = [9, 8, 7, 7, 7, 6, 5, 5]
+    times = [9, 8, 7, 7, 7, 6, 5, 5, *[4] * 9, 3]
     robot.updates.lines = [(1798674752000000 + t, "camera", f"line {n}") for n, t in enumerate(times)]
     read, before = list[str](), ""
     for _ in times:

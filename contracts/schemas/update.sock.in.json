@@ -56,7 +56,7 @@
   },
   "LogsRequest": {
    "additionalProperties": false,
-   "description": "Alone all of the last 7 days as text. With `lines` only the newest so many, one `LoggedLine` each.",
+   "description": "Alone all of the last 7 days as text. With `lines` only the newest so many, one `LoggedLine` each.\nWhen all of these have one time, all lines of that time.",
    "properties": {
     "t": {
      "const": "logs",

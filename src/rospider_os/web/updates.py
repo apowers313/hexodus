@@ -122,7 +122,7 @@ async def log_lines(path: Path, ask: AskLogLines) -> LogLines:
         raise Refused("internal", "The update service did not answer.") from None
     finally:
         await lines.close()
-    more = len(found) == ask.lines
+    more = len(found) >= ask.lines  # more than asked for: all lines of one time, which the host never divides
     if more and found[0].time != found[-1].time:
         # Lines written at once have one time. Those at the end may not be all of theirs: they come with the next ones
         found = [line for line in found if line.time != found[-1].time]

@@ -226,16 +226,25 @@ class Service:
     def _log_lines(self, lines: str, before: str = "", part: str = "") -> None:
         """The newest lines, or the newest before a time, one JSON object each. Work and answer stay small however
         long the log is: nothing older than these lines is read."""
-        command = ["journalctl", "--no-pager", "-q", "-r", "-n", lines, "-o", "json", "--since", "-7d"]
-        command += ["--output-fields=MESSAGE,UNIT,_SYSTEMD_UNIT"]
-        if before:
-            command += ["--until", "@{}.{:06}".format(*divmod(int(before) - 1, 10**6))]
+        command = ["journalctl", "--no-pager", "-q", "-r", "-o", "json", "--output-fields=MESSAGE,UNIT,_SYSTEMD_UNIT"]
         if part in PARTS:
             command += ["-u", f"{PARTS[part]}.service"]
         else:
             command += self._units(*(SYSTEM if part else ["rospider*"]))
-        done = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, check=False)
-        text = b"".join(json.dumps(_log_line(json.loads(entry))).encode() + b"\n" for entry in done.stdout.splitlines())
+
+        def read(*which: str) -> list[dict[str, Any]]:
+            done = subprocess.run([*command, *which], capture_output=True, stdin=subprocess.DEVNULL, check=False)
+            return [_log_line(json.loads(entry)) for entry in done.stdout.splitlines()]
+
+        def at(time: int) -> str:
+            return "@{}.{:06}".format(*divmod(time, 10**6))
+
+        found = read("-n", lines, "--since", "-7d", *(("--until", at(int(before) - 1)) if before else ()))
+        if len(found) == int(lines) and found[0]["time"] == found[-1]["time"]:
+            # Lines written at once have one time, and who reads on asks for what is before it. So these come whole,
+            # even when they are more than asked for.
+            found = read("--since", at(found[0]["time"]), "--until", at(found[0]["time"]))
+        text = b"".join(json.dumps(line).encode() + b"\n" for line in found)
         self._answer({"t": "result", "ok": True, "bytes": len(text)})
         with contextlib.suppress(OSError):  # the reader has gone
             self.sock.sendall(text)

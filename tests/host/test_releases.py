@@ -1085,6 +1085,42 @@ ENTRIES = [
 ]  # fmt: skip
 
 
+# As journalctl does it, for what the update service asks: newest first, from, until, and so many.
+JOURNAL = """
+import json, os, sys
+asked = dict(zip(sys.argv, sys.argv[1:]))
+time = lambda name, other: round(float(asked[name][1:]) * 10**6) if asked.get(name, "")[:1] == "@" else other
+open(os.environ["CALLS"], "a").write(" ".join(sys.argv[1:]) + "\\n")
+found = [line for line in open(sys.argv[0] + ".entries")
+         if time("--since", 0) <= int(json.loads(line)["__REALTIME_TIMESTAMP"]) <= time("--until", 1 << 60)]
+print(*found[: int(asked.get("-n", len(found)))], sep="", end="")
+"""
+
+
+def test_lines_written_at_once_are_never_divided(computer: Computer) -> None:
+    """The reader asks for what is before the time of the last line, so the rest of its time would never be seen."""
+    times = [9, 8, *[7] * 12, 6]
+    (computer.root / "tools/journalctl").write_text(f"#!{sys.executable}{JOURNAL}")
+    (computer.root / "tools/journalctl.entries").write_text(
+        "".join(
+            json.dumps({"__REALTIME_TIMESTAMP": str(1798674752000000 + time), "MESSAGE": f"line {n}"}) + "\n"
+            for n, time in enumerate(times)
+        )
+    )
+
+    def ask_lines(**request: str) -> list[str]:
+        ours, theirs = socket.socketpair()
+        with ours, theirs, ours.makefile("rb") as answer:
+            ours.sendall(json.dumps({"t": "logs", **request}).encode() + b"\n")
+            update.Service(computer.place, theirs).serve()
+            theirs.close()
+            return [json.loads(line)["text"] for line in list(answer)[1:]]
+
+    assert ask_lines(lines="4") == [f"line {n}" for n in range(4)]
+    assert ask_lines(lines="4", before="1798674752000008") == [f"line {n}" for n in range(2, 14)]
+    assert ask_lines(lines="4", before="1798674752000007") == ["line 14"]
+
+
 def log_lines(computer: Computer, **request: str) -> tuple[list[dict[str, Any]], str]:
     (computer.place.host_etc / "host.json").write_text('{"board": "test-board", "services": ["watcher.service"]}')
     (computer.root / "entries").write_text("".join(json.dumps(entry) + "\n" for entry in ENTRIES))
@@ -1114,7 +1150,7 @@ def test_some_lines_of_the_log_each_with_its_part(computer: Computer) -> None:
 
 def test_the_log_before_a_time_and_of_one_part(computer: Computer) -> None:
     _, call = log_lines(computer, lines="200", before="1798674752000000", part="camera")
-    assert call.endswith(" --until @1798674751.999999 -u rospider-camera.service")
+    assert call.endswith(" -u rospider-camera.service -n 200 --since -7d --until @1798674751.999999")
     _, call = log_lines(computer, lines="200", part="system")
     assert "-u watcher.service" in call and "-u rospider*" not in call and "-u rospider-camera" not in call
 
