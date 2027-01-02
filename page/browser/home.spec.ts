@@ -147,6 +147,37 @@ test('the corner of a panel resizes it, and moves nothing', async ({ page, open,
   expect(await page.evaluate(() => String(getSelection()))).toBe('');
 });
 
+test.describe('upright', () => {
+  test.use({ hasTouch: true });
+  for (const [width, height] of [[390, 844], [390, 664], [375, 667], [320, 568]] as const)
+    test(`what the picture says lies over no panel and not over its middle, at ${width} x ${height}`, async ({ page, open }) => {
+      await page.setViewportSize({ width, height });
+      await open('/', 'aside', { controls: 'joysticks' });
+      await keepStanding(page);
+      for (const show of ['', /^Show robot model/, /^Show map/]) {
+        if (show) await press(page, show);
+        await expect(page.locator('.pan')).toHaveCount(show ? 1 : 0);
+        await expect(page.locator('.vnote')).toContainText('Camera looks');
+        await pass(200);
+        const over = await page.evaluate(() => {
+          const note = document.querySelector('.vnote')?.getBoundingClientRect();
+          const sight = document.querySelector('.home .cam')?.getBoundingClientRect();
+          if (!note || !sight) return ['nothing to see'];
+          const [x, y] = [sight.left + sight.width / 2, sight.top + sight.height / 2];
+          const hits = [...document.querySelectorAll('.pan, .panchip, .tools')].filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.left < note.right && note.left < r.right && r.top < note.bottom && note.top < r.bottom;
+          });
+          return [...hits.map((e) => e.className), ...(note.left < x && x < note.right && note.top < y && y < note.bottom ? ['the middle'] : [])];
+        });
+        expect(over, String(show)).toEqual([]);
+      }
+      // with a group open the picture is too low for it
+      await page.getByRole('button', { name: 'Body', exact: true }).click();
+      await expect(page.locator('.vnote')).toHaveCount(0);
+    });
+}); // prettier-ignore
+
 // both in their own corners, each in the other's, and both in one
 for (const [mapAt, robotAt] of [['l', 'r'], ['r', 'l'], ['l', 'l'], ['r', 'r']] as const)
   for (const by of ['a mouse', 'a finger'])

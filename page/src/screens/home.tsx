@@ -163,7 +163,8 @@ export function Home() {
   const cameraNote = useCameraNote();
   const note =
     (dragging !== 'hand' && limit) ||
-    (seeing === 'live' && (cameraNote ?? ((way?.[0] ?? 0) < 0 && 'No rear view'))) ||
+    // upright an open panel leaves the picture too low for a note with a button
+    (seeing === 'live' && !(tall && tray) && (cameraNote ?? ((way?.[0] ?? 0) < 0 && 'No rear view'))) ||
     (keys && !focus && 'Click here to use the keys');
 
   // The next step never reaches under the line: in a window too short for it, the button that also stands on the line goes,
@@ -252,7 +253,7 @@ export function Home() {
       {camera && <CameraPicture reading={video} way={way} />}
       <div className="sight">
         {note && (
-          <div className="vnote" style={tall ? undefined : { top: places?.note.top, left: places?.note.left, maxWidth: places?.note.width }}>
+          <div className="vnote" style={{ ...(!tall && { top: places?.note.top }), ...((!tall || places?.note.between) && { left: places?.note.left, maxWidth: places?.note.width }) }}>
             {typeof note === 'string' ? <span>{note}</span> : note}
           </div>
         )}

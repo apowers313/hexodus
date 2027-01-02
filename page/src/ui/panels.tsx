@@ -67,6 +67,7 @@ const LEAST = 88; // of its height
 const leastWide = (finger: boolean) => (finger ? 148 : 132);
 const TWO = 120; // the least height of each of two panels in one corner
 const TOP = 8;
+const NOTE = 62; // what a note with its button takes of an upright picture
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(low, high), Math.max(low, v));
 export const widthOf = (size: Size, W: number, finger: boolean) =>
   ({
@@ -131,10 +132,11 @@ export function arrange(list: Kept[], around: Around): Places {
       cx += w + 6;
       places.note.low = Math.max(places.note.low, TOP + chipHeight + 8);
     }
-    taken[corner] = Math.max(x ? base + x : 0, cx);
+    // upright the note stands at the lower edge of the picture: a panel reaches down to it, a small button only in a very low one
+    taken[corner] = tall && first && !wait ? (x ? base + x : 0) : Math.max(x ? base + x : 0, cx);
   }
   const free = width - taken.l - taken.r - 24;
-  if (!tall && free >= 170)
+  if (tall ? places.note.low > height - NOTE : free >= 170)
     places.note = { ...places.note, between: true, left: taken.l + 12 + free / 2, width: free };
   else places.note.top = places.note.low;
   return places;
