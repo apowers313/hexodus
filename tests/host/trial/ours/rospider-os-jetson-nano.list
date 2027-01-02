@@ -1,0 +1,11 @@
+{
+ "name": "rospider-os",
+ "version": "0.1.0",
+ "board": "jetson-nano",
+ "host": 2,
+ "size": 190189568,
+ "sha256": "b07cf5650a5281b9aea49aa3a83501cc5e5ce23dd14997ead204ff3a367d71d0",
+ "made": "2027-01-02",
+ "repository": "apowers313/hexodus",
+ "notes": ""
+}
