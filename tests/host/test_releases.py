@@ -1,6 +1,6 @@
 """Releases on the card: starting, trying, going back, power cuts; and the update service in front of them.
 
-Not tested here: the request that switches the computer off, beyond that it is understood.
+Not tested here: that systemd really switches the computer off.
 """
 
 import contextlib
@@ -970,11 +970,20 @@ def test_the_programs_start_again_on_request(computer: Computer) -> None:
     assert done == ["stop", "daemon-reload", "start"]
 
 
-def test_the_computer_is_shut_down_on_request(computer: Computer) -> None:
+@pytest.mark.parametrize("says", ["running", "degraded"])
+def test_a_shutdown_that_never_begins_gives_the_lock_back_and_is_told(computer: Computer, says: str) -> None:
     add(computer, "1.2.0")
     guard_locks(computer)
-    assert ask(computer, {"t": "power_off"}).ok
-    assert [call for call in computer.calls() if call.startswith("systemctl")] == ["systemctl poweroff --no-block"]
+    (computer.root / "tools/systemctl").write_text(f'#!/bin/sh\necho "systemctl $*" >> "$CALLS"\necho {says}\n')
+    assert ask(computer, {"t": "power_off"}).ok  # returns when the service has ended, and its lock with it
+    called = [call for call in computer.calls() if call.startswith("systemctl")]
+    assert called == ["systemctl poweroff --no-block", "systemctl is-system-running"]
+    last = status(computer).last
+    assert last and (last.action, last.ok, last.message) == (
+        "power_off",
+        False,
+        "The computer did not begin to shut down.",
+    )
 
 
 def test_a_shutdown_that_fails_is_told_afterward(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:

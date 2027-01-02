@@ -26,6 +26,7 @@ from rospider_host.releases import SIGNED, Releases, copy, free, order
 LONGEST_REQUEST = 200
 LONGEST_LIST = 65536
 ROOTS_WITHIN = 60  # seconds for new keys of Sigstore; without them the last ones do
+OFF_BEGINS = 60  # seconds: Ubuntu lets a program hold a shutdown back for 30 (InhibitDelayMaxSec)
 LONGEST_LOG = 50 * 1024 * 1024
 NOT_FOUND, CANNOT_WRITE = 22, 23  # exit codes of curl
 NOT_THERE = "The release page has no such release for this robot's computer."
@@ -347,7 +348,14 @@ class Service:
         self._accept()
         try:
             run("systemctl", "poweroff", "--no-block")
-        except (ToolFailed, OSError) as error:
+            # That only queued it. Until the guard ends this connection keeps everybody from arming; systemd ends this
+            # service after the guard (Before= in rospider-update@.service).
+            while self._guard and not self._guard.ended(OFF_BEGINS):
+                asked = ["systemctl", "is-system-running"]
+                done = subprocess.run(asked, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+                if done.stdout.strip() in ("running", "degraded", "starting"):  # no answer proves nothing
+                    raise Failed("internal", "The computer did not begin to shut down.")
+        except (Failed, ToolFailed, OSError) as error:
             self._later("power_off", "", error)
 
     # ---- fetching

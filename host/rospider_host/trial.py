@@ -183,6 +183,20 @@ class Line:
             raise TimeoutError("no answer in time")
         return left
 
+    def ended(self, seconds: float) -> bool:
+        """Reads on, whatever comes, for so long at most. Whether the other side closed the connection meanwhile."""
+        end = time.monotonic() + seconds
+        try:
+            while (left := end - time.monotonic()) > 0:
+                self._sock.settimeout(left)
+                if not self._sock.recv(65536):
+                    return True
+        except TimeoutError:
+            pass
+        except OSError:
+            return True
+        return False
+
     def until(self, kind: str) -> dict[str, Any]:
         while (found := self.read()).get("t") != kind:
             pass

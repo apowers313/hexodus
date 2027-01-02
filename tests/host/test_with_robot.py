@@ -1,6 +1,8 @@
 """Judge and update service of the host, asking the real programs of the release on the simulated robot."""
 
 import json
+import socket
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +11,9 @@ from tests.host.conftest import Computer
 from tests.host.test_releases import add, make_release, result
 
 from hexodus.wire.lines import BlockingLines
-from patience import HANG
-from rospider_host import trial
+from patience import HANG, until
+from rospider_host import trial, update
+from rospider_host.files import read_json
 from rospider_os import __version__, paths
 from rospider_os.sim import Simulation
 
@@ -76,3 +79,27 @@ def test_the_real_programs_pass_the_check_and_the_real_guard_holds_the_lock(comp
         # With force in its legs nothing is exchanged.
         assert result(computer, {"t": "restart"}).error == "motors_on"
         lines.close()
+
+
+def test_after_a_shutdown_was_accepted_nobody_arms_until_the_guard_has_ended(computer: Computer) -> None:
+    add(computer, "0.0.1")
+    asked = computer.root / "asked"
+    (computer.root / "tools/systemctl").write_text(
+        f'#!/bin/sh\n[ "$1" != is-system-running ] || {{ echo stopping; touch {asked}; }}\n'
+    )
+    with Simulation() as robot:
+        computer.place.run = robot.run
+        ours, theirs = socket.socketpair()
+        service = threading.Thread(target=update.Service(computer.place, theirs).serve)
+        with ours, theirs, ours.makefile("rb") as answer:
+            ours.sendall(b'{"t":"power_off"}\n')
+            service.start()
+            assert json.loads(answer.readline())["ok"]
+            until(asked.exists)  # the order was queued long ago, and the computer still works
+            lines, error = arm(robot.run)
+            lines.close()
+            assert error == "busy"
+            assert service.is_alive()
+    service.join(HANG)  # the guard has ended, and with it the service
+    assert not service.is_alive()
+    assert "power_off" not in json.dumps(read_json(computer.place.host_var / "last.json"))
