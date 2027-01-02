@@ -1,12 +1,15 @@
 """Cuts the power of an emulated computer at many moments, starts it again and looks: tools/check power
 
-    tests/power/run.py [--seed N] [--cuts N] [--story NAME]... [--again] [--at N/HOW]
+    tests/power/run.py [--seed N] [--cuts N] [--story NAME]... [--again] [--at N/HOW] [--at-once N]
 
 The computer has the partitions, the starter, the host services and the recorder of the robot. It runs each story once,
 while QEMU keeps a log of every write and every flush of its disk, and is then ended hard. A cut is a point in this log.
 The disk at a cut has all that was flushed before it. Of the later writes it has none, some of them, or all, as a real
 card may. The computer is started with this disk, looks around, and what it finds must fit to what its programs had been
 told by then.
+
+No answer depends on how fast this computer is: the clock of the emulated one follows the instructions it has executed,
+and a cut is a place among its writes. So run as many side by side as you like.
 
 --again takes the logs of the last run in place of new ones, so the same seed gives the same disks. --at does one cut.
 """
@@ -25,7 +28,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -33,8 +36,8 @@ from rospider_os.web.access import password_fits
 
 TREE = Path(__file__).parents[2]
 WORK = TREE / "build/power"
-AT_ONCE = 4  # emulated computers
-HANG = 1800  # seconds. Only ends a computer that will never answer; a start takes about 30
+AT_ONCE = min(os.cpu_count() or 1, 8)  # emulated computers. Each keeps one processor busy and takes 1 GB of memory
+HANG = 6 * 3600  # seconds. Only ends a computer that will never answer; the longest story is about 15 minutes of work
 SECTOR = 512
 FLUSH, BESIDE = 1, 2  # flags of a write in the log: everything before it is on the card; it is there itself
 HOWS = ("none", "some", "all")  # of the writes after the last flush
@@ -45,15 +48,12 @@ class Wrong(Exception):
     pass
 
 
-def kvm() -> bool:
-    return os.access("/dev/kvm", os.R_OK | os.W_OK)
-
-
 # ---------------------------------------------------------------- the computer
 
 
 def start(disk: Path, task: str, folder: Path, log: Path | None = None) -> list[dict[str, Any]]:
-    """Starts the computer, gives it its task, waits for one report and pulls the plug."""
+    """Starts the computer, gives it its task, and waits for its report. With that it switches itself off, so that this
+    computer does not choose the moment."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "task").write_bytes(task.encode().ljust(4096))
     report, console = folder / "report", folder / "console"
@@ -62,15 +62,21 @@ def start(disk: Path, task: str, folder: Path, log: Path | None = None) -> list[
     def inside(path: Path) -> str:
         return f"/src/{path.relative_to(TREE)}"
 
-    drive = f"driver=file,node-name=file,filename={inside(disk)}"
+    # A flush need not reach the real disk here, which would only take time: the log notes it all the same.
+    drive = f"driver=file,node-name=file,cache.no-flush=on,filename={inside(disk)}"
     drives = ["-blockdev", drive, "-blockdev", "driver=raw,node-name=card,file=file"]
     if log:
         log.write_bytes(b"")
-        drives += ["-blockdev", f"driver=file,node-name=log,filename={inside(log)}"]
+        drives += ["-blockdev", f"driver=file,node-name=log,cache.no-flush=on,filename={inside(log)}"]
         drives += ["-blockdev", f"driver=blklogwrites,node-name=logged,file=card,log=log,log-sector-size={SECTOR}"]
-    accelerator = ["-accel", "kvm", "-cpu", "host"] if kvm() else ["-accel", "tcg,thread=multi", "-cpu", "max,la57=off"]
     command = [
-        *("nice", TREE / "tools/sandbox/enter", "qemu-system-x86_64", "-nodefaults", "-machine", "pc", *accelerator),
+        *("nice", TREE / "tools/sandbox/enter", "qemu-system-x86_64", "-nodefaults", "-machine", "pc"),
+        # Each instruction takes 1 ns of the emulated computer's time, about as on a core of the Nano, however long it
+        # takes here. Only while all its processors wait does its clock go with ours. With our clock its kernel often
+        # found no timer, and it panicked or hung. KVM has only our clock. One thread for all four processors: with one
+        # for each, this QEMU can look up a device in a table that another thread has just replaced, and then it ends or
+        # uses the wrong device (repaired in QEMU 11 by commit 854cd16e31).
+        *("-accel", "tcg,thread=single", "-icount", "shift=0,sleep=on", "-rtc", "clock=vm", "-cpu", "max,la57=off"),
         *("-smp", "4", "-m", "1024", "-display", "none", "-monitor", "none", "-nic", "user,restrict=on,model=virtio"),
         *("-kernel", inside(WORK / "starter")),
         *("-append", "root=PARTLABEL=rescue ro rootfstype=ext4 rootwait init=/sbin/init console=ttyS0 panic=5"),
@@ -84,21 +90,19 @@ def start(disk: Path, task: str, folder: Path, log: Path | None = None) -> list[
         ),
         *("-drive", f"if=virtio,format=raw,readonly=on,file={inside(folder / 'task')}"),
         *("-serial", f"file:{inside(console)}", "-serial", f"file:{inside(report)}"),
+        *("-device", "isa-debug-exit,iobase=0x501,iosize=1"),  # the switch: inside.py
     ]
-    end = time.monotonic() + HANG
     with subprocess.Popen(
         command, env=os.environ | {"SANDBOX": str(WORK / "emulator")}, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE
     ) as computer:
         try:
-            while not (report.exists() and report.read_bytes().endswith(b"\n")):
-                if computer.poll() is not None:
-                    assert computer.stderr
-                    raise Wrong(f"the emulator ended: {computer.stderr.read().decode()}")
-                if time.monotonic() > end:
-                    raise Wrong(f"it did not come up, see {console}")
-                time.sleep(0.2)
+            _, said = computer.communicate(timeout=HANG)
+        except subprocess.TimeoutExpired:
+            raise Wrong(f"it did not come up, see {console}") from None
         finally:
             computer.kill()
+    if not (report.exists() and report.read_bytes().endswith(b"\n")):
+        raise Wrong(f"the emulator ended, see {console}: {said.decode()}")
     return [json.loads(line) for line in report.read_text().splitlines()]
 
 
@@ -368,8 +372,8 @@ def try_cut(cut: Cut, story: Story) -> list[str]:
     return wrong
 
 
-def look(disk: Path, folder: Path) -> dict[str, Any]:
-    [said] = start(disk, "look", folder)
+def look(disk: Path, folder: Path, task: str = "look") -> dict[str, Any]:
+    [said] = start(disk, task, folder)
     if "found" not in said:
         raise Wrong(said["wrong"])
     (folder / "found.json").write_text(json.dumps(said["found"], indent=1))
@@ -383,47 +387,52 @@ def main() -> int:
     parser.add_argument("--story", action="append", choices=("first", "write", "release", "spare"))
     parser.add_argument("--again", action="store_true")
     parser.add_argument("--at", help="with one --story: only this cut, as the last run named it")
+    parser.add_argument("--at-once", type=int, default=AT_ONCE, help="emulated computers")
     given = parser.parse_args()
-    names = given.story or ["first", "write", "release", "spare"]
-    print(f"Seed {given.seed}. Emulated with {'KVM' if kvm() else 'TCG, because /dev/kvm cannot be used'}.", flush=True)
+    names = given.story or ["spare", "write", "release", "first"]  # the longest first
+    print(f"Seed {given.seed}. {given.at_once} emulated computers at once.", flush=True)
     begun = time.monotonic()
     lock = (WORK / "lock").open("w")  # held until the end: a second run would take away the disks of this one
     fcntl.flock(lock, fcntl.LOCK_EX)
     shutil.rmtree(WORK / "runs", ignore_errors=True)
 
     first = Story("first", WORK / "card.img", given.again)
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        side_loading = pool.submit(side_load, first.after)
-        others = {
-            name: pool.submit(Story, name, first.after, given.again) for name in ("proof", *names) if name != "first"
-        }
-        stories = {"first": first} | {name: made.result() for name, made in others.items()}
-        cuts = [cut for name in names for cut in choose(stories[name], given.cuts, given.seed)]
-        if given.at:
-            at, _, how = given.at.partition("/")
-            cuts = [Cut(names[0], int(at), how, given.seed)]
-        for name in names:
-            log = stories[name].log
-            flushes = sum(1 for write in log.writes if write.flags & FLUSH)
-            print(f"{name}: {len(log.writes)} writes, {flushes} flushes, {len(stories[name].marks)} marks", flush=True)
-        failed, said = 0, threading.Lock()
+    said, tried = threading.Lock(), list[Future[int]]()
+    with ThreadPoolExecutor(given.at_once) as pool:
 
-        def one(cut: Cut) -> int:
-            wrong = try_cut(cut, stories[cut.story])
+        def one(cut: Cut, story: Story) -> int:
+            wrong = try_cut(cut, story)
             with said:
                 print(f"{cut}: {'WRONG' if wrong else 'good'}", *wrong, sep="\n    ", flush=True)
             return bool(wrong)
 
-        failed = sum(pool.map(one, cuts))
-        failed += not prove(stories["proof"])
-        side_loading.result()
-        print("side-load: good")
+        def cut_up(story: Story) -> None:
+            flushes = sum(1 for write in story.log.writes if write.flags & FLUSH)
+            about = f"{len(story.log.writes)} writes, {flushes} flushes, {len(story.marks)} marks"
+            print(f"{story.name}: {about}", flush=True)
+            cuts = choose(story, given.cuts, given.seed)
+            if given.at:
+                at, _, how = given.at.partition("/")
+                cuts = [Cut(story.name, int(at), how, given.seed)]
+            tried.extend(pool.submit(one, cut, story) for cut in cuts)
+
+        others = [*(name for name in names if name != "first"), "proof"]
+        telling = [pool.submit(Story, name, first.after, given.again) for name in others]
+        extra = [pool.submit(side_load, first.after), pool.submit(long_check, first.after)]
+        if "first" in names:
+            cut_up(first)
+        for told in as_completed(telling):  # the cuts of a story need not wait for the others
+            if told.result().name == "proof":
+                extra.append(pool.submit(prove, told.result()))
+            else:
+                cut_up(told.result())
+        failed = sum(wrong.result() for wrong in tried) + sum(not good.result() for good in extra)
     minutes = (time.monotonic() - begun) / 60
-    print(f"{len(cuts)} cuts, {failed} wrong, {minutes:.0f} minutes. Seed {given.seed}.")
+    print(f"{len(tried)} cuts, {failed} wrong, {minutes:.0f} minutes. Seed {given.seed}.")
     return 1 if failed else 0
 
 
-def side_load(before: Path) -> None:
+def side_load(before: Path) -> bool:
     """No cuts: only that an owner's own computer can bring a release over SSH."""
     folder = WORK / "runs/side_load"
     folder.mkdir(parents=True, exist_ok=True)
@@ -431,6 +440,8 @@ def side_load(before: Path) -> None:
     subprocess.run(["cp", "--sparse=always", "--reflink=auto", before, disk], check=True)
     tell(disk, "side_load", folder)
     disk.unlink()
+    print("side-load: good", flush=True)
+    return True
 
 
 def prove(story: Story) -> bool:
@@ -440,9 +451,22 @@ def prove(story: Story) -> bool:
     disk = folder / "card.img"
     disk_after(Cut("proof", story.marks[-1][0] + 1, "none", 0), story.before, story.log, disk)
     careful, careless = look(disk, folder)["proof"]
-    print(f"proof: of two files of 5000 bytes, the flushed one has {careful}, the other one {careless}")
+    print(f"proof: of two files of 5000 bytes, the flushed one has {careful}, the other one {careless}", flush=True)
     disk.unlink()
     return careful == 5000 and careless in (0, None)
+
+
+def long_check(before: Path) -> bool:
+    """After a cut, or on a worn card, the check of the system's own partition may take minutes. The owner's data must
+    be there all the same: a robot that started without it would show empty folders and record into them."""
+    folder = WORK / "runs/long-check"
+    folder.mkdir(parents=True, exist_ok=True)
+    disk = folder / "card.img"
+    subprocess.run(["cp", "--sparse=always", "--reflink=auto", before, disk], check=True)
+    away = look(disk, folder, "look after a long check")["data"]["away"]
+    print(f"a check of 100 s: {f'WRONG, without the partition of the data: {away}' if away else 'good'}", flush=True)
+    disk.unlink()
+    return not away
 
 
 if __name__ == "__main__":

@@ -73,8 +73,6 @@ cp -r "$here/computer/." "$system/"
 systemctl --root="$system" enable power-test.service
 
 touch "$system/etc/system-written" # as card/build-system
-# An emulated computer may need longer than the robot until it has found its partitions.
-sed -i "s/device-timeout=30s/device-timeout=1000s/" "$system/etc/fstab"
 
 # The kernel, where the starter looks for it.
 cp "$system"/boot/vmlinuz-* "$system/boot/Image"

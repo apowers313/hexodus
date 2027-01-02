@@ -22,6 +22,11 @@ PARTLABEL=robot-data /data ext4 nofail,x-systemd.before=local-fs.target,x-system
 /data/srv /srv none bind,nofail,x-systemd.before=local-fs.target 0 0
 /data/recordings /var/lib/rospider/recordings none bind,nofail,x-systemd.before=local-fs.target 0 0
 END
+# The 30 s are for a partition that is missing. They begin when the devices are looked for. Without this they would begin with
+# the start, and a longer check of the running system would use them up: then the owner's data stayed away.
+wait=/etc/systemd/system/$(systemd-escape -p --suffix=device /dev/disk/by-partlabel/robot-data).d
+mkdir -p "$wait"
+printf '[Unit]\nAfter=systemd-udevd.service systemd-udev-trigger.service\n' > "$wait/after-the-check.conf"
 for kernel in /usr/lib/modules/*; do depmod "${kernel##*/}"; done
 ldconfig
 systemctl enable ssh.socket sshd-keygen.service systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon \

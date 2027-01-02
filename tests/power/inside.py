@@ -34,7 +34,6 @@ from rospider_host.releases import Releases
 from rospider_host.setupfile import Wifi
 from rospider_os import files, paths, settings
 from rospider_os.messages.http import LEAST_FREE
-from rospider_os.recorder import media as recorder_media
 from rospider_os.recorder import webm
 from rospider_os.recorder.media import Media
 from rospider_os.recorder.store import Item, Store
@@ -45,7 +44,6 @@ from rospider_os.web.connections import Who
 
 PLACE = Place()
 ROUNDS = 5
-recorder_media.ENCODER = 1000.0  # seconds: an emulated computer may stand still for longer than a robot does
 RECORDINGS = paths.var_dir() / "recordings"
 DATA = [Path("/data"), Path("/home"), Path("/srv"), RECORDINGS]  # from the partition of the owner's data
 OWNERS = [Path("/home/ubuntu/mine"), Path("/srv/mine"), RECORDINGS / "mine"]
@@ -56,7 +54,9 @@ CAREFUL, CARELESS = Path("/var/lib/careful"), Path("/var/lib/careless")
 def report(**what: Any) -> None:
     line = os.open("/dev/ttyS1", os.O_WRONLY | os.O_NOCTTY)
     os.write(line, json.dumps(what).encode() + b"\n")
-    os.close(line)
+    os.close(line)  # returns when all of it has been sent
+    os.pwrite(os.open("/dev/port", os.O_WRONLY), b"\0", 0x501)  # the switch that run.py has built in: the power is off
+    time.sleep(3600)
 
 
 class Marks:
@@ -409,6 +409,7 @@ def look() -> dict[str, Any]:
         "media": pictures_and_videos,
         "left": left_over,
         "proof": lambda: [file.stat().st_size if file.exists() else None for file in (CAREFUL, CARELESS)],
+        "seconds": lambda: round(time.monotonic()),
     }.items():
         try:
             found[name] = part()
@@ -467,6 +468,7 @@ def setup_done() -> dict[str, Any]:
 
 def which_release() -> dict[str, Any]:
     releases = Releases(PLACE)
+    wait_until(lambda: not releases.judged())  # a release that was to be tried at this start is being tried
     notes, version = releases.notes(), releases.running()
     listed = releases.list(notes.good)
     with socket.socket(socket.AF_UNIX) as guard:
@@ -549,7 +551,7 @@ def main() -> None:
         task = disk.read(512).decode().strip("\0 \n")
     try:
         run("systemctl", "is-system-running", "--wait", check=False)
-        if task == "look":
+        if task.startswith("look"):
             report(found=look())
             return
         tasks = {
