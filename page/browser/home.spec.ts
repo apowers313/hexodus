@@ -122,12 +122,12 @@ test('a panel goes to the other corner by its title, and never leaves the pictur
     await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   };
   await corner(map(page), 'l');
-  const take = async (dx: number, dy: number) => {
+  const take = async (to: (title: { x: number; y: number }) => [number, number]) => {
     const title = await map(page).locator('header b').boundingBox();
     if (!title) throw new Error('no title');
     await page.mouse.move(title.x + 5, title.y + 5);
     await page.mouse.down();
-    await page.mouse.move(title.x + 5 + dx, title.y + 5 + dy, { steps: 5 });
+    await page.mouse.move(...to(title), { steps: 5 });
     const [pan, sight] = [await map(page).boundingBox(), await page.locator('.home .sight').boundingBox()];
     if (!pan || !sight) throw new Error('no map');
     expect(pan.x).toBeGreaterThanOrEqual(sight.x - 1);
@@ -136,12 +136,12 @@ test('a panel goes to the other corner by its title, and never leaves the pictur
     expect(pan.y + pan.height).toBeLessThanOrEqual(sight.y + sight.height + 1);
     await page.mouse.up();
   };
-  await take(200, 20); // not half of the way
+  await take(({ x, y }) => [x + 205, y + 25]); // not half of the way
   await corner(map(page), 'l');
-  await take(5000, -500); // toward STOP and beyond
+  await take(() => [1435, 2]); // onto STOP
   await corner(map(page), 'r');
   await expect(model(page)).toBeVisible();
-  await take(-5000, 2000);
+  await take(() => [2, 850]);
   await corner(map(page), 'l');
   await page.reload();
   await corner(map(page), 'l');
