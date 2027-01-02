@@ -367,7 +367,8 @@ test.describe('a tab that is left behind while it walks', () => {
       .poll(async () => {
         if (robot.stand.y > 0) return true;
         if (robot.holder === undefined) {
-          robot.standNow();
+          // each time its minute alone begins anew, and only after a while the page asks whether it shall keep standing
+          if (robot.posture !== 'standing' || robot.status !== 'watching') robot.standNow();
           await tab.value(`${keep}?.click()`);
         } else if (!/moving|settling/.test(robot.status)) {
           await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...w });
