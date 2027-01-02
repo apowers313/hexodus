@@ -1,6 +1,6 @@
-// The two panels over the picture of Home, the map and the robot: closed and brought back, resized, and moved to either top
-// corner. This device keeps how they were left.
-import { type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'; // prettier-ignore
+// The two panels over the picture of Home, the map and the robot: closed and brought back, drawn larger or smaller by their
+// corner, and moved to either top corner by their title. The arrow keys do both. This device keeps how they were left.
+import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'; // prettier-ignore
 import { useApp } from './app.ts';
 import { pointerOf } from './controls.ts';
 import { Sign } from './signs.tsx';
@@ -8,12 +8,10 @@ import './panels.css';
 
 export type PanelName = 'map' | 'robot';
 type Corner = 'l' | 'r';
-type Size = 's' | 'm' | 'l';
 export interface Kept {
   name: PanelName;
   open: boolean;
   corner: Corner;
-  size: Size;
   /** drawn to this size by its corner */
   w?: number | undefined;
   h?: number | undefined;
@@ -56,25 +54,20 @@ export interface Places {
   room: number;
   /** no panel has room now */
   wait: boolean;
-  /** `widths`: how wide each size would be here */
-  panels: Partial<Record<PanelName, Spot & { width: number; height: number; widths: Record<Size, number> }>>;
+  /** `most`: how wide it can be here */
+  panels: Partial<Record<PanelName, Spot & { width: number; height: number; most: number }>>;
   chips: Partial<Record<PanelName, Spot>>;
   /** the middle of the free place for a note in the picture, and how wide that is; `low`: how far down the panels reach */
   note: { top: number; left: number; width: number; between: boolean; low: number };
 }
 const LEAST = 88; // of its height
-/** Its three signs and a little of its name: under a finger each sign is 44 wide. */
-const leastWide = (finger: boolean) => (finger ? 148 : 132);
+/** Its name and the cross, which is 44 wide under a finger. */
+const leastWide = (finger: boolean) => (finger ? 120 : 100);
+const STEP = 16; // for one press of an arrow key
 const TWO = 120; // the least height of each of two panels in one corner
 const TOP = 8;
 const NOTE = 62; // what a note with its button takes of an upright picture
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(low, high), Math.max(low, v));
-export const widthOf = (size: Size, W: number, finger: boolean) =>
-  ({
-    s: clamp(W * 0.14, leastWide(finger), 200),
-    m: clamp(W * 0.2, finger ? 180 : 160, 280),
-    l: clamp(W * 0.34, 200, 480),
-  })[size];
 
 /** Every panel ends 8 above whatever takes a touch below it, and never lies on a joystick or its name. */
 export function arrange(list: Kept[], around: Around): Places {
@@ -102,8 +95,7 @@ export function arrange(list: Kept[], around: Around): Places {
     if (shown.length === 2 && (room - 8) / 2 < TWO) shown = shown.slice(0, 1);
     // upright the middle of the picture stays free beside it
     const fits = (v: number) => clamp(v, leastWide(finger), tall ? width / 2 - 14 : width * 0.47 - inset);
-    const of = (size: Size) => fits(widthOf(size, width, finger));
-    const wide = (p: Kept) => (p.w === undefined ? of(p.size) : fits(p.w));
+    const wide = (p: Kept) => fits(p.w ?? clamp(width * 0.2, finger ? 180 : 160, 280));
     const high = (p: Kept) => p.h ?? wide(p) * 0.8 + 28;
     // one below the other: the one whose size was changed last gets its height, and the other what is left
     const most = (p: Kept): number => {
@@ -117,7 +109,7 @@ export function arrange(list: Kept[], around: Around): Places {
     for (const p of shown) {
       const w = wide(p);
       const h = clamp(high(p), LEAST, most(p));
-      places.panels[p.name] = { side, inset: base, top: y, width: w, height: h, widths: { s: of('s'), m: of('m'), l: of('l') } };
+      places.panels[p.name] = { side, inset: base, top: y, width: w, height: h, most: fits(width) };
       y += h + 8;
       x = Math.max(x, w + 6);
       places.note.low = Math.max(places.note.low, y);
@@ -144,13 +136,8 @@ export function arrange(list: Kept[], around: Around): Places {
 
 /** Before all others: where there is room for one panel, the one that came first is shown. */
 const foremost = (list: Kept[]) => Math.min(0, ...list.map((p) => p.at)) - 1;
-/** The next size that is another width here: a phone has room for fewer than three. */
-export const nextSize = ({ size }: Kept, widths: Record<Size, number>): Size =>
-  (({ m: ['l', 's'], l: ['s', 'm'], s: ['m', 'l'] }) as const)[size].find(
-    (s) => Math.abs(widths[s] - widths[size]) > 8,
-  ) ?? size;
 /**
- * What the arrow, and dragging by the title, change: a panel goes to the other corner; without room for two there, they change
+ * What dragging by the title, and its arrow keys, change: a panel goes to the other corner; without room for two there, they change
  * places, and the one that was moved stays in sight. Where both fit, who came later lies below.
  */
 export function moved(list: Kept[], name: PanelName, { tall, room }: { tall: boolean; room: number }, now: number): Kept[] {
@@ -168,7 +155,7 @@ const keyOf = (name: PanelName) => `panel ${name}`;
 function load(): Kept[] {
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) <= 500;
   return (['map', 'robot'] as const).map((name) => {
-    const fresh: Kept = { name, open: !phone, corner: name === 'map' ? 'l' : 'r', size: 'm', at: 0 };
+    const fresh: Kept = { name, open: !phone, corner: name === 'map' ? 'l' : 'r', at: 0 };
     try {
       return { ...fresh, ...(JSON.parse(localStorage.getItem(keyOf(name)) ?? '{}') as Partial<Kept>), name };
     } catch {
@@ -265,7 +252,21 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
     );
   const at = places.panels[name];
   if (!at) return null;
-  const to = is.corner === 'l' ? 'right' : 'left';
+  /** how far its left edge is from that of the stage, and which way its corner is drawn to make it wider */
+  const left = at.side === 'left' ? at.inset : around.width - at.inset - at.width;
+  const out = is.corner === 'l' ? 1 : -1;
+  const resize = (w: number, h: number, stored = true) => {
+    change(name, { w: Math.max(leastWide(around.finger), w), h: Math.max(LEAST, h), sized: Date.now() }, stored);
+  };
+  /** What an arrow key does here; it drives nothing meanwhile. */
+  const arrows = (e: KeyboardEvent, act: (x: number, y: number) => void) => {
+    const keys: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const way = keys[e.key];
+    if (!way || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act(...way);
+  };
   const begin = (e: PointerEvent<HTMLElement>) => {
     if (e.button || drag.current) return false;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -278,7 +279,7 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
     setOff(undefined);
   };
   return (
-    <section className={`pan ${off ? 'moving' : ''} ${age ? 'old' : ''} ${around.finger && at.width < 180 ? 'tight' : ''}`} aria-label={title === 'Map' ? 'Lidar map' : 'Robot model'}
+    <section className={`pan ${off ? 'moving' : ''} ${age ? 'old' : ''} ${around.finger && at.width < 160 ? 'tight' : ''}`} aria-label={title === 'Map' ? 'Lidar map' : 'Robot model'}
       data-panel={name} data-corner={is.corner}
       style={{ [at.side]: at.inset, top: at.top, width: at.width, height: at.height, transform: off && `translate(${off[0]}px, ${off[1]}px)` }}>
       <header
@@ -287,40 +288,42 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
         }}
         onPointerMove={(e) => {
           const from = by(e);
-          if (from) setOff([e.clientX - from.x, e.clientY - from.y]);
+          // it stays in the picture, so it never lies over STOP
+          if (from) setOff([
+            clamp(e.clientX - from.x, -left, around.width - at.width - left),
+            clamp(e.clientY - from.y, -at.top, around.height - at.height - at.top),
+          ]);
         }}
         onPointerUp={(e) => {
           const from = by(e);
           if (!from) return;
-          const left = at.side === 'left' ? at.inset : around.width - at.inset - at.width;
           const corner = left + e.clientX - from.x + at.width / 2 < around.width / 2 ? 'l' : 'r';
           end();
           if (corner !== is.corner) move(name);
         }}
+        onMouseDown={(e) => { e.preventDefault(); }} // the keys go on driving after it
         onLostPointerCapture={end}>
+        <i className="take" title="Drag to move" role="slider" tabIndex={0} aria-label={`Position of the ${what}`}
+          aria-valuemin={0} aria-valuemax={1} aria-valuenow={is.corner === 'l' ? 0 : 1} aria-valuetext={is.corner === 'l' ? 'Left' : 'Right'}
+          onKeyDown={(e) => { arrows(e, (x) => { if (x === out) move(name); }); }} />
         <b>{title}{age && <small> {age}</small>}</b>
         {link && at.width >= (around.finger ? 260 : 200) && (
           <button type="button" className="word" onClick={link.act}>{link.text}<i className="chev" /></button>
         )}
-        <button type="button" aria-label={`Resize ${what}`} title="Resize"
-          onClick={() => { change(name, { size: is.w ? 'm' : nextSize(is, at.widths), w: undefined, h: undefined, sized: Date.now() }); }}>
-          <Sign name="size" />
-        </button>
-        <button type="button" className="move" aria-label={`Move ${what} to the ${to}`} title={`Move to the ${to}`} onClick={() => { move(name); }}>
-          <Sign name="aside" />
-        </button>
         <button type="button" aria-label={`Close ${what}`} title="Close" onClick={() => { change(name, { open: false }); }}>
           <Sign name="cross" />
         </button>
       </header>
       {children(at.width)}
-      <i className="grip" title="Resize"
+      <i className="grip" title="Drag to resize" role="slider" tabIndex={0} aria-label={`Size of the ${what}`}
+        aria-valuemin={leastWide(around.finger)} aria-valuemax={Math.round(at.most)} aria-valuenow={Math.round(at.width)}
+        aria-valuetext={`${Math.round(at.width)} by ${Math.round(at.height)}`}
+        onKeyDown={(e) => { arrows(e, (x, y) => { resize(at.width + out * x * STEP, at.height + y * STEP); }); }}
+        onMouseDown={(e) => { e.preventDefault(); }}
         onPointerDown={begin}
         onPointerMove={(e) => {
           const from = by(e);
-          if (!from) return;
-          const wider = (is.corner === 'l' ? 1 : -1) * (e.clientX - from.x);
-          change(name, { w: Math.max(leastWide(around.finger), from.w + wider), h: Math.max(LEAST, from.h + e.clientY - from.y), sized: Date.now() }, false);
+          if (from) resize(from.w + out * (e.clientX - from.x), from.h + e.clientY - from.y, false);
         }}
         onLostPointerCapture={() => {
           end();

@@ -716,9 +716,9 @@ While the robot can be driven, nothing lies over the middle of the picture.
 **The panels.** Each can be closed, resized and moved to the other top corner; the computer keeps how they were left. Closed, a small
 button stays in its corner; that of the map keeps the distance of the nearest thing.
 
-- Three icons stand in the title: a frame in a frame resizes, one arrow toward the other side moves, a cross closes. The lower inner
-  corner resizes too, and the title can be dragged. Of two in one corner the one that was resized last gets its height, and the other what is left. All three are there at every width: the title is cut before an icon is, and under a finger no panel
-  is narrower than 148. A size that would be as wide as the present one is passed over.
+- The title is a little lighter than the panel, as a thing to take hold of: dragged, it moves the panel, which never leaves the picture on the way, so it never lies over STOP. The lower inner corner resizes to any size
+  between a smallest, 120 x 88 under a finger, and the room there is. Its stripes are 12 wide; what takes a finger is 44, a mouse 24. A cross closes. No other button stands there but the way to the screen Robot.
+- Title and corner are reached with Tab and take the arrow keys, which drive nothing meanwhile; a screen reader calls them "Position of the map" and "Size of the map". Of two in one corner the one that was resized last gets its height, and the other what is left.
 - When the other corner is taken and has no room for two, the panels change places, and the one that was moved stays in sight.
 - On a phone both start closed, and upright one shows at a time. While a group is open on a phone held sideways they wait.
 - A panel never shares a pixel with a joystick or its name, and ends 8 above whatever takes a touch.
