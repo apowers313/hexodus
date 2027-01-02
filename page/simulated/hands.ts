@@ -7,13 +7,13 @@ export { goTo } from '../browser/setup.ts';
 
 export const { PAGE_ADDRESS = '', PAGE_PASSWORD = '', PAGE_HAND = '' } = process.env;
 
-/** What somebody does at the robot, or a fault: `home`, `turn lower`, `k1`, `fault camera-missing`. */
+/** What somebody does at the robot, or a fault: `home`, `turn lower`, `k1`, `fault camera-missing`. `round` asks for it. */
 export const atRobot = (line: string) =>
-  new Promise<void>((done, failed) => {
+  new Promise<string>((done, failed) => {
     const socket = connect(PAGE_HAND, () => socket.write(`${line}\n`));
-    socket.once('data', () => {
+    socket.once('data', (answer) => {
       socket.end();
-      done();
+      done(answer.toString().trim());
     });
     socket.once('error', failed);
   });
@@ -24,6 +24,24 @@ export async function enter(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('told', 'yes');
     if (!localStorage.getItem('controls')) localStorage.setItem('controls', 'keyboard');
+    // the round of the robot that the page was told last, and has looked at
+    window.WebSocket = class extends WebSocket {
+      constructor(...given: ConstructorParameters<typeof WebSocket>) {
+        super(...given);
+        this.addEventListener('message', ({ data }) => {
+          const { t, round } = JSON.parse(typeof data === 'string' ? data : '{}') as { t?: string; round?: number };
+          if (t === 'state') Object.assign(window, { round });
+        });
+      }
+    };
+    const notes: string[] = [];
+    Object.assign(window, { notes });
+    let last: Element | null = null;
+    new MutationObserver(() => {
+      const note = document.querySelector('.toast');
+      if (note?.textContent && (note !== last || note.textContent !== notes.at(-1))) notes.push(note.textContent);
+      last = note;
+    }).observe(document, { subtree: true, childList: true, characterData: true });
   });
   await page.goto(PAGE_ADDRESS);
   await page.getByLabel('Password').fill(PAGE_PASSWORD);
@@ -31,18 +49,28 @@ export async function enter(page: Page) {
   await button(page, 'Continue').click();
   await expect(state(page)).toContainText('Motors off');
 }
-/** Presses again when the robot says so: it refuses an order from a page that showed it as it was too long ago. */
-async function ask(page: Page, what: 'Stand up' | 'Lie down', end: RegExp) {
-  const late = page.locator('.toast', { hasText: 'The command reached the robot too late.' });
-  for (;;) {
-    await turn(page, what);
-    await expect(state(page).filter({ hasText: end }).or(late).first()).toBeVisible();
-    if (!(await late.isVisible())) return;
-    await expect(late).toBeHidden();
-  }
+/** Every note that the page has shown since it was opened: each stands there for a moment only. */
+export const notes = (page: Page) => page.evaluate(() => (window as unknown as { notes: string[] }).notes);
+/**
+ * Until the page shows the robot as it is now. Opening the 3D robot keeps the page busy, on a slow computer for seconds.
+ * The reports of the robot wait meanwhile, and what is pressed right after that says "seen" of an old one: the robot
+ * refuses it.
+ */
+export async function fresh(page: Page) {
+  await expect(page.locator('canvas')).toBeVisible();
+  const now = Number(await atRobot('round'));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { round: number }).round)).toBeGreaterThan(now);
 }
-export const stand = (page: Page) => ask(page, 'Stand up', /^Standing$/);
-export const lie = (page: Page) => ask(page, 'Lie down', /Motors off/);
+export async function stand(page: Page) {
+  await fresh(page);
+  await turn(page, 'Stand up');
+  await expect(state(page)).toHaveText('Standing');
+}
+export async function lie(page: Page) {
+  await fresh(page);
+  await turn(page, 'Lie down');
+  await expect(state(page)).toContainText('Motors off');
+}
 /** A page that has signed in to the robot, which lies where it began: one fault fails one test, not all after it. */
 export const test = base.extend<{ entered: undefined }>({
   entered: [

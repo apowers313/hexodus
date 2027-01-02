@@ -1,9 +1,9 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
 import { expect, type Page } from '@playwright/test';
-import { clearable, holdMouse, panelOf, plays, shows } from '../browser/setup.ts';
+import { clearable, holdMouse, panelOf, plays } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
 import { wifi } from './wifi.ts';
-import { atRobot, button, goTo, lie, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
+import { atRobot, button, fresh, goTo, lie, notes, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await goTo(page, 'Home');
@@ -78,24 +78,22 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
       alert('');
     });
   };
-  // The simulated robot goes by the clock of this computer. A gap of the computer's own, or a late camera, may end a walk:
-  // the page says so, and then, too, one more press goes on.
   const walks = async () => {
-    const walking = state(page).filter({ hasText: 'Walking forward' });
-    const said = page.locator('.toast');
-    do {
-      await page.keyboard.up('w');
-      await expect(state(page)).toHaveText('Standing');
-      await expect(said).toHaveCount(0);
-      await page.keyboard.down('w');
-      await expect(walking.or(said).first()).toBeVisible();
-    } while (!(await walking.count()));
+    await page.keyboard.up('w');
+    await expect(state(page)).toHaveText('Standing');
+    await fresh(page);
+    const { length } = await notes(page);
+    await page.keyboard.down('w');
+    const walking = async () => (await state(page).textContent())?.includes('Walking forward');
+    await expect.poll(async () => (await walking()) || (await notes(page)).length > length).toBe(true);
+    expect((await notes(page)).slice(length)).toEqual([]); // or it says here why it does not walk
+    return length;
   };
   for (const happens of [() => air.gap(rests), () => air.gap(offline), busy]) {
-    await walks();
+    const before = await walks();
     await happens();
     await expect(state(page)).toHaveText('Standing'); // with the key still down
-    await expect(page.locator('.toast')).toContainText('Press again');
+    await expect.poll(async () => (await notes(page)).slice(before).join()).toContain('Press again');
     await expect(button(page, 'Walk forward')).toBeVisible();
     await walks();
     await page.keyboard.up('w');
@@ -115,18 +113,17 @@ test('Stop wins over clearing the stop before it', async ({ page }) => {
   await expect(state(page)).toHaveText('Stopped');
   await clearable(page);
   // both presses in one moment, so that the second one is on its way before the first is answered
-  const cleared = await shows(page, 'Stop cleared');
   await page.evaluate(() => {
     const clear = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Clear stop');
     clear?.click();
     document.querySelector<HTMLElement>('#stop')?.click();
   });
   await clearable(page); // a second after the newer stop, long after the answer to the older press
-  expect(await cleared()).toBe(false);
+  expect(await notes(page)).not.toContain('Stop cleared');
   await expect(state(page)).toHaveText('Stopped');
   await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
-  await expect(page.getByText('Stop cleared').first()).toBeVisible();
   await expect(state(page)).toHaveText('Standing');
+  await expect.poll(() => notes(page)).toContain('Stop cleared');
   await lie(page);
 });
 

@@ -527,8 +527,10 @@ test('a robot that stays away is asked without a WebSocket, and the page comes b
   const retry = page.locator('.msg').getByRole('button', { name: 'Retry' });
   const tried = async (times: number) => {
     const from = asked + (await sockets());
-    const press = () => retry.click().then(sockets);
-    await expect.poll(async () => (await press()) + asked - from).toBeGreaterThan(times);
+    for (let i = 0; i < times; i++) {
+      await retry.click();
+      await expect.poll(async () => asked + (await sockets()) - from).toBeGreaterThan(i);
+    }
     return sockets();
   };
   const opened = await tried(8);

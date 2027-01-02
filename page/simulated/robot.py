@@ -80,16 +80,18 @@ def update_service(robot: Simulation, place: Place, connection: socket.socket) -
 
 
 def hand(robot: Simulation, connection: socket.socket) -> None:
-    """One line of a test: `home`, `until it rests`, or a command of the simulator."""
-    line = connection.recv(200).decode().strip()
+    """One line of a test: `home`, `until it rests`, `round`, or a command of the simulator."""
+    line, answer = connection.recv(200).decode().strip(), "done"
     if line == "home":
         home(robot)
     elif line == "until it rests":
         while robot.witness.state.get("status") in ("moving", "settling"):
             time.sleep(0.05)
+    elif line == "round":
+        answer = str(robot.witness.state["round"])
     else:
         obey(robot, line)
-    connection.sendall(b"done\n")
+    connection.sendall(f"{answer}\n".encode())
 
 
 def listen(path: Path, answer: Callable[[socket.socket], None]) -> socket.socket:
