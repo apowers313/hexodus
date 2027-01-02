@@ -40,7 +40,8 @@ ros2 action send_goal /walk hexodus_msgs/action/Walk "{velocity: {linear: {x: 0.
 
 `tools/check ros` builds both packages in the sandbox and tests them against a fake robot, over Fast DDS and Zenoh, in a
 network that holds nothing but loopback. `tools/dev python ros/simulated.py` runs the bridge against the whole simulated
-robot, once `tools/check ros` has built what it needs. The examples are tested only where their
+robot, once `tools/check ros` has built what it needs. There the robot and all ROS programs have one clock, which waits for
+all of them ([how](../tests/simulated_time/README.md)): no answer comes too late because the computer is busy. The examples are tested only where their
 programs are installed; [test_examples.py](hexodus_bridge/test/test_examples.py) says how.
 
 The sandbox holds the ROS packages of the release, of the day that `deploy/pins.env` names. When that day has rclpy

@@ -95,6 +95,50 @@ def test_all_ways_to_wait_end_at_their_moment() -> None:
         assert time.time() - wall == pytest.approx(1000, abs=0.1)
 
 
+def test_a_moment_comes_for_a_program_that_refuses_all_signals() -> None:
+    code = "import signal, time; signal.pthread_sigmask(signal.SIG_SETMASK, signal.valid_signals()); time.sleep(5)"
+    begun = time.monotonic()
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=HANG)
+    assert 5 <= time.monotonic() - begun < 5.1
+
+
+def test_a_library_that_begins_before_the_program_has_the_clock_already() -> None:
+    time.sleep(1000)  # now both clocks differ
+    begun = time.monotonic()
+    early = {"LD_PRELOAD": f"{os.environ['LD_PRELOAD']}:{PROGRAM.parent / 'libbegins_early.so'}"}
+    told = subprocess.run(["true"], env=os.environ | early, capture_output=True, check=True, timeout=HANG).stdout
+    assert begun < float(told) < time.monotonic()
+
+
+def test_a_program_in_a_name_space_of_its_own_notes_the_numbers_of_this_computer() -> None:
+    """In there its child is number 2 or so. Out here that is a stranger, whose end would be the end of this run."""
+    code = (
+        "import os, sys, time; begun = time.monotonic(); "
+        "child = os.posix_spawn(sys.executable, [sys.executable, '-c', 'import time; time.sleep(1000)'], os.environ); "
+        "os.waitpid(child, 0); assert child < 9; print(time.monotonic() - begun)"
+    )
+    apart = ["unshare", "--map-root-user", "--pid", "--fork"]
+    command = [str(PROGRAM), *apart, sys.executable, "-c", code]
+    done = subprocess.run(command, env=_outside(), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert 1000 <= float(done.stdout) < 1001
+
+
+def test_a_program_that_was_not_started_below_it_is_left_alone() -> None:
+    code = (
+        "import os, struct, sys, time; list = open(os.environ['SIMULATED_TIME'], 'r+b', 0); "
+        "list.seek(28 + 4 * 200); list.write(struct.pack('i', int(sys.argv[1]))); time.sleep(5)"
+    )
+    with subprocess.Popen(["cat"], stdin=subprocess.PIPE, env=_outside()) as stranger:
+        command = [str(PROGRAM), sys.executable, "-c", code, str(stranger.pid)]
+        done = subprocess.run(command, env=_outside(), capture_output=True, text=True)
+        assert done.returncode == 125 and f"the program {stranger.pid} is in the list" in done.stderr
+        assert stranger.poll() is None
+        assert stranger.stdin
+        stranger.stdin.close()
+        assert stranger.wait() == 0
+
+
 def test_pytest_tells_real_seconds() -> None:
     """Else its --durations and "passed in" hide what is slow."""
     begun = timing.perf_counter()
@@ -216,6 +260,33 @@ def test_a_moment_comes_while_another_one_holds_the_lock_and_sleeps() -> None:
     system.pthread_mutex_unlock(lock)
     waiting.join(HANG)
     assert found == [(errno.ETIMEDOUT, pytest.approx(1.5, abs=0.01))]
+
+
+@pytest.mark.parametrize("clock", [time.CLOCK_MONOTONIC, time.CLOCK_REALTIME])
+def test_who_waits_for_a_lock_until_a_moment_waits_by_this_clock(clock: int) -> None:
+    """As Fast DDS does for memory that programs share. By the real clock its moment would be over, or years away."""
+    system = ctypes.CDLL(None)
+    lock = ctypes.create_string_buffer(64)
+    held = threading.Event()
+    found: list[tuple[int, int]] = []
+
+    def hold() -> None:
+        system.pthread_mutex_lock(lock)
+        held.set()
+        time.sleep(3)
+        system.pthread_mutex_unlock(lock)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    held.wait()
+    begun = time.monotonic()
+    for seconds in (2, 1000):
+        moment = (ctypes.c_long * 2)(*divmod(time.clock_gettime_ns(clock) + seconds * 10**9, 10**9))
+        named = system.pthread_mutex_clocklock, (lock, clock, moment)
+        function, given = (system.pthread_mutex_timedlock, (lock, moment)) if clock == time.CLOCK_REALTIME else named
+        found.append((function(*given), round(time.monotonic() - begun)))
+    holder.join()
+    assert found == [(errno.ETIMEDOUT, 2), (0, 3)]
 
 
 ENDS = """
