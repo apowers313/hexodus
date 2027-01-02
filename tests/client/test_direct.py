@@ -132,19 +132,24 @@ def test_ctrl_c_while_it_stands_up_changes_its_body_or_lies_down(sim: Simulation
 
 
 def _interrupt(sim: Simulation, begun: Callable[[], bool], call: Callable[[], object]) -> None:
-    """Ctrl-C for this thread, once the robot moves."""
-
-    now = clock.now()
+    """Ctrl-C for this thread, once the robot moves. A call that failed before gets none: it would end all tests."""
+    over, now = threading.Event(), clock.now()
 
     def press() -> None:
-        until(lambda: sim.witness.state["now"] > now and begun())  # the state before may tell of the movement before
-        signal.raise_signal(signal.SIGINT)
+        try:  # the state before may tell of the movement before
+            until(lambda: over.is_set() or (sim.witness.state["now"] > now and begun()))
+        finally:
+            if not over.is_set():
+                signal.raise_signal(signal.SIGINT)
 
     pressing = threading.Thread(target=press)
-    with pytest.raises(KeyboardInterrupt):
-        pressing.start()
-        call()
-    pressing.join()
+    pressing.start()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            call()
+    finally:
+        over.set()
+        pressing.join()
 
 
 def test_a_path_from_a_shoulder_outside_its_range(sim: Simulation, monkeypatch: pytest.MonkeyPatch) -> None:

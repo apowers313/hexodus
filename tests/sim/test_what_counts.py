@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from rospider_os.sim import ComputerTooLate, Simulation, SimulationFailed
-from rospider_os.sim.run import Program
+from rospider_os.sim.run import Program, Queue
 from rospider_os.tomlfile import FileRefused
 
 SMALL = Path(__file__).parents[1] / "robots/small/robot.toml"
@@ -36,29 +36,35 @@ def test_a_failure_on_a_late_computer_does_not_count() -> None:
 
 
 def test_a_program_that_did_not_get_its_turn_makes_the_run_late(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The safety program judges what is missing by its own clock, so the simulated hardware alone does not tell."""
+    """The safety program judges what is missing by its own clock. The times of the simulated wire do not show that."""
+    asked: list[list[int | None]] = []
+
+    def longest(_: Queue, numbers: list[int | None]) -> float:
+        asked.append(numbers)
+        return 0.2
+
+    monkeypatch.setattr(Queue, "longest", longest)
     robot = Simulation(physics=False, programs=set())
     robot.programs["slow"] = Program("slow", ["sleep", "60"], robot.env, robot.logs / "slow.log")
-    monkeypatch.setattr(robot.programs["slow"], "waited", lambda: 0.2)
     with pytest.raises(ComputerTooLate), robot:
-        while not robot.programs["slow"].pid or not robot.too_late:
+        while not (robot.programs["slow"].pid and [robot.hardware.thread, robot.programs["slow"].pid] in asked):
             time.sleep(0.02)
         raise AssertionError("a part is missing")
 
 
-def test_how_long_a_program_waited_for_its_turn(tmp_path: Path) -> None:
+def test_how_long_a_program_waited_for_its_turn() -> None:
     here = str(min(os.sched_getaffinity(0)))
     busy = ["taskset", "-c", here, sys.executable, "-c", "while True: pass"]
-    two = [Program(name, busy, dict(os.environ), tmp_path / name) for name in "ab"]  # on one processor
+    both, queue = [subprocess.Popen(busy) for _ in range(2)], Queue()  # on one processor
     try:
-        while not two[0].waited():
-            two[0].look()
-            two[1].look()
+        assert queue.longest([both[0].pid]) == 0  # from now on
+        while not queue.longest([both[0].pid, None]):
             time.sleep(0.02)
     finally:
-        for program in two:
-            program.end(0)
-    assert two[0].waited() == 0
+        for program in both:
+            program.kill()
+            program.wait()
+    assert queue.longest([both[0].pid]) == 0
 
 
 @pytest.mark.parametrize("asserts", [False, True])
