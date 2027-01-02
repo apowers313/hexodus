@@ -2,7 +2,7 @@
 // finger wherever that slides, and it says what it is pushed to; what follows from it is the matter of controls.ts.
 import { useRef, useState } from 'react';
 import { useApp, slow } from './app.ts';
-import { pointerOf, type StickName, sticksOf } from './controls.ts';
+import { pointerOf, type StickKind, type StickName } from './controls.ts';
 import { useControls } from './groups.tsx';
 import { ActSign, signOf } from './signs.tsx';
 
@@ -10,13 +10,15 @@ import { ActSign, signOf } from './signs.tsx';
 export const DEAD = 11;
 type Lock = '' | 'x' | 'y';
 type Point = readonly [right: number, up: number];
-interface Kind {
-  /** one of its two things at a time: the way that the knob leaves the middle holds until it is back */
-  split: boolean;
-  lock: Lock;
-  /** the part of its way at which each of its two ways begins */
-  least: Point;
-}
+type Kind = Pick<StickKind, 'split' | 'least'> & { lock: Lock };
+/**
+ * How far it is pushed, 0 to 1 in all directions together, becomes how fast: very slow and fine near the middle, half way a
+ * quarter, and the robot's full speed at the rim.
+ */
+export const curve = ([right, up]: Point): Point => {
+  const far = Math.min(1, Math.hypot(right, up));
+  return [right * far, up * far];
+};
 /** `dx` and `dy`: pixels from where the thumb landed, down is more; `way`: how far the knob goes. */
 export function pushOf(dx: number, dy: number, way: number, { split, lock, least }: Kind) {
   const far = Math.hypot(dx, dy);
@@ -32,27 +34,17 @@ export function pushOf(dx: number, dy: number, way: number, { split, lock, least
     const dead = Math.min(0.6, Math.max(from, DEAD / way));
     return Math.abs(v) <= dead ? 0 : (v - Math.sign(v) * dead) / (1 - dead);
   };
-  return { knob: [x, y] as Point, push: [over(x, least[0]), over(y, least[1])] as Point, lock };
+  return { knob: [x, y] as Point, push: curve([over(x, least[0]), over(y, least[1])]), lock };
 }
 
-// what is done by mistake when a thumb drifts while it does something else begins later
-const KINDS: Record<StickName, { name: string; small: boolean; split: boolean; least: Point }> = {
-  walk: { name: 'Walk', small: false, split: false, least: [0, 0] },
-  turn: { name: 'Turn, height', small: false, split: true, least: [0, 0.35] },
-  reach: { name: 'Arm: reach, turn', small: true, split: false, least: [0, 0] },
-  lift: { name: 'Arm: height, grip', small: true, split: true, least: [0.35, 0.35] },
-};
 const SIDES = ['up', 'down', 'left', 'right'] as const;
 const MIDDLE: Point = [0, 0];
 
 export function Stick({ stick }: { stick: StickName }) {
   const { view } = useApp();
   const [controls, { on, thumbs }] = useControls();
-  const { small, split, least } = KINDS[stick];
-  const acts = sticksOf()[stick];
+  const { name, small, split, least, acts, signs } = controls.sticks[stick];
   const off = slow(view) !== '' || Object.values(acts).every((id) => controls.blocked(id));
-  const grips = acts.left.startsWith('joint:');
-  const name = stick === 'lift' && !grips ? 'Arm: height, wrist' : KINDS[stick].name; // an arm without a gripper
   const ring = useRef<HTMLDivElement>(null);
   const finger = useRef<{ from: string; x: number; y: number; way: number; lock: Lock }>(undefined);
   const [drawn, setDrawn] = useState({ ring: MIDDLE, knob: MIDDLE });
@@ -98,7 +90,7 @@ export function Stick({ stick }: { stick: StickName }) {
       <div className="ring" ref={ring} style={{ transform: `translate(${at[0]}px, ${at[1]}px)` }}>
         {SIDES.map((side) => (
           <span key={side} className={side}>
-            <ActSign id={acts[side].replace(/^joint:.*:(-?1)$/, 'grip:$1')} />
+            <ActSign id={(signs ?? acts)[side]} />
           </span>
         ))}
         <i className="knob" style={{ transform: `translate(${goes(knob[0])}, ${goes(-knob[1])})` }} />

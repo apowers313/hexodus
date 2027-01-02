@@ -164,11 +164,12 @@ export function lay(fake: FakeRobot, list: Laid[]): Thing[] {
     return things.some((t) => !t.taken && moving.some((box) => meet(box, t.box)));
   };
   const direct = info.joints.flatMap((j, i) => (j.direct ? [i] : []));
-  const tick = fake.tick.bind(fake);
-  const follow = (fake as unknown as { grasp: () => void }).grasp.bind(fake);
-  fake.tick = () => {
+  const own = fake as unknown as { grasp: () => void; serve: () => void };
+  const [serve, follow] = [own.serve.bind(fake), own.grasp.bind(fake)];
+  // before the servos are read, so that the robot reports what is so
+  own.serve = () => {
     const before = direct.map((i) => fake.measured[i] ?? null);
-    tick();
+    serve();
     if (!touching()) return;
     // against a thing a servo stays where it was, whatever it is ordered to be; what it holds stays with it
     direct.forEach((i, k) => (fake.measured[i] = before[k] ?? null));

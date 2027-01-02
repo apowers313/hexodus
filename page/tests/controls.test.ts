@@ -89,7 +89,7 @@ describe('the way that is shown', () => {
 
 describe('a press', () => {
   it('moves its own part a little when it is short, whatever the control, and then all rests', async () => {
-    for (const [id, act] of Object.entries(ACTS)) {
+    for (const [id, act] of Object.entries(ACTS).filter(([name]) => name !== 'take-hold')) {
       line.sent = [];
       expect(c.press(id, 'key'), id).toBe(true);
       await pass(80);
@@ -934,8 +934,9 @@ describe('joysticks', () => {
     await pass(500);
     expect(moves(last())).toBe(false);
     expect(line.live.view.motion).toBeNull();
-    c.choose({ speed: 'Fast' });
-    await push(['walk', 0, 0.4]);
+    await push(['walk', 0, 0.4]); // the gentle start of every walk
+    expect(last()?.velocity?.[0]).toBeCloseTo(0.2 * top()[0], 9);
+    await pass(300);
     expect(last()?.velocity?.[0]).toBeCloseTo(0.4 * top()[0], 9);
     expect(line.live.view.motion?.doing).toBe('Walking forward');
     await push(['walk', -0.5, 0]);
@@ -945,6 +946,9 @@ describe('joysticks', () => {
     await rests();
     expect(c.shown.thumbs).toEqual(['walk']);
     await push(['walk', 0, 1]);
+    await pass(300);
+    // all that the robot can do, although the speed of the keys is Slow
+    expect(c.shown.chosen).toBe('Slow');
     expect(last()?.velocity?.[0]).toBeCloseTo(top()[0], 9);
     c.lift('finger walk');
     await rests();
@@ -981,13 +985,16 @@ describe('joysticks', () => {
     expect(slow).toBeGreaterThan(0);
     expect((await rise(1)) / slow).toBeCloseTo(4, 0);
   });
-  it('add to the keys, and both together are no faster than one', async () => {
+  it('add to the keys, and both together are no faster than the robot walks', async () => {
     touch('walk', 'turn');
     c.press('walk-forward', 'key w');
     await pass(400);
-    await push(['walk', 0, 1], ['turn', 0.5, 0]);
     expect(last()?.velocity?.[0]).toBeCloseTo(top()[0] / 2, 9);
-    expect(last()?.velocity?.[2]).toBeCloseTo(-top()[2] / 4, 9);
+    await push(['walk', 0, 0.25], ['turn', 0.5, 0]);
+    expect(last()?.velocity?.[0]).toBeCloseTo(0.75 * top()[0], 9);
+    expect(last()?.velocity?.[2]).toBeCloseTo(-top()[2] / 2, 9);
+    await push(['walk', 0, 1]);
+    expect(last()?.velocity?.[0]).toBeCloseTo(top()[0], 9);
   });
   it('belong to the finger that began, and a finger that stays through a stop does nothing until it is set down anew', async () => {
     touch('walk', 'reach');
@@ -1066,8 +1073,8 @@ describe('joysticks', () => {
     await pass(8000);
     await rests();
     const out = await speed('reach', 0, -1);
-    expect(out).toBeCloseTo(0.04, 2);
-    expect(await speed('reach', 1, 0)).toBeLessThan(out + 0.004);
+    expect(out).toBeCloseTo(0.12, 2);
+    expect(await speed('reach', 1, 0)).toBeLessThan(out + 0.01);
   });
   it('leave the gripper to its slider: it goes to a place and stops there, also beside an arm on its way', async () => {
     const [closed = 0, open = 0] = line.robot.info.joints.find((j) => j.opening)?.opening ?? [];
@@ -1095,6 +1102,35 @@ describe('joysticks', () => {
     touch('turn');
     expect(c.drives()).toBe(true);
   });
+});
+
+describe('joysticks that turn one servo each', () => {
+  const long = ({ wrist, shoulder }: ReturnType<typeof tip>) => Math.hypot(wrist.r - shoulder.r, wrist.z - shoulder.z);
+  it.each<[StickName, number, number, string, (was: ReturnType<typeof tip>, is: ReturnType<typeof tip>) => number]>([
+    ['reach', 0, 1, 'limb_wrist', (was, is) => was.f - is.f], // up looks up
+    ['reach', 0, -1, 'limb_wrist', (was, is) => is.f - was.f],
+    ['reach', -1, 0, 'limb_yaw', () => at('limb_yaw')], // left looks left
+    ['reach', 1, 0, 'limb_yaw', () => -at('limb_yaw')],
+    ['lift', 0, 1, 'limb_shoulder', (was, is) => is.tip.z - was.tip.z], // up is up
+    ['lift', 0, -1, 'limb_shoulder', (was, is) => was.tip.z - is.tip.z],
+    ['lift', 1, 0, 'limb_elbow', (was, is) => long(is) - long(was)], // right stretches
+    ['lift', -1, 0, 'limb_elbow', (was, is) => long(was) - long(is)],
+  ])('%s pushed by %d, %d', async (stick, right, up, joint, goes) => {
+    line.robot.poseNow('reach_forward');
+    c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now(), 'servos');
+    const ends = c.start();
+    await pass(300);
+    const [was, angles] = [tip(), [...line.robot.commanded]];
+    expect(c.hold(stick, 'thumb')).toBe(true);
+    c.push(stick, 'thumb', right, up);
+    await pass(500);
+    c.lift('thumb');
+    await pass(500);
+    const moved = line.robot.info.joints.filter((_, i) => line.robot.commanded[i] !== angles[i]).map((j) => j.name);
+    expect(moved).toEqual([joint]);
+    expect(goes(was, tip())).toBeGreaterThan(0.005);
+    ends();
+  }); // prettier-ignore
 });
 
 describe('taking something from the floor', () => {
@@ -1136,7 +1172,7 @@ describe('taking something from the floor', () => {
     line.robot.blocks = [new Block(-0.12, 0.2)];
     c.go(goPose('reach_down'));
     await pass(9000);
-    await finger('walk', -1, 0, () => line.robot.stand.x < -0.112);
+    await finger('walk', -0.5, 0, () => line.robot.stand.x < -0.112);
     await pass(1500);
     const off = 0.2 - line.robot.stand.y - 0.18;
     if (off > 0.004) await finger('reach', 0, 1, () => ahead() > 0.198);

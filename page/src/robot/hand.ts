@@ -589,6 +589,8 @@ export function postureAt(hand: Hand, q: Angles, turn: number, r: number, z: num
  * line without tilting. So what the camera on the hand shows under the jaws is what they close on. A sentence where the arm
  * cannot do that: the place is out of reach, or body or legs are in the way. `through`: so high over the place the line goes
  * through it, not on the floor itself. The hand leans, so at the height of its jaws it would else be short of the place.
+ * `upright`: straight down and up instead, still leaning. What is put down then stays over its place all the way, so that it
+ * comes into a cup from above its rim, and falls into it also when the jaws open late.
  */
 export function descent(
   hand: Hand,
@@ -598,15 +600,16 @@ export function descent(
   high: number,
   trim = 0,
   through = 0,
+  upright = false,
 ): Descent | string {
   const [dx, dy] = [x - hand.x, y - hand.y];
   const [turn, far] = [Math.atan2(dy, dx), Math.hypot(dx, dy)];
   if (turn !== between(turn, hand.limits[hand.yaw] ?? [0, 0])) return OUT;
   const { body } = around;
   const floor = -(body.height - x * Math.sin(body.pitch) + y * Math.sin(body.roll));
-  // the point between the jaws on that line, so far before the floor
+  // the point between the jaws, so far before the floor
   const at = (f: number, back: number): Point => ({
-    r: far - back * Math.sin(f),
+    r: upright ? far : far - back * Math.sin(f),
     z: floor + through - back * Math.cos(f),
   });
   // the direction in which the hand, over the place, points at it: steeper makes the arc flatter, so there is one

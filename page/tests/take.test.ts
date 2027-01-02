@@ -3,7 +3,7 @@ import { chain, DEG, handOf } from '../src/robot/hand.ts';
 import type { Vec } from '../src/robot/shape.ts';
 import { readUrdf } from '../src/robot/shape.ts';
 import { Controls } from '../src/ui/controls.ts';
-import { seenAt, Take } from '../src/ui/take.ts';
+import { seenAt, type Take } from '../src/ui/take.ts';
 import { draw, HEIGHT, LENS, WIDTH } from '../fake/room.ts';
 import { type Laid, lay } from '../fake/mockup/things.ts';
 import { Line, pass } from './line.ts';
@@ -20,7 +20,7 @@ beforeEach(async () => {
   line.robot.poseNow('look_ahead');
   c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now());
   end = c.start();
-  take = new Take(c, line.robot.info);
+  take = c.take;
   ticks = setInterval(() => take.tick(), 50);
   await pass(300);
   void line.live.take();
@@ -141,7 +141,33 @@ describe('taking from the floor', () => {
     expect(await holds()).toBe('Holding');
     expect(pen?.taken).toBe(true);
   }); // prettier-ignore
-  it('puts what it holds into a cup', async () => {
+  /** A finger on this place, so high over the floor: what the jaws hold hides a part of the picture. */
+  const pointsTo = async (ahead: number, left: number, high: number) => {
+    const seat = line.robot.seat(line.robot.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
+    const spot = seat && seenAt(seat, LENS, [ahead, left, high - (c.aroundNow()?.body.height ?? 0)]);
+    expect(spot && take.press(seat, LENS, ...spot)).toBe(true);
+    await pass(100);
+  };
+  it.each([0.07, 0.045].flatMap((high) => [[high, 0.24, -0.04, 0.03], [high, 0.24, 0.04, -0.03], [high, 0.26, -0.03, 0.03], [high, 0.25, -0.05, 0.03]] as const))('puts what it holds into a cup pressed %f over the floor, %f ahead and %f to the left, from above', async (high, ahead, left, from) => {
+    const [block] = things([
+      { kind: 'block', at: [0.19, from] },
+      { kind: 'cup', at: [ahead, left] },
+    ]);
+    await looks();
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    await pointsTo(ahead, left, high);
+    expect(take.get().does).toBe('put');
+    // what the page does not know it does not say
+    expect(await holds()).toMatch(/Opened just above it|Check where it lies/);
+    expect(block?.taken).toBe(false);
+    const [x, y, z] = block?.place.at ?? [0, 0, 0];
+    // in the room: x to the right, y ahead. All of the block is within the walls, whose inner sides are 39 mm from the middle
+    expect(Math.abs(x + left)).toBeLessThan(0.021);
+    expect(Math.abs(y - ahead)).toBeLessThan(0.021);
+    expect(z).toBeCloseTo(0.024, 3); // on the bottom of the cup
+  }); // prettier-ignore
+  it('says that it touched something when that is so', async () => {
     const [block] = things([
       { kind: 'block', at: [0.19, 0.03] },
       { kind: 'cup', at: [0.24, -0.04] },
@@ -149,19 +175,20 @@ describe('taking from the floor', () => {
     await looks();
     await presses('red');
     expect(await holds()).toBe('Holding');
-    // a finger on the middle of the cup's mouth: what the jaws hold hides a part of the cup
-    const seat = line.robot.seat(line.robot.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
-    const mouth = seat && seenAt(seat, LENS, [0.24, -0.04, 0.07 - (c.aroundNow()?.body.height ?? 0)]);
-    expect(mouth && take.press(seat, LENS, ...mouth)).toBe(true);
-    await pass(100);
-    expect(take.get().does).toBe('put');
-    expect(await holds()).toBe('Put down');
+    await pointsTo(0.24, 0.0, 0);
+    expect(await holds()).toBe('Touched something. Opened just above it');
     expect(block?.taken).toBe(false);
-    const [x, y, z] = block?.place.at ?? [0, 0, 0];
-    // in the room: x to the right, y ahead. All of the block is within the walls, whose inner sides are 39 mm from the middle
-    expect(Math.abs(x - 0.04)).toBeLessThan(0.021);
-    expect(Math.abs(y - 0.24)).toBeLessThan(0.021);
-    expect(z).toBeCloseTo(0.024, 3); // on the bottom of the cup
+    expect(over()).toBeGreaterThan(0.14);
+  });
+  it('puts down on the floor', async () => {
+    const [block] = things([{ kind: 'block', at: [0.19, 0.03] }]);
+    await looks();
+    await presses('red');
+    await holds();
+    await pointsTo(0.23, -0.03, 0);
+    expect(await holds()).toBe('Gripper opened. Check where it lies');
+    expect(block?.taken).toBe(false);
+    expect(block?.place.at[2]).toBeCloseTo(0.02, 3);
   });
   it('walks to a mark that is out of reach, and then takes', async () => {
     const [block] = things([{ kind: 'block', at: [0.2, 0.12] }]);
@@ -262,6 +289,50 @@ describe('taking from the floor', () => {
     await presses('red');
     expect(await holds()).toBe('Holding');
     expect(block?.taken).toBe(true);
+  });
+  const held = async () => {
+    things([{ kind: 'block', at: [0.22, 0] }]);
+    await looks();
+    await presses('red');
+    expect(c.press('take-hold', 'finger')).toBe(true);
+    expect(await until(() => take.get().step === 'down')).toBe(true);
+    await pass(300);
+  };
+  const stands = async () => {
+    await pass(600);
+    const was = over();
+    await pass(2000);
+    expect(over()).toBeCloseTo(was, 3);
+    expect(take.get().held).toBe(false);
+    expect(line.live.view.motion).toBeNull();
+  };
+  it.each<[string, () => unknown]>([
+    ['the button coming up', () => c.letGo('take-hold', 'finger')],
+    ['the finger gone', () => c.lift('finger')],
+    ['STOP, a hidden tab or another screen', () => c.letGoAll()],
+    ['another control', () => { c.press('arm-up', 'key'); c.letGo('arm-up', 'key', false); }],
+    ['a finger on a joystick', () => { c.hold('walk', 'thumb'); c.lift('thumb'); }],
+    ['a lost connection', () => line.cut()],
+  ])('ends a hold at once with %s, and it begins no more by itself', async (_, ends) => {
+    await held();
+    ends();
+    if (take.get().held) await pass(1500); // a connection is found to be lost a little later
+    await stands();
+    c.letGo('take-hold', 'finger');
+  }); // prettier-ignore
+  it('goes to the view and back to the camera by one button, and ends with a stored position', async () => {
+    c.go('take-view');
+    expect(take.get().view).toBe(true);
+    expect(await until(() => !take.get().goes)).toBe(true);
+    await pass(600);
+    c.go('take-view');
+    expect(take.get().view).toBe(false);
+    expect(c.get().pose).toBe('look_ahead');
+    await pass(600);
+    c.go('take-view');
+    await pass(600);
+    c.go('go-fold');
+    expect(take.get().view).toBe(false);
   });
   it('hands over what it holds: a stored position, and the jaws open', async () => {
     const [block] = things([{ kind: 'block', at: [0.2, 0] }]);

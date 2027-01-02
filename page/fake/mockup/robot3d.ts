@@ -8,7 +8,7 @@ import { inward, type Vec } from '../../src/robot/shape.ts';
 import { Controls, goPose, pointerOf, type Speed, type StickName } from '../../src/ui/controls.ts';
 import style from '../../src/ui/robot3d.css?inline';
 import { robot3d, type Shows } from '../../src/ui/robot3d.ts';
-import { floorAt as floorSeen, JAWS, seenAt as seenIn, Take } from '../../src/ui/take.ts';
+import { floorAt as floorSeen, JAWS, seenAt as seenIn } from '../../src/ui/take.ts';
 import type { Color, Colors } from '../../src/ui/scene.ts';
 import { Block } from '../block.ts';
 import { Line } from '../line.ts';
@@ -90,7 +90,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
   const { info, looks: shape } = fake;
   const controls = new Controls({ live: line.live, info, shape });
   const end = controls.start();
-  const take = new Take(controls, info);
+  const { take } = controls;
   const arm = handOf(info, shape) as Hand;
   const byTitle = new Map(info.joints.flatMap((j) => [[j.name, j.name], [j.title, j.title && j.name], [String(j.servo), j.name]])); // prettier-ignore
   const named = (name: string) => byTitle.get(name) ?? name;
