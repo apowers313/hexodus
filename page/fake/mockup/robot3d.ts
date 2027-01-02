@@ -113,7 +113,10 @@ export function robot(host: HTMLElement, options: Options = {}) {
   let pulled: Vec | undefined;
   const measured = (): Angles => Object.fromEntries(info.joints.map((j, i) => [j.name, fake.measured[i] ?? 0]));
   const eye = () => fake.seat(info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
-  const seenAt = ([x = 0, y = 0, z = 1]: number[]): [number, number] => [(LENS.fx * x) / z + LENS.cx, (LENS.fy * y) / z + LENS.cy];
+  const seenAt = ([x = 0, y = 0, z = 1]: number[]): [number, number] => [
+    (LENS.fx * x) / z + LENS.cx,
+    (LENS.fy * y) / z + LENS.cy,
+  ];
   /** The jaws' landing place in the camera's picture with the wrist turned so: its middle, its turn in radians, its width. */
   const markOf = (q: Angles) => {
     const [seat, body] = [eye(), controls.standsNow()];

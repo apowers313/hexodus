@@ -46,7 +46,7 @@ export interface Tells {
   /** returns what the part is called, which shows beside the mouse */
   point?: (part: Part | undefined) => string | undefined;
   press?: (part: Part | undefined) => void;
-  /** where the hand is asked to point, in an arm that stands so */
+  /** how far the hand is tilted from where its arc has it, in an arm that stands so */
   pointing: (arm: Angles) => number;
   /** returns false when the robot cannot be led now: that ends it */
   lead?: (to: Led, by: PointerEvent, first: boolean) => boolean;
@@ -139,8 +139,8 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   let hidden = false;
   /** the fingers that turn the picture; a second one enlarges it */
   const turns = new Map<number, { x: number; y: number; far: boolean }>();
-  /** the one that leads the hand. `off`: from it to the tip. `f`: where the hand points */
-  let led: { by: PointerEvent; off: Vec; at: Vec; f: number; q: Angles; way: Angles[]; to: string; why: string; around: Around } | undefined; // prettier-ignore
+  /** the one that leads the hand. `off`: from it to the tip. `trim`: how far the hand is tilted from its arc */
+  let led: { by: PointerEvent; off: Vec; at: Vec; trim: number; q: Angles; way: Angles[]; to: string; why: string; around: Around } | undefined; // prettier-ignore
   /** the one on a bead, and the angle it asks for */
   let turning: { by: PointerEvent; what: Turns; to: number; off: [number, number] } | undefined;
   let frame = 0;
@@ -353,8 +353,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (!led || !hand || !model) return false;
     const [began, aim] = [performance.now(), aimAt(hand, led.q, inward(model.body, led.at))];
     while (far(led.q, aim) > 0.002) {
-      const next = lead(hand, title, led.q, aim, led.f, led.around, 0.1);
-      if (far(next.q, aim) > far(led.q, aim) - 1e-4) {
+      const next = lead(hand, title, led.q, aim, led.trim, led.around, 0.1);
+      // on its way round something it may go away from the finger for a while: it is there when it goes no farther
+      if (Object.keys(next.q).every((n) => Math.abs((next.q[n] ?? 0) - (led?.q[n] ?? 0)) < 1e-4)) {
         led.why = next.why || 'Arm at full reach';
         return false;
       }
@@ -540,7 +541,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     }
     grip.setPointerCapture(e.pointerId);
     holds();
-    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, f: tells.pointing(q), q, way: [q], to: '', why: '', around }; // prettier-ignore
+    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, trim: tells.pointing(q), q, way: [q], to: '', why: '', around }; // prettier-ignore
     keeps = true;
     point(undefined);
     tellLed(true);
@@ -609,7 +610,8 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     bead.addEventListener('pointermove', (e) => {
       if (turning?.by.pointerId === e.pointerId) turnTo(e, false);
     });
-    for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) bead.addEventListener(kind, endTurn);
+    for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      bead.addEventListener(kind, endTurn);
   }
 
   const watch = new ResizeObserver(() => {

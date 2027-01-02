@@ -5,7 +5,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import type { Motion, Wish } from '../robot/live.ts';
 import {
-  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, mix, type Next, sinks, slide, standing, toward, wayTo, worse,
+  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, arc, lead, mix, pushed, sinks, slide, standing, wayTo, worse,
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
@@ -216,8 +216,10 @@ export class Controls {
   /** this page could move the robot when it last heard of it */
   private could = false;
   private shift = false;
-  /** where the hand was last asked to point, and how the arm was left then: it turns away only for as long as it has to */
-  private wantF = 0;
+  /** how far somebody has tilted the hand from where its arc has it, and how the arm was left then */
+  private trim = 0;
+  /** the height that a hand keeps which is pushed level */
+  private level: number | undefined;
   /** where the point between the jaws stays while the hand is tilted by its arc */
   private pivot: { r: number; z: number } | undefined;
   private left: Angles = {};
@@ -932,7 +934,8 @@ export class Controls {
     const { hand, around } = this;
     if (!this.arm) {
       this.arm = { ...at }; // from where it was sent last, so that a new press never jumps
-      if (hand) this.wantF = this.wants(hand, at);
+      this.trim = this.pointing(at);
+      this.level = undefined;
       // not when a turn of this page only comes late: the robot may hold the arm just then
       this.armFrom = now;
       this.rate = 0;
@@ -951,45 +954,41 @@ export class Controls {
       else q = to;
     };
     const lean = turned?.what === 'tilt' ? turned.to : undefined;
-    if (hand && around && (axis.has('out') || axis.has('up') || axis.has('tilt') || drag || lean !== undefined)) {
+    const pushes = (['out', 'up', 'tilt', 'base'] as const).some((a) => axis.has(a));
+    if (hand && around && (pushes || drag || lean !== undefined)) {
       const { f, tip } = chain(hand, q);
-      const step = { r: strength(axis, 'out') * HAND[speed] * dt, z: strength(axis, 'up') * HAND[speed] * dt };
-      let turns = 0;
+      const push = { turn: strength(axis, 'base'), r: strength(axis, 'out'), z: strength(axis, 'up') };
+      const held = strength(axis, 'tilt') * TURN[speed] * dt;
       // The arc tilts the hand about one place, where the point between the jaws was when the bead was taken. The arm is
       // held back to what the robot reports, joint by joint, which moves that point a little: every step leads it back.
       if (lean === undefined) this.pivot = undefined;
-      else {
-        this.pivot ??= { r: tip.r, z: tip.z };
-        [step.r, step.z] = [this.pivot.r - tip.r, this.pivot.z - tip.z];
-      }
-      if (drag) {
-        const way = toward(hand, q, drag, dt);
-        if (drag.turn !== undefined) one(hand.yaw, way.turn);
-        [step.r, step.z] = [way.r, way.z];
-        turns = drag.turn === undefined ? 0 : way.turn;
-      }
-      const held = strength(axis, 'tilt') * TURN[speed] * dt;
-      // no farther ahead of the robot's own hand than it makes good in a quarter of a second: held back later, joint by joint,
-      // the point between the jaws would leave its place
-      const ahead = lean === undefined ? 0 : Math.abs(f - chain(hand, at).f);
-      const tilt = held || lean === undefined ? held : ahead > LEAN / 4 ? 0 : between(lean - f, [-LEAN * dt, LEAN * dt]);
-      if (tilt) this.wantF = f + tilt;
-      // a hand that is where the finger is stays as it is
-      const moves = tilt || Math.hypot(step.r, step.z, turns) > 1e-5;
-      const next: Next = moves ? slide(hand, title, q, step, this.wantF, around, dt, !!tilt || lean !== undefined) : {};
-      if (next.q) q = next.q;
-      let { why } = next;
-      if (tilt) {
-        const now = chain(hand, q).f;
-        if (!why && lean === undefined && Math.abs(now - this.wantF) > 0.6 * Math.abs(tilt))
+      else this.pivot ??= { r: tip.r, z: tip.z };
+      let why = '';
+      if (held || lean !== undefined) {
+        // no farther ahead of the robot's own hand than it makes good in a quarter of a second: held back later, joint by
+        // joint, the point between the jaws would leave its place
+        const ahead = lean === undefined ? 0 : Math.abs(f - chain(hand, at).f);
+        const tilt = lean === undefined ? held : ahead > LEAN / 4 ? 0 : between(lean - f, [-LEAN * dt, LEAN * dt]);
+        const step = this.pivot ? { r: this.pivot.r - tip.r, z: this.pivot.z - tip.z } : { r: push.r * HAND[speed] * dt, z: push.z * HAND[speed] * dt };
+        const next = tilt || Math.hypot(step.r, step.z) > 1e-5 ? slide(hand, title, q, step, f + tilt, around, dt, true) : {};
+        q = next.q ?? q;
+        why = next.why ?? '';
+        const c = chain(hand, q);
+        if (tilt && !why && lean === undefined && Math.abs(c.f - f - tilt) > 0.6 * Math.abs(tilt))
           why = `${title(hand.tilts[2])} is at its limit${tilt < 0 ? '. Raise the hand to look farther up.' : ''}`;
-        this.wantF = now;
+        this.trim = this.trimOf(hand, q);
+        this.level = undefined;
+      } else {
+        this.level ??= tip.z;
+        const next = drag
+          ? lead(hand, title, q, { turn: drag.turn ?? q[hand.yaw] ?? 0, r: drag.r, z: drag.z }, this.trim, around, dt)
+          : pushed(hand, title, q, push, this.level, this.trim, around, dt, { pace: HAND[speed], swing: TURN[speed] });
+        ({ q, why } = next);
+        if (push.z || drag) this.level = chain(hand, q).tip.z;
       }
-      if (why) this.limit(why + (step.z < 0 && !why.startsWith('The hand') ? '. Lower the body to get farther down.' : ''));
+      if (why) this.limit(why + (push.z < 0 && !why.startsWith('The hand') ? '. Lower the body to get farther down.' : ''));
     } // prettier-ignore
-    // the hand goes no faster sideways than out and in, however long the arm is
-    const turns = hand ? Math.min(TURN[speed], HAND[speed] / Math.max(Math.abs(chain(hand, q).tip.r), 0.01)) : 0;
-    one(hand?.yaw, strength(axis, 'base') * turns * dt);
+    else if (hand) one(hand.yaw, strength(axis, 'base') * TURN[speed] * dt);
     one(hand?.roll, strength(axis, 'wrist') * 1.5 * TURN[speed] * dt);
     if (turned?.what === 'wrist' && hand?.roll)
       one(hand.roll, between(turned.to - (q[hand.roll] ?? 0), [-HANDLE * dt, HANDLE * dt]));
@@ -998,10 +997,10 @@ export class Controls {
         const name = a.slice(6);
         const opens = this.info.joints.find((j) => j.name === name)?.opening;
         one(name, between(by, [-1, 1]) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]));
-        if (hand && !opens) this.wantF = chain(hand, q).f;
+        if (hand && !opens) this.trim = this.trimOf(hand, q);
       }
     if (way) q = this.along(way, q, at, dt);
-    if (way && hand) this.wantF = chain(hand, q).f;
+    if (way) this.trim = 0;
     // A hand that is tilted by its arc is held back above, by its direction. Held back here, joint by joint, the point
     // between its jaws would leave its place, and stay off it when the bead is let go.
     if (lean === undefined) q = this.notFarAhead(q, before, at, dt, now);
@@ -1011,13 +1010,13 @@ export class Controls {
     const sent = Object.keys(q).filter((n) => q[n] !== before[n] || q[n] !== at[n] || (n === this.grip ? grip : way));
     return sent.length ? Object.fromEntries(sent.map((n) => [n, q[n] ?? 0])) : undefined;
   }
-  /** Where the hand is asked to point, with the arm as it is: as last asked, unless something else has moved it since. */
-  private wants(hand: Hand, at: Angles): number {
-    const same = this.joints.every((n) => Math.abs((at[n] ?? 0) - (this.left[n] ?? Infinity)) < 5 * DEG);
-    return same ? this.wantF : chain(hand, at).f;
-  }
-  /** The same for a picture in which the hand is led. */
-  pointing = (at: Angles) => (this.hand ? this.wants(this.hand, at) : 0);
+  private trimOf = (hand: Hand, q: Angles) => {
+    const { f, tip } = chain(hand, q);
+    return f - arc(hand, tip.r, tip.z);
+  };
+  /** How far the hand is tilted from its arc, with the arm as it is: as somebody has tilted it, unless something else has moved it since. */
+  pointing = (at: Angles): number =>
+    this.joints.every((n) => Math.abs((at[n] ?? 0) - (this.left[n] ?? Infinity)) < 5 * DEG) ? this.trim : 0;
   private along(way: Going, q: Angles, at: Angles, dt: number): Angles {
     const [to] = way.way;
     if (!to) return q;

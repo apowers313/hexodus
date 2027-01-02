@@ -4,6 +4,7 @@ import type { RobotInfo } from '../src/contract/http.ts';
 import {
   aimAt,
   type Angles,
+  arc,
   type Body,
   chain,
   DEG,
@@ -12,6 +13,7 @@ import {
   lead,
   legLines,
   lowest,
+  pushed,
   sinks,
   slide,
   standing,
@@ -62,7 +64,7 @@ describe('the hand', () => {
     const go = (to: [number, number, number]) => {
       let [q, why] = [from, ''];
       for (let step = 0; step < 80; step++) {
-        const next = lead(hand, title(info), q, aimAt(hand, q, to), chain(hand, q).f, around, 0.1);
+        const next = lead(hand, title(info), q, aimAt(hand, q, to), 0, around, 0.1);
         expect(worse(hand, next.q, q, around)).toBe('');
         for (const [name, [low, high]] of Object.entries(hand.limits)) {
           expect(next.q[name]).toBeGreaterThanOrEqual(low);
@@ -78,45 +80,120 @@ describe('the hand', () => {
     expect(into.off).toBeGreaterThan(0.03);
     expect(into.why).toMatch(/^The hand would hit|is at its limit$/);
   }); // prettier-ignore
-  it('led with its handle, keeps the elbow bent and up, clear of the body, and comes back pointing as before', () => {
+  /** Leads the finger along these places, 5 mm a step, and waits for the hand at each. Everything that holds on every step is asked here. */
+  const follow = (start: Angles, way: [number, number, number][], each?: (q: Angles) => void, name = '') => {
+    const { hand, around, info } = all();
+    let q = start;
+    let finger = tipOf(hand, q);
+    for (const to of way)
+      for (let k = 0, still = 0; k < 400 && still < 3; k++) {
+        const far = Math.hypot(...to.map((v, i) => v - (finger[i] ?? 0)));
+        finger = finger.map((v, i) => v + ((to[i] ?? 0) - v) * Math.min(1, 0.005 / Math.max(far, 1e-9))) as typeof finger;
+        const next = lead(hand, title(info), q, aimAt(hand, q, finger), 0, around, DT).q;
+        expect(worse(hand, next, q, around), name).toBe('');
+        for (const n of hand.tilts) expect(Math.abs((next[n] ?? 0) - (q[n] ?? 0)), name).toBeLessThanOrEqual(90.01 * DEG * DT);
+        const [a, b] = [tipOf(hand, q), tipOf(hand, next)];
+        expect(Math.hypot(...a.map((v, i) => v - (b[i] ?? 0))), `${name}: no jump`).toBeLessThan(0.02);
+        still = Object.keys(q).some((n) => Math.abs((next[n] ?? 0) - (q[n] ?? 0)) > 1e-4) || far > 0.005 ? 0 : still + 1;
+        q = next;
+        each?.(q);
+      }
+    return { q, off: Math.hypot(...tipOf(hand, q).map((v, i) => v - (way.at(-1)?.[i] ?? 0))) };
+  }; // prettier-ignore
+  /** how high the elbow is over the line from the shoulder to the tip, in meters */
+  const arched = (hand: NonNullable<ReturnType<typeof handOf>>, q: Angles) => {
+    const { shoulder, elbow, tip } = chain(hand, q);
+    const [r, z] = [tip.r, tip.z - shoulder.z];
+    return ((elbow.z - shoulder.z) * r - elbow.r * z) / Math.hypot(r, z);
+  };
+  it('led from every stored position to the floor before the feet, gets there in one arc', () => {
     const { hand, around, angles, info } = all();
+    for (const [pose, stored] of Object.entries(info.poses))
+      for (const ahead of [0.14, 0.18, 0.22, 0.26]) {
+        const name = `${pose} to ${ahead}`;
+        const { off, q } = follow({ ...angles, ...stored }, [[ahead, 0, 0.033 - around.body.height]], undefined, name);
+        expect(off, name).toBeLessThan(0.006);
+        expect(arched(hand, q), name).toBeGreaterThan(0.03);
+      }
+  });
+  it('led down at the front edge of the body, or through the body, goes round it and not into it', () => {
+    const { around, angles, info } = all();
+    const low = 0.033 - around.body.height;
+    // from Fold straight down, 2 mm before the body, and then out: it stopped 130 mm over the floor
+    const down = follow({ ...angles, ...info.poses.carry }, [[0.121, 0, low], [0.16, 0, low]]);
+    expect(down.off).toBeLessThan(0.006);
+    // from one front corner to the other behind the front legs, all at a height where legs and lidar are
+    const through = follow({ ...angles, ...info.poses.look_down }, [[0.2, 0.05, low + 0.03], [0.02, 0.2, 0.11], [0.2, -0.05, low + 0.03]]);
+    expect(through.off).toBeLessThan(0.006);
+  }); // prettier-ignore
+  it('keeps one bend of the elbow wherever it is led with room around it, and comes back pointing as before', () => {
+    const { hand, angles, info } = all();
+    const start: Angles = { ...angles, ...info.poses.reach_down };
+    const from = tipOf(hand, start);
     const bend = (q: Angles) => (chain(hand, q).f2 - chain(hand, q).f1) / DEG;
-    for (const [pose, out, up, least] of [
-      ['reach_down', 0.09, 0, 55], // straightened to 24 degrees when the hand kept its direction for as long as it could
-      ['reach_down', 0, 0.16, 55],
-      ['look_down', 0.09, 0.09, 50],
-      ['look_ahead', 0, 0.12, 50],
-      ['carry', 0, 0.1, 50],
-      ['look_ahead', -0.048, -0.058, 50], // came within 3 mm of the body
-      ['look_ahead', 0, -0.2, 50],
-      ['straight_up', 0.12, -0.12, 0],
-    ] as const) {
-      const start: Angles = { ...angles, ...info.poses[pose] };
-      const from = tipOf(hand, start);
-      const { f } = chain(hand, start);
-      let q = start;
-      const go = (way: 1 | -1) => {
-        for (let k = 1; k <= 80; k++) {
-          const part = way > 0 ? k / 80 : 1 - k / 80; // the finger goes 2 or 3 mm with each step
-          const to: [number, number, number] = [from[0] + out * part, from[1], from[2] + up * part];
-          const next = lead(hand, title(info), q, aimAt(hand, q, to), f, around, DT).q;
-          for (const n of hand.tilts) expect(Math.abs((next[n] ?? 0) - (q[n] ?? 0))).toBeLessThanOrEqual(90.01 * DEG * DT);
-          q = next;
-          expect(Math.hypot(...tipOf(hand, q).map((v, i) => v - (to[i] ?? 0))), `${pose} ${out} ${up}`).toBeLessThan(pose === 'straight_up' ? 0.01 : 0.004);
-          expect(bend(q), `${pose} ${out} ${up}: bend`).toBeGreaterThan(pose === 'straight_up' ? -1e-6 : least);
-          if (k > 4) expect([...touches(hand, q, around, around.body, 0.01)], `${pose} ${out} ${up}: room`).toEqual([]);
-        }
-      };
-      go(1);
-      if (pose === 'straight_up') continue;
-      go(-1);
-      expect(Math.abs(chain(hand, q).f - f) / DEG, `${pose} ${out} ${up}: back`).toBeLessThan(12);
+    let least = 180;
+    const see = (q: Angles) => (least = Math.min(least, bend(q)));
+    const { q } = follow(start, [[0.2, 0, 0.1], [0.24, 0, 0.16], [0.24, 0, 0], from], see); // prettier-ignore
+    expect(least).toBeGreaterThan(60);
+    expect(bend(q)).toBeGreaterThan(75);
+    expect(bend(q)).toBeLessThan(85);
+    expect(Math.abs(chain(hand, q).f - chain(hand, start).f) / DEG).toBeLessThan(5);
+  });
+  it('comes down from Straight up bending its elbow up, whichever way it is turned first', () => {
+    const { hand, angles, info } = all();
+    for (const turn of [0, 0.7, -0.7, 1.5, -1.5]) {
+      const { off, q } = follow({ ...angles, ...info.poses.straight_up, [hand.yaw]: turn }, [[0.18, 0, 0]], undefined, `${turn}`);
+      expect(off, `${turn}`).toBeLessThan(0.006);
+      expect(arched(hand, q), `${turn}`).toBeGreaterThan(0.05);
     }
   }); // prettier-ignore
+  it('pushed sideways over a front leg rises, and behind it is back at its height', () => {
+    const { hand, around, angles, info } = all();
+    let q: Angles = { ...angles, ...info.poses.look_down, [hand.yaw]: 86 * DEG };
+    q = follow(q, [[hand.x + 0.01, 0.17, 0.1]]).q;
+    const level = 0.02; // lower than it can be over the leg
+    let highest = -1;
+    for (let k = 0; k < 400 && (q[hand.yaw] ?? 0) > 0; k++) {
+      const next = pushed(hand, title(info), q, { turn: -1, r: 0, z: 0 }, level, 0, around, DT, { pace: 0.07, swing: 0.5 });
+      expect(worse(hand, next.q, q, around)).toBe('');
+      q = next.q;
+      highest = Math.max(highest, tipOf(hand, q)[2]);
+    }
+    expect(q[hand.yaw]).toBeLessThanOrEqual(0);
+    expect(highest).toBeGreaterThan(0.07);
+    expect(tipOf(hand, q)[2]).toBeCloseTo(level, 2);
+  }); // prettier-ignore
+  it('led to a place that it cannot have, comes to rest near it and does not go to and fro', () => {
+    const { hand, around, angles, info } = all();
+    const places: [number, number, number][] = [[0.3, 0.1, -0.05], [0, 0.15, 0], [0.06, -0.02, 0.06], [-0.1, 0.1, 0.1]]; // prettier-ignore
+    for (const [pose, stored] of Object.entries(info.poses))
+      for (const to of places) {
+        let q: Angles = { ...angles, ...stored };
+        const on = () => lead(hand, title(info), q, aimAt(hand, q, to), 0, around, DT).q;
+        for (let k = 0; k < 400; k++) q = on();
+        for (let k = 0; k < 20; k++) {
+          const next = on();
+          for (const n of hand.tilts) expect(next[n], `${pose} to ${to.join()}`).toBeCloseTo(q[n] ?? NaN, 3);
+          q = next;
+        }
+      }
+  });
+  it('pushed down from any stored position comes to the floor before the feet, and rests there', () => {
+    const { hand, around, angles, info } = all();
+    for (const [pose, stored] of Object.entries(info.poses)) {
+      let q: Angles = { ...angles, ...stored };
+      const push = () =>
+        pushed(hand, title(info), q, { turn: 0, r: 0, z: -1 }, 0, 0, around, DT, { pace: 0.07, swing: 0.5 });
+      for (let k = 0; k < 240; k++) q = push().q; // it stopped at the body from Fold and from Straight up
+      expect(lowest(hand, q, around.body), pose).toBeLessThan(0.008);
+      const { q: next, why } = push();
+      expect(why, pose).toBe('The hand is at the floor');
+      for (const n of hand.tilts) expect(next[n], pose).toBeCloseTo(q[n] ?? NaN, 3);
+    }
+  });
   it('tilts as it is asked to, also where that straightens the elbow', () => {
     const { hand, around, angles, info } = all();
-    let q: Angles = { ...angles, ...info.poses.reach_down };
-    for (let k = 0; k < 40; k++) q = slide(hand, title(info), q, { r: 0.001, z: 0 }, Math.PI, around, DT).q ?? q;
+    let { q } = follow({ ...angles, ...info.poses.reach_down }, [[0.23, 0, 0.006]]);
     const { f } = chain(hand, q);
     for (let k = 0; k < 10; k++) q = slide(hand, title(info), q, { r: 0, z: 0 }, chain(hand, q).f + DEG / 2, around, DT, true).q ?? q; // prettier-ignore
     expect((chain(hand, q).f - f) / DEG).toBeCloseTo(5, 1);
@@ -252,14 +329,14 @@ describe('the hand', () => {
       expect(why, `${ahead}`).toBe('The hand is at the floor');
     }
   });
-  it('led down from Reach down until the floor stops it, keeps its direction, and then goes on along the floor', () => {
+  it('led down from Reach down until the floor stops it, hardly changes its direction, and then goes on along the floor', () => {
     const { hand, around, angles, info } = all();
     for (const ahead of [0.15, 0.18, 0.21, 0.23, 0.25]) {
       let q: Angles = { ...angles, ...info.poses.reach_down };
       const go = (r: number, z: number, there = () => false) => {
-        const { f } = chain(hand, q);
         for (let k = 0; k < 600 && !there(); k++) {
-          const next = slide(hand, title(info), q, { r, z }, f, around, DT);
+          const { tip } = chain(hand, q);
+          const next = slide(hand, title(info), q, { r, z }, arc(hand, tip.r, tip.z), around, DT);
           if (!next.q) return next.why;
           q = next.q;
         }
@@ -270,7 +347,7 @@ describe('the hand', () => {
       const from = chain(hand, q);
       expect(go(0, -0.002), `${ahead}`).toBe('The hand is at the floor');
       const low = chain(hand, q);
-      expect(Math.abs(low.f - from.f), `${ahead}`).toBeLessThan((ahead < 0.22 ? 2.5 : 7) * DEG); // far out the elbow would get straight
+      expect(Math.abs(low.f - from.f), `${ahead}`).toBeLessThan((ahead < 0.22 ? 4 : 12) * DEG); // as its arc has it
       expect(lowest(hand, q, around.body), `${ahead}`).toBeLessThan(0.006);
       const way = ahead < 0.2 ? 1 : -1; // to where the floor goes on
       go(0.001 * way, -0.001, () => (chain(hand, q).tip.r - low.tip.r) * way > 0.01);
