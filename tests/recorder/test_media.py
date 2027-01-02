@@ -253,7 +253,8 @@ async def test_a_video_ends_when_its_time_is_up(make: Make) -> None:
     assert (video.name, video.kind) == (name, "video")
     assert video.seconds
     assert clock.now() - begun >= 3
-    assert 0 < video.seconds < clock.now() - begun + webm.LAST_SHOWN / 1000
+    # The camera gives a picture every 0.1 s, and the last one stays as long.
+    assert 2.9 < video.seconds < clock.now() - begun + webm.LAST_SHOWN / 1000
     assert size_of(paths.media_dir() / f"{name}.jpg") == (64, 48)
     await media.delete(name)
     assert [f.kind for f in media.files()] == ["picture"]

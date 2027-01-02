@@ -6,7 +6,8 @@ nothing. Prints one line for each point; ends with 1 if any point failed. Send w
 how a board becomes "reported". Needs only Python's standard library.
 
 It also measures the times that the robot's computer must keep (ARCHITECTURE.md, section 19). The tests of the project
-run on any computer and do not measure them. Walk with the page meanwhile: then the times count for a robot that walks.
+run on any computer and do not measure them. Walk with the page meanwhile, with the
+arm at rest: then the times count for a robot that walks.
 
 --minutes N  how long it listens to the guard, instead of one minute. 30 with everything in use is trial 7.
 --kill       kills the programs of lidar, camera and page, one after the other, and measures when each works again
@@ -221,15 +222,18 @@ def rhythm(states: list[dict[str, Any]]) -> Found:
     if not walking:
         yield "ages of positions: nobody walked meanwhile", None
         return
-    way, still = oldest_positions(walking)
-    yield f"oldest position of a joint on its way: {way:.2f} s", over(way, 0.35)
+    way, lost, still = oldest_positions(walking)
+    yield f"oldest position of a joint on its way: {way:.2f} s", over(way, 0.25)
+    if lost:  # its next turn is 0.14 s later
+        yield f"the same where its servo left a question open: {lost:.2f} s", over(lost, 0.35)
     yield f"oldest position of a joint that hardly moves, while the robot walks: {still:.2f} s", over(still, 0.75)
 
 
-def oldest_positions(walking: list[dict[str, Any]]) -> tuple[float, float]:
-    """Of joints whose targets moved on all the time since they were read, and of the others. A leg can be one of these:
-    aside, two hips hardly move, and the guard reads them as seldom as the arm (8.1)."""
-    way = still = 0.0
+def oldest_positions(walking: list[dict[str, Any]]) -> tuple[float, float, float]:
+    """Of joints whose targets moved on all the time since they were read: where every question was answered, and where
+    one was not. And of all other joints. A leg can be one of these: aside, two hips hardly move, and the guard reads
+    them as seldom as the arm (8.1)."""
+    way = lost = still = 0.0
     for i, state in enumerate(walking):
         for joint, taken in enumerate(state["taken"]):
             age, since = state["now"] - taken, i
@@ -237,10 +241,13 @@ def oldest_positions(walking: list[dict[str, Any]]) -> tuple[float, float]:
                 since -= 1
             at = [s["commanded"][joint] for s in walking[since : i + 1]]
             if len(at) > 1 and None not in at and all(abs(b - a) > HALF_A_COUNT for a, b in itertools.pairwise(at)):
-                way = max(way, age)
+                if state["lost"][joint] == walking[since]["lost"][joint]:
+                    way = max(way, age)
+                else:
+                    lost = max(lost, age)
             else:
                 still = max(still, age)
-    return way, still
+    return way, lost, still
 
 
 def check_times(board: dict[str, Any], robot: dict[str, Any], minutes: float = 1) -> Found:

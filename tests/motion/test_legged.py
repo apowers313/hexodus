@@ -387,15 +387,17 @@ def test_a_plan_costs_the_same_however_long_the_robot_walks() -> None:
         x, y, turn = 0.15 * math.sin(i / 50), 0.1 * math.sin(i / 37 + 1), 0.5 * math.sin(i / 91)
         made.append(test.body.plan(test.observation(), walking(test, x, y, turn), None))
 
-    for i in range(2 * 2300):  # the same wishes twice, 77 seconds each
+    for i in range(2 * 2300):  # the same wishes twice, 77 seconds each: a plan that has to try several ways is rare
         costs.append(work(lambda i=i: plan(i % 2300)))
         test.use(made.pop().first, LastPlan("first"))
-    parts = np.array(costs[1:2300]), np.array(costs[2300:])  # without the very first: it sets up
-    first, last = (np.percentile(part, 99, axis=0) for part in parts)
-    assert (last <= 1.1 * first).all(), f"lines and bytes of a plan: {first} at first, {last} later"
-    # One in a hundred tries several ways, and how many is chance. Even that one has a limit.
-    dearest = np.array(costs[1:]).max(0)
-    assert (dearest <= 3 * first).all(), f"lines and bytes of the dearest plan: {dearest}, of others {first}"
+    first, last = np.array(costs[1:2300]).max(0), np.array(costs[2300:]).max(0)  # without the very first: it sets up
+    assert (last <= 1.1 * first).all(), f"lines and bytes of the dearest plan: {first} at first, {last} later"
+    # Today 99 of 100 plans take up to 1468 lines and 130 kB, the dearest 3230 and 172 kB. On the Nano 99 of 100 took
+    # up to 10.6 ms of the 16.7 there are, so a fifth more still fits; the longest took 16.5 (ARCHITECTURE.md, 11.5), so
+    # of that one only what is no real growth. Who needs more measures there first, then raises these.
+    most = np.percentile(costs[1:], 99, axis=0)
+    assert (most <= (1760, 156_000)).all(), f"lines and bytes of 99 of 100 plans: {most}"
+    assert (np.maximum(first, last) <= (3400, 180_000)).all(), f"lines and bytes of the dearest plan: {first}, {last}"
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:

@@ -163,8 +163,9 @@ class Witness(threading.Thread):
             self.events.append(message)
             status = "armed" if message["what"] == "armed" else None
         if status:
+            touch = message.get("wish", {}).get("touch", "")
             with self._hardware.lock:
-                self._hardware.board.judge.guard_is(message["now"], status, message.get("supply", ""))
+                self._hardware.board.judge.guard_is(message["now"], status, message.get("supply", ""), touch)
 
     def close(self) -> None:
         self._ending.set()

@@ -266,10 +266,16 @@ def test_walks_that_end_by_themselves_on_the_simulated_robot(carpet: bool) -> No
                 *([] if carpet else [((0.1, 0.0, 0.3), 0.4)]),
             ):  # fmt: skip
                 moved = walk(velocity, meters=meters)
-                assert moved.estimated[:2] == pytest.approx(moved.commanded[:2], abs=0.03)
+                ordered, came = np.array(moved.commanded[:2]), np.array(moved.estimated[:2])
+                along = ordered / np.hypot(*ordered)
+                # It ends in the round nearest to the goal: 5 mm of way at 0.15 m/s, and as much again for what the
+                # lidar measures wrong. To the side nothing steers it, on the carpet the feet slide 22 mm.
+                assert came @ along == pytest.approx(ordered @ along, abs=0.01)
+                assert along[0] * came[1] - along[1] * came[0] == pytest.approx(0, abs=0.03)
             for turn in (0.5, -0.5):
                 moved = walk((0.0, 0.0, turn), radians=math.pi / 2)
-                assert moved.estimated == pytest.approx((0, 0, math.copysign(math.pi / 2, turn)), abs=0.06)
+                # One round at 0.5 rad/s is 0.017 rad.
+                assert moved.estimated == pytest.approx((0, 0, math.copysign(math.pi / 2, turn)), abs=0.017)
             for steps in (1, 2, 5):
                 lengths = walk((0.15, 0.0, 0.0), steps=steps).estimated[0]
                 assert robot.witness.state["walked"]["gone"] == steps

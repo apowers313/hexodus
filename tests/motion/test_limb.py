@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from rospider_os.motion import JointVector, LastPlan, Limb, Observation, Plan, Wish
-from rospider_os.motion.limb import PACE
 from rospider_os.motion.trial import robot_for
 
 ROBOT, _, STANDING = robot_for("rospider")
@@ -200,7 +199,7 @@ def test_what_it_missed_while_it_was_held_it_catches_up_gently_and_once() -> Non
     assert (np.array(places[30:]) == stood).all()
     follow(60, lead)
     steps = np.diff(np.array(places[44:]), axis=0) / DT
-    assert steps.max() <= math.radians(15) + PACE + 1e-9 and steps.min() >= 0
+    assert steps.max() <= math.radians(15) + 0.35 + 1e-9 and steps.min() >= 0  # 0.35 rad/s: gentle for every joint
     assert places[-1] == pytest.approx(at, abs=3.1 * lead)  # no farther behind than before it was held
     follow(1, 0.3)
     follow(20, 0.0)
