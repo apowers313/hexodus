@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, panelOf, pass, press, test, goTo } from './setup.ts';
+import { expect, holdMouse, keepStanding, middle, panelOf, pass, press, test, goTo } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -227,6 +227,28 @@ test.describe('on Home', () => {
         await expect.poll(() => server.robot.status).toBe('stopped');
       });
   }
+
+  test('a mouse that comes back with its button up has let go, although nobody told the page', async ({
+    page,
+    server,
+  }) => {
+    const wishes = listen(server);
+    // as when something of the system lies over the page in that moment
+    await page.evaluate(() => {
+      for (const type of ['pointerup', 'mouseup', 'click'])
+        document.documentElement.parentNode?.addEventListener(type, (e) => e.stopImmediatePropagation(), true);
+      addEventListener('pointerup', (e) => e.stopImmediatePropagation(), true);
+    });
+    await holdMouse(page, 'Walk forward');
+    await expect.poll(() => server.robot.status).toBe('moving');
+    await page.mouse.up();
+    await pass(1000);
+    expect(server.robot.status).toBe('moving'); // the page cannot know it yet
+    const [x, y] = await middle(page, 'Walk forward');
+    await page.mouse.move(x + 3, y);
+    await expect(page.locator('.pressed')).toHaveCount(0);
+    await ended(server, wishes);
+  });
 
   test('the keyboard comes to no button that moves the robot by itself', async ({ page, server }) => {
     const wishes = listen(server);
