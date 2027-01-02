@@ -113,12 +113,16 @@
 }
 .grid.arm :is(thead, tbody) tr > :first-child {
   width: 58px;
+  padding-right: 2px;
   white-space: normal;
   line-height: 1.15;
 }
+/* a column is as wide as its longest word, which never breaks */
+.grid.arm {
+  table-layout: auto;
+}
 .grid.arm thead .n {
   padding-inline: 1px;
-  overflow-wrap: anywhere;
   letter-spacing: -0.02em;
 }
 .grid tbody td {

@@ -159,7 +159,7 @@ body:has(.home) {
 [data-layout='wide'] .dash {
   grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   grid-template-areas: 'left body rows arm right';
-  column-gap: 12px;
+  column-gap: 8px;
 }
 [data-layout='wide'] :is(.mid, .trays) {
   display: contents;
@@ -188,7 +188,8 @@ body:has(.home) {
   max-width: 100%;
 }
 [data-layout='wide'] .rows :is(.b, .seg button) {
-  padding: 0 6px;
+  padding: 0 4px;
+  font-size: var(--fs-s);
 }
 
 /* ---------- a group opens above the rows, or takes their place ---------- */

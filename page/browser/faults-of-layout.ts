@@ -121,6 +121,15 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     if (!text || !e || !shown(e) || e.closest('script,style,noscript')) continue;
     const range = document.createRange();
     range.selectNodeContents(t);
+    // a word stands on one line; only what people or files name may be longer than its place
+    if (!e.closest('code,svg,.newkey'))
+      for (const word of (t.nodeValue ?? '').matchAll(/[A-Za-z]{3,}/g)) {
+        range.setStart(t, word.index);
+        range.setEnd(t, word.index + word[0].length);
+        const [first, ...rest] = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (first && rest.some((r) => r.top > first.top + 2)) out.add(`a word is broken: ${word[0]} in ${text}`);
+      }
+    range.selectNodeContents(t);
     next: for (const r of range.getClientRects()) {
       if (r.width <= 1) continue;
       for (let p: Element | null = e; p && p !== root; p = p.parentElement) {

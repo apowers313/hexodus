@@ -30,6 +30,10 @@ test.describe('with a finger', () => {
         await pass(150);
         await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), `${width} x ${height}`).toEqual([]);
       }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate(() => (document.documentElement.dataset['text'] = 'large'));
+      await pass(200);
+      await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: true, signIn: false }), '390, text size Large').toEqual([]);
     }); // prettier-ignore
 });
 
