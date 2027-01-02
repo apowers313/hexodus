@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "client/tests"))
 from patience import HANG
 
 ROOT = Path(__file__).parents[1]
+CLOCK = ROOT / "build/dev/tests/simulated_time/simulated-time"  # tests/simulated_time/README.md
 PYTHONS = ("3.12", "3.13", "3.14")
 
 
@@ -75,6 +76,9 @@ def try_it(python: Path, folder: Path) -> None:
 
 
 def main() -> int:
+    if len(sys.argv) > 1:  # below the clock
+        try_it(*map(Path, sys.argv[1:]))
+        return 0
     robot, client = (next((ROOT / "dist").glob(f"{name}-*.whl"), None) for name in ("rospider_os", "hexodus"))
     if not robot or not client:
         raise SystemExit("There are no packages in dist/; tools/wheels makes them.")
@@ -84,7 +88,9 @@ def main() -> int:
         for version in PYTHONS:
             place = folder / version
             library_alone(installed(version, folder / f"{version}-library", str(client)))
-            try_it(installed(version, place, f"{robot}[sim]", str(client)), place)
+            python = installed(version, place, f"{robot}[sim]", str(client))
+            # The simulated robot and who speaks to it have a clock that waits for both, however busy this computer is.
+            run(CLOCK, sys.executable, Path(__file__).resolve(), python, place)
             print(f"Python {version}: installed, walked, ended")
     return 0
 
