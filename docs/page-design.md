@@ -1481,7 +1481,7 @@ events are shown in the computer's own time.
 | A dimmed control, clicked | short note: "The body is at its highest" |
 | A key without its button on this screen | short note: "Walking is on Home" |
 | A press on a "Hold to" button that was too short | short note: "Press and hold" |
-| Shut down | dialog: "Shut down?", or "Lie down and shut down?" when it stands. "To turn it on again, somebody has to be at the robot and use its power switch." [Cancel] [Shut down]. Afterward a page of its own: "Shutting down", "Wait 90 s", then "You can turn off the power switch now", or "The robot did not shut down". After a stop it is dimmed: "Clear the stop first" |
+| Shut down | dialog: "Shut down?", or "Lie down and shut down?" when it stands. "To turn it on again, somebody has to be at the robot and use its power switch." [Cancel] [Shut down]. Afterward a page of its own: "Shutting down", "Wait 90 s", then "Look at the robot's display": when that says "Safe to switch off", the switch may be turned, because a silent robot may still be working; or "The robot did not shut down". After a stop it is dimmed: "Clear the stop first" |
 | The robot's clock is not set | "Time not set"; ages stand in place of times |
 | A recording ended by itself | "Recording ended. The robot's storage is almost full." |
 

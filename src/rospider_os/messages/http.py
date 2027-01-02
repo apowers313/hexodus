@@ -607,7 +607,9 @@ class SelfCheck(Message):
 class ShutDown(Message):
     """The computer shuts down now. Only somebody at the robot can turn it on again."""
 
-    within: Annotated[float, Field(gt=0)]  # seconds. Who still answers after that did not shut down
+    within: Annotated[
+        float, Field(gt=0)
+    ]  # seconds. Who still answers after that did not shut down; who is silent may still be at work
 
 
 class InstallUpdate(Request):

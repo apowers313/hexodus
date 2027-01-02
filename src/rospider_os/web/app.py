@@ -68,7 +68,9 @@ HEADERS = {
 }
 
 LAID_DOWN = 10.0  # seconds after which the assistant's permission to lay the robot down no longer shuts it down
-OFF_WITHIN = 90.0  # seconds: systemd then ends a program that does not end by itself
+# Seconds after which a robot that still answers has not shut down. One that is silent may still be at work: systemd
+# gives every program that hangs so long, and only the text on the display says that all have ended.
+OFF_WITHIN = 90.0
 OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
 log = logging.getLogger(__name__)
 

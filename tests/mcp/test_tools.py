@@ -418,7 +418,8 @@ async def test_it_shuts_down_only_with_permission_and_after_lying_down(
     await call(tools, "request_control", reason="The owner wants it off")
     await call(tools, "posture", to="stand")
     said = await call(tools, "shut_down")
-    assert "power switch" in said and "Only somebody at the robot can turn it on again" in said
+    assert 'display says "Safe to switch off", turn off the power switch' in said
+    assert "Only somebody at the robot can turn it on again" in said
     assert real.state["force"] == "limp" and real.host.off.is_set()
 
 

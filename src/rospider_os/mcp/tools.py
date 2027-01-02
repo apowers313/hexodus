@@ -245,11 +245,12 @@ class Assistant:
 
     def shut_down(self) -> str:
         self.control()
-        seconds = self.robot().shut_down()
+        self.robot().shut_down()
         self._control = None
         return (
-            f"The robot lies, and its computer is shutting down. Tell the person: wait {seconds:.0f} seconds, then "
-            "turn off the power switch. Only somebody at the robot can turn it on again, with that switch. You cannot, "
+            "The robot lies, and its computer is shutting down. Tell the person: when the robot's display says "
+            '"Safe to switch off", turn off the power switch. '
+            "Only somebody at the robot can turn it on again, with that switch. You cannot, "
             "and until then no tool works."
         )
 

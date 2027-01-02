@@ -1872,7 +1872,7 @@ Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allo
 least 1024 pixels wide, with mouse and keyboard. One large Stop sits at the top right on every screen; it always reads "STOP" and acts on press, not on release.
 Driving is by arrow buttons or keys that must be held; letting go, a window that loses focus and a hidden page all end the walk. Who is in control is shown when it is not this computer.
 A value older than 3 periods is marked, older than 10 is replaced by "no data". Joints, limits and sensors come from `GET robot`, so another robot needs no other page. The page shows an action as possible unless `cannot` in the state names it, so it never repeats the guard's rules. Pictures have a connection of their own and never delay a wish. If the
-robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down", the last entry of the menu, asks once, lays a standing robot down, and then a page of its own counts the seconds that the robot named, says when to use the power switch, or that the robot did not shut down.
+robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down", the last entry of the menu, asks once, lays a standing robot down, and then a page of its own counts the seconds that the robot named, then sends the person to the robot's display, because silence does not show that the computer is off, or says that the robot did not shut down.
 
 ### 12.4 Assistant tools (MCP)
 

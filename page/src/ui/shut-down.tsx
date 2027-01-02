@@ -92,7 +92,7 @@ export function useShutDown(): [why: string, ask: () => void] {
 }
 
 export interface Off {
-  /** seconds after which the robot is off, as it says itself */
+  /** seconds after which a robot that still answers has not shut down, as it says itself */
   within: number;
   /** its power switch, in words */
   by: string;
@@ -128,7 +128,7 @@ export function ShutDown({ robot, off, back }: { robot: string; off: Off; back: 
   const title = still
     ? 'The robot did not shut down'
     : still === false
-      ? 'You can turn off the power switch now'
+      ? "Look at the robot's display"
       : 'Shutting down';
   return (
     <main className="scroller full">
@@ -146,7 +146,9 @@ export function ShutDown({ robot, off, back }: { robot: string; off: Off; back: 
           </>
         ) : still === false ? (
           <>
-            <p>The robot answers no more. Turn off the {off.by}.</p>
+            {/* silence does not show that it is off: a program that hangs may keep the computer working */}
+            <p>The robot answers no more. When its display says "Safe to switch off", turn off the {off.by}.</p>
+            <p>If it does not say so after some minutes, the computer may still be working. Turn the switch off all the same.</p>
             <p>To start the robot again, turn that switch on. This page cannot do it.</p>
           </>
         ) : (
