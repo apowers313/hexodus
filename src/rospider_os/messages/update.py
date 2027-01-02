@@ -4,12 +4,14 @@ update.sock: one request, one answer, then the service closes the connection.
 An action is answered as soon as it is accepted or refused; how it goes on is read with `status`.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from hexodus.wire.messages.common import Code, Maybe, Message, One, Request, SignedVersion, Version
 
+# What of the robot wrote a line of the log. system: everything that is none of the others.
+LogPart = Literal["camera", "lidar", "walking", "safety", "website", "recorder", "wifi", "system"]
 Action = Literal["check", "install", "go_back", "restart", "power_off", "logs"]
 
 
@@ -39,7 +41,27 @@ class PowerOffRequest(Request):
 
 
 class LogsRequest(Request):
+    """Alone all of the last 7 days as text. With `lines` only the newest so many, one `LoggedLine` each.
+    When all of these have one time, all lines of that time."""
+
     t: Literal["logs"]
+    lines: Maybe[Annotated[str, Field(pattern=r"^([1-9][0-9]?|[1-4][0-9][0-9]|500)$")]] = None
+    before: Maybe[Annotated[str, Field(pattern=r"^[1-9][0-9]{0,16}$")]] = None  # microseconds since 1970
+    part: Maybe[LogPart] = None
+
+    @model_validator(mode="after")
+    def _only_with_lines(self) -> Self:
+        if self.lines is None and (self.before or self.part):
+            raise ValueError("before and part need lines")
+        return self
+
+
+class LoggedLine(Message):
+    """Follows the answer to `logs` with `lines`, newest first."""
+
+    time: int  # microseconds since 1970
+    part: LogPart
+    text: str
 
 
 UpdateRequest = Annotated[

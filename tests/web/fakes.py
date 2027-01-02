@@ -112,6 +112,7 @@ class UpdateService:
         self.got: list[dict[str, Any]] = []
         self.answer: dict[str, Any] = {"t": "result", "ok": True}
         self.log = b""
+        self.lines: list[tuple[int, str, str]] = []  # of the log, newest first: microseconds, part, text
         self._server = LineServer(paths.run_dir() / "update.sock", self._handle, 200)
 
     async def start(self) -> None:
@@ -122,6 +123,15 @@ class UpdateService:
 
     async def _handle(self, lines: Lines) -> None:
         self.got.append(json.loads(await lines.read() or b"null"))
+        if count := self.got[-1].get("lines"):
+            older = [line for line in self.lines if line[0] < int(self.got[-1].get("before", 1 << 60))]
+            found = older[: int(count)]
+            if (
+                len(found) == int(count) and found[0][0] == found[-1][0]
+            ):  # as the host: what was written at once is whole
+                found = [line for line in older if line[0] == found[0][0]]
+            fields = [dict(zip(("time", "part", "text"), line, strict=True)) for line in found]
+            self.log = b"".join(json.dumps(line).encode() + b"\n" for line in fields)
         more = {"bytes": len(self.log)} if self.got[-1]["t"] == "logs" else {}
         await lines.send(json.dumps(self.answer | more).encode() + b"\n", self.log if more else b"")
 

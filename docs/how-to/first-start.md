@@ -119,5 +119,7 @@ What a power cut can cost, at any moment:
 Only the memory card itself can do worse: some cards damage their own data when the power fails while they write. The robot looks for that at every start and repairs what it can. A second card with the
 same system is the best protection, and a [copy of your own files](repair.md#start-again-on-a-new-card).
 
-**Shut down...**, the last entry of **Menu** and under **Settings**, **System**, shuts the computer down in order. One that stands lies down first. Then the page says how long to wait before you turn the switch; until then
-the robot still writes. A stop, a servo that does not answer, a lost connection or somebody else in control ends it, and nothing is shut down. Only somebody at the robot can turn it on again, with the switch. You never have to. It is of use in two cases: you leave the robot connected to a charger or supply and want its computer off, or you want to take the card out without turning the switch.
+**Shut down...**, the last entry of **Menu** and under **Settings**, **System**, shuts the computer down in order. One that stands lies down first. Then wait until the robot's display says "Safe to switch off", and turn the switch; until then
+the robot still writes. A stop, a servo that does not answer, a lost connection or somebody else in control ends it, and nothing is shut down. Only somebody at the robot can turn it on again, with the switch. You never have to: it only saves the last seconds of a recording and of the log.
+
+**Turn the switch off afterward, also when the robot stays at a charger or supply.** Until then the control board and the servos still have power and no safety program runs, so [nothing holds the legs against button K2](../../SAFETY.md#what-stays-unsafe-whatever-the-software-does).

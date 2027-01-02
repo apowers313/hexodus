@@ -9,12 +9,15 @@ import { type App, useApp } from './app.ts';
 import { said } from './asked.ts';
 import { postureWhy } from './posture.tsx';
 
+/** Why a button under Settings does nothing in a replay. */
+export const RECORDED = 'This is a recording, not the robot';
 class NotDown extends Error {}
 const lies = (state: State) => state.status !== 'lying_down' && (isDown(state) || state.supply === 'off');
 
 /** Why the robot cannot be shut down now; empty when it can. */
 export function whyOn(app: App): string {
   const { view, state } = app;
+  if (app.info.replay) return RECORDED;
   if (blind(view) || !state) return 'No connection';
   const by = other(view);
   if (by) return `${by.name} is in control`;
@@ -92,7 +95,7 @@ export function useShutDown(): [why: string, ask: () => void] {
 }
 
 export interface Off {
-  /** seconds after which the robot is off, as it says itself */
+  /** seconds after which a robot that still answers has not shut down, as it says itself */
   within: number;
   /** its power switch, in words */
   by: string;
@@ -128,7 +131,7 @@ export function ShutDown({ robot, off, back }: { robot: string; off: Off; back: 
   const title = still
     ? 'The robot did not shut down'
     : still === false
-      ? 'You can turn off the power switch now'
+      ? "Look at the robot's display"
       : 'Shutting down';
   return (
     <main className="scroller full">
@@ -146,7 +149,9 @@ export function ShutDown({ robot, off, back }: { robot: string; off: Off; back: 
           </>
         ) : still === false ? (
           <>
-            <p>The robot answers no more. Turn off the {off.by}.</p>
+            {/* silence does not show that it is off: a program that hangs may keep the computer working */}
+            <p>The robot answers no more. When its display says "Safe to switch off", turn off the {off.by}.</p>
+            <p>If it does not say so after some minutes, the computer may still be working. Turn the switch off all the same.</p>
             <p>To start the robot again, turn that switch on. This page cannot do it.</p>
           </>
         ) : (

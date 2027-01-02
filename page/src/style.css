@@ -282,6 +282,11 @@ i {
   .item.st {
     font-size: var(--fs);
   }
+  /* three lines, as "Control board offline" has with large text, stay within the bar */
+  .tight .item.st {
+    font-size: min(var(--fs), 1rem);
+    line-height: 1;
+  }
   .item.st small,
   .item.ht,
   .item.sg span,

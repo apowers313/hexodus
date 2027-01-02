@@ -68,7 +68,9 @@ HEADERS = {
 }
 
 LAID_DOWN = 10.0  # seconds after which the assistant's permission to lay the robot down no longer shuts it down
-OFF_WITHIN = 90.0  # seconds: systemd then ends a program that does not end by itself
+# Seconds after which a robot that still answers has not shut down. One that is silent may still be at work: systemd
+# gives every program that hangs so long, and only the text on the display says that all have ended.
+OFF_WITHIN = 90.0
 OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
 log = logging.getLogger(__name__)
 
@@ -675,7 +677,7 @@ def _media_routes(app: FastAPI) -> None:
         response_model=bodies.RecordingState,
         openapi_extra=_takes(bodies.NewRecording, required=False),
     )
-    async def record_everything(_: Reader, request: Request) -> Response:
+    async def record_everything(_: PageOrProgram, request: Request) -> Response:
         """Begins one file with color pictures, depth, lidar, motion sensor, servos, orders and events. It goes on
         without this client, until its time is up or its end is asked for."""
         data = await _read(request)
@@ -683,7 +685,7 @@ def _media_routes(app: FastAPI) -> None:
         return _json(await ask_recorder(RecordEverything(t="recording", seconds=seconds), "recording"))
 
     @app.post(f"{API}/recording/end", response_model=bodies.RecordingState)
-    async def end_recording(_: Reader) -> Response:
+    async def end_recording(_: PageOrProgram) -> Response:
         """Ends the recording. Answered when its file is finished; without a recording nothing changes."""
         return _json(await ask_recorder(EndRecording(t="end_recording"), "recording"))
 
@@ -812,6 +814,12 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         """Everything somebody needs who is asked for help, as one text file without secrets."""
         name = {"Content-Disposition": 'attachment; filename="hexodus-log.txt"'}
         return StreamingResponse(web.log_file(), media_type="text/plain; charset=utf-8", headers=name)
+
+    @app.get(f"{API}/logs/lines", response_model=bodies.LogLines)
+    async def get_log_lines(_: Page, ask: Annotated[bodies.AskLogLines, Query()]) -> Response:
+        """Some lines of the same log, newest first: what each of the robot's programs wrote, and the system check at
+        the start. Older ones with `before`."""
+        return _json(await updates.log_lines(web.update_socket, ask))
 
     @app.post(f"{API}/calibration", status_code=204, openapi_extra=_takes(bodies.Calibration))
     async def post_calibration(_: Page, request: Request) -> None:

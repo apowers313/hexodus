@@ -86,13 +86,16 @@ async def test_a_video_goes_on_without_the_client_that_began_it(robot: Robot) ->
 @pytest.mark.usefixtures("recorder")
 async def test_everything_is_recorded_and_only_who_signed_in_gets_it(robot: Robot) -> None:
     assistant, page = robot.client(ASSISTANT), await robot.page()
-    begun = http.RecordingState.model_validate_json((await assistant.post("recording", json={"seconds": 60})).content)
+    assert (await assistant.post("recording")).json()["error"]["code"] == "not_allowed"  # it shows a home
+    program = robot.client(KEY)
+    begun = http.RecordingState.model_validate_json((await program.post("recording", json={"seconds": 60})).content)
     assert begun.recording
     assert begun.recording.longest == 60
     name = begun.recording.name
     assert (await page.post("recording")).json()["error"]["code"] == "busy"
     assert (await page.delete(f"media/{name}")).json()["error"]["code"] == "busy"
     assert http.RecordingState.model_validate_json((await page.get("recording")).content).recording
+    assert (await assistant.post("recording/end")).json()["error"]["code"] == "not_allowed"
     ended = http.RecordingState.model_validate_json((await page.post("recording/end")).content)
     assert ended == http.RecordingState(last=http.VideoEnd(name=name, why="asked"))
     whole = await page.get(f"media/{name}")

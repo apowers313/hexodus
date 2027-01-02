@@ -1,0 +1,143 @@
+/* Picking something up: the picture stands wholly above the row, with the mark drawn into it. */
+.home.taking:not([data-layout='upright']) > .cam {
+  top: var(--pic-top, 0);
+  bottom: var(--pic-foot, 0);
+  height: auto;
+  transform: none;
+}
+.marks {
+  position: absolute;
+  inset: 0 0 var(--pic-foot, 0);
+  touch-action: none;
+  cursor: crosshair;
+}
+[data-layout='upright'] .marks {
+  inset: auto 0 0;
+  height: min(100%, calc(100vw / 1.6));
+}
+/* the mark says where, and not the middle of the picture */
+.taking .aim {
+  display: none;
+}
+/* light on dark, so that it shows on every floor */
+[data-path='mark'] :is(path, circle) {
+  fill: none;
+  stroke: #ffbf00;
+  stroke-width: 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+[data-path='mark'] .bars.under {
+  stroke: #10181d;
+  stroke-width: 9;
+}
+[data-path='mark'] .zone {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+}
+[data-path='mark'] .zone.under {
+  stroke: #10181d;
+  stroke-width: 4;
+  stroke-dasharray: none;
+  opacity: 0.35;
+}
+[data-path='mark'] circle {
+  stroke-width: 3;
+  stroke-dasharray: 5 5;
+}
+[data-path='mark'] circle.under {
+  stroke: #10181d;
+  stroke-width: 6;
+  stroke-dasharray: none;
+}
+/* the handle that turns the bars */
+.markbead {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+.markbead::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffbf00;
+  box-shadow:
+    0 0 0 2px #10181d,
+    0 0 0 4px #fff;
+}
+.markbead .mvs {
+  grid-area: 1 / 1;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  color: #16212a;
+}
+.markbead.on {
+  cursor: grabbing;
+}
+.markbead.on::before {
+  box-shadow:
+    0 0 0 2px #10181d,
+    0 0 0 4px #fff,
+    0 0 0 9px rgba(255, 191, 0, 0.45);
+}
+/* The button that is held is as wide as its longest words, and stands apart from its neighbors. */
+.grab {
+  flex: none;
+  display: grid;
+  align-items: center;
+  height: var(--ctl);
+  margin: 0 8px 0 12px;
+  padding: 0 14px;
+  border: 1px solid #16212a;
+  border-radius: 6px;
+  background: #ffbf00;
+  color: #16212a;
+  font-size: var(--fs);
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.grab span {
+  grid-area: 1 / 1;
+}
+.grab .sizer {
+  visibility: hidden;
+}
+.grab.on {
+  background: #fff;
+  box-shadow: inset 0 0 0 3px #ffbf00;
+}
+.grab.off {
+  border-color: #ffffff80;
+  background: var(--dark);
+  color: #d5dde1;
+}
+@media (max-width: 380px) {
+  .grab {
+    margin: 0 4px 0 12px;
+    padding: 0 6px;
+    font-size: var(--fs-s);
+  }
+}
+/* What gives way where the row has no room for all stands behind the three dots, but for posture and speed: they are back
+ with the end of picking up. */
+.tools :is(.shots, .groups) {
+  display: contents;
+}
+.tools:not([data-tight='0']) .groups,
+.tools:is([data-tight='2'], [data-tight='3']) .shots,
+.tools[data-tight='3'] :is(.posture, .speed) {
+  display: none;
+}

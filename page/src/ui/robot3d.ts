@@ -4,14 +4,14 @@
 import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import {
-  aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, landing, lead, standing, tipOf,
+  aimAt, type Aim, type Angles, type Around, chain, DEG, type Hand, handOf, landing, lead, leans, standing, tipOf,
 } from '../robot/hand.ts'; // prettier-ignore
 import {
   dragged, type Eye, FIRST, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
 } from '../robot/model.ts'; // prettier-ignore
 import { angle } from '../robot/moves.ts';
 import { Clock, LAG, Play, READ } from '../robot/play.ts';
-import { inward, outward, type Shape, type Vec } from '../robot/shape.ts';
+import { inward, outward, place as placed, type Shape, type Vec } from '../robot/shape.ts';
 import { jointTitle, lower } from '../robot/words.ts';
 import { type Color, type Colors, draw, FRONT, type Paint } from './scene.ts';
 
@@ -46,8 +46,15 @@ export interface Tells {
   /** returns what the part is called, which shows beside the mouse */
   point?: (part: Part | undefined) => string | undefined;
   press?: (part: Part | undefined) => void;
+  /** how far the hand is tilted from where its arc has it, in an arm that stands so */
+  pointing: (arm: Angles) => number;
   /** returns false when the robot cannot be led now: that ends it */
   lead?: (to: Led, by: PointerEvent, first: boolean) => boolean;
+  /**
+   * The bead on the ring turns the wrist, the bead on the arc tilts the hand about the point between its jaws: to this
+   * angle, in radians. Returns false when the robot cannot be led now: that ends it.
+   */
+  turn?: (to: { what: Turns; to: number }, by: PointerEvent, first: boolean) => boolean;
   /** the finger that led the hand is up, or was taken away: the arm stops where it is */
   let?: (by: PointerEvent) => void;
   refused?: (why: string) => void;
@@ -57,8 +64,11 @@ export interface Tells {
   lost: () => void;
 }
 
+type Turns = 'wrist' | 'tilt';
+const ROUND = 0.055; // meters from the point between the jaws to the ring that turns the wrist: outside the open jaws
+const AROUND = 36; // pixels, at least, from that point to the ring as it is seen: ball and bead are then a finger apart
 const PAST = 0.03; // meters from the tip of the gripper to the handle, so that the handle hides nothing
-const BESIDE = 30; // pixels, at least, from the tip to the middle of the handle: in a small picture 0.03 m is nothing
+const BESIDE = 40; // pixels, at least, from the tip to the middle of the handle: in a small picture 0.03 m is nothing
 const INSIDE = 30; // pixels that the middle of the handle keeps from every edge of the picture
 /** Degrees from the hand's own line to where the handle stands: beside the hand, where there is no room ahead of it. */
 const SIDES = [0, 45, -45, 90, -90, 135, -135, 180];
@@ -94,11 +104,15 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   ahead.hidden = true; // until the robot is drawn
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   lines.setAttribute('class', 'handlines');
-  lines.innerHTML = '<path class="drop"/><path class="jaws"/><path class="tether"/><path class="stem"/>';
-  const [drop, jaws, tether, stem] = lines.children;
+  lines.innerHTML = '<path class="drop"/><path class="jaws"/><path class="tether"/><path class="stem"/><path class="ring"/><path class="arc"/>'; // prettier-ignore
+  const [drop, jaws, tether, stem, round, bow] = lines.children;
   host.append(lines);
   const grip = put(host, 'div', 'handgrip');
   grip.setAttribute('role', 'img');
+  const beads = { wrist: put(host, 'div', 'handbead wrist'), tilt: put(host, 'div', 'handbead tilt') };
+  beads.wrist.setAttribute('aria-label', 'Wrist turn');
+  beads.tilt.setAttribute('aria-label', 'Hand tilt');
+  for (const bead of Object.values(beads)) bead.setAttribute('role', 'img');
   const picture = draw(stage, tells.lost);
 
   let shows: Shows | undefined;
@@ -125,8 +139,10 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   let hidden = false;
   /** the fingers that turn the picture; a second one enlarges it */
   const turns = new Map<number, { x: number; y: number; far: boolean }>();
-  /** the one that leads the hand. `off`: from it to the tip. `f`: where the hand points */
-  let led: { by: PointerEvent; off: Vec; at: Vec; f: number; q: Angles; way: Angles[]; to: string; why: string; around: Around } | undefined; // prettier-ignore
+  /** the one that leads the hand. `off`: from it to the tip. `trim`: how far the hand is tilted from its arc */
+  let led: { by: PointerEvent; off: Vec; at: Vec; trim: number; q: Angles; way: Angles[]; to: string; why: string; around: Around } | undefined; // prettier-ignore
+  /** the one on a bead, and the angle it asks for */
+  let turning: { by: PointerEvent; what: Turns; to: number; off: [number, number] } | undefined;
   let frame = 0;
 
   const eyeNow = () => own ?? first;
@@ -187,6 +203,62 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       (shows?.info.joints ?? []).map((j) => [j.name, angle(shows?.info as RobotInfo, state, j.name) ?? 0]),
     );
 
+  /**
+   * The ring round the hand, on which a bead turns the wrist, and the arc through the wrist, on which a bead tilts the hand
+   * about the point between its jaws: every angle that can be asked for with its place, in the axes of the picture.
+   */
+  let known: { of: string; ring: [number, Vec][]; arc: [number, Vec][]; middle: Vec; wrist: number; tilt: number } | undefined; // prettier-ignore
+  const handles = () => {
+    const { shape, info } = shows ?? {};
+    const arm = hand;
+    if (!arm || !drawn || !model || !shape || !info || shows?.hand === undefined) return undefined;
+    const q = led?.q ?? armNow(drawn);
+    const names = [arm.yaw, ...arm.tilts, arm.roll ?? ''];
+    const of = JSON.stringify([names.map((n) => (q[n] ?? 0).toFixed(3)), model.body]);
+    if (known?.of === of) return known;
+    const c = chain(arm, q);
+    const yaw = q[arm.yaw] ?? 0;
+    const seen = (r: number, z: number, aside: Vec = [0, 0, 0]): Vec =>
+      outward((model as Model).body, [arm.x + r * Math.cos(yaw) + aside[0], arm.y + r * Math.sin(yaw) + aside[1], z + aside[2]]); // prettier-ignore
+    // the line from jaw to jaw as the wrist has it now, and a quarter turn on: between them lies every other turn
+    const link = shape.joints.find((j) => j.name === arm.roll)?.child ?? '';
+    const jawAt = (roll: number): Vec | undefined => {
+      const palm = placed(shape, { ...q, [arm.roll ?? '']: roll }).get(link);
+      return palm && (outward(palm, [0, 1, 0]).map((v, k) => v - (palm.at[k] ?? 0)) as Vec);
+    };
+    const wrist = q[arm.roll ?? ''] ?? 0;
+    const [a, b] = [jawAt(wrist), jawAt(wrist + Math.PI / 2)];
+    const [low, high] = arm.limits[arm.roll ?? ''] ?? [0, 0];
+    const ringed: [number, Vec][] = [];
+    if (a && b && arm.roll)
+      for (let roll = low; roll <= high + 1e-6; roll += Math.min(3 * DEG, Math.max(1e-3, high - low))) {
+        const [cos, sin] = [Math.cos(roll - wrist), Math.sin(roll - wrist)];
+        ringed.push([roll, seen(c.tip.r, c.tip.z, [0, 1, 2].map((k) => ROUND * ((a[k] ?? 0) * cos + (b[k] ?? 0) * sin)) as Vec)]); // prettier-ignore
+      }
+    const around = standing(shape, info, q);
+    const [least, most] = around ? leans(arm, q, around) : [c.f, c.f];
+    const long = arm.parts[2];
+    const arced: [number, Vec][] = [];
+    for (let f = least; f <= most + 1e-6; f += 2 * DEG) arced.push([f, seen(c.tip.r - long * Math.sin(f), c.tip.z - long * Math.cos(f))]); // prettier-ignore
+    known = { of, ring: ringed, arc: arced, middle: seen(c.tip.r, c.tip.z), wrist, tilt: c.f };
+    return known;
+  };
+  type Seen = [angle: number, at: readonly [number, number]][];
+  /** The same in the pixels of the picture. The ring is never smaller than a finger can lead a bead round it. */
+  const tracks = () => {
+    const all = handles();
+    if (!all) return undefined;
+    const flat = (track: [number, Vec][]): Seen => track.flatMap(([angle, p]) => { const at = pixels(p); return at ? [[angle, at] as Seen[number]] : []; }); // prettier-ignore
+    const [middle, ring] = [pixels(all.middle), flat(all.ring)];
+    const far = Math.max(1, ...ring.map(([, p]) => Math.hypot(p[0] - (middle?.[0] ?? 0), p[1] - (middle?.[1] ?? 0))));
+    const more = middle ? Math.max(1, AROUND / far) : 1;
+    const grown: Seen = ring.map(([angle, p]) => [angle, [(middle?.[0] ?? 0) + (p[0] - (middle?.[0] ?? 0)) * more, (middle?.[1] ?? 0) + (p[1] - (middle?.[1] ?? 0)) * more]]); // prettier-ignore
+    return { wrist: { is: all.wrist, track: grown }, tilt: { is: all.tilt, track: flat(all.arc) } };
+  };
+  /** The place of an angle on the ring or the arc: the nearest one that can be asked for. */
+  const onTrack = (track: Seen, angle: number) =>
+    track.reduce<Seen[number] | undefined>((best, now) => (!best || Math.abs(now[0] - angle) < Math.abs(best[0] - angle) ? now : best), undefined)?.[1]; // prettier-ignore
+
   /** The arm as it will stand: what of the model is elsewhere than now. */
   const ghostOf = (q: Angles): Part[] => {
     if (!shows?.shape || !drawn || !model) return [];
@@ -208,7 +280,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     const eye = eyeNow();
     stage.hidden = !model;
     if (!shows || !model || !eye) {
-      for (const el of [ahead, grip]) el.hidden = true;
+      for (const el of [ahead, grip, beads.wrist, beads.tilt]) el.hidden = true;
       lines.style.display = 'none';
       return;
     }
@@ -223,7 +295,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       model, eye, colors: shows.colors, gone: drawn?.moved, through: hidden && !led, bare: small, barred: !!why,
       paintOf: (part) => (why && !part.servo && bars(info, why, part) ? 'mark' : paintOf(part)),
       outlined: [...new Set([mine, pointed].flatMap((p) => p ?? []))],
-      ghost: led ? ghostOf(led.q) : [],
+      ghost: led ? ghostOf(led.q) : turning?.what === 'wrist' && hand?.roll && drawn ? ghostOf({ ...armNow(drawn), [hand.roll]: turning.to }) : [],
     }); // prettier-ignore
     const front = model.floor && !small && seenAt(eye, wide, [FRONT, 0, 0]);
     place(ahead, front && Math.max(...front.map(Math.abs)) < 0.96 ? pixels([FRONT, 0, 0]) : undefined);
@@ -235,12 +307,26 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     grip.classList.toggle('on', !!led);
     grip.classList.toggle('barred', !!why);
     grip.setAttribute('aria-label', shows.hand ? `Hand handle: ${shows.hand}` : 'Hand handle');
+    grip.classList.toggle('faint', !!turning);
     const path = (points: (readonly [number, number] | undefined)[]) =>
       points.flatMap((p, i) => (p ? [`${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`] : [])).join('');
+    // the ring and the arc with their beads. A bead that is held stands where it was put; the robot's part follows it
+    const both = tracks();
+    for (const what of ['wrist', 'tilt'] as const) {
+      const { track = [], is = 0 } = both?.[what] ?? {};
+      const [line, bead] = [what === 'wrist' ? round : bow, beads[what]];
+      const at = track.length > 1 && held?.at ? onTrack(track, turning?.what === what ? turning.to : is) : undefined;
+      line?.setAttribute('d', at ? path(track.map(([, p]) => p)) : '');
+      place(bead, at);
+      bead.classList.toggle('off', !!shows.hand);
+      bead.classList.toggle('on', turning?.what === what);
+      bead.classList.toggle('faint', !!led || (!!turning && turning.what !== what));
+    }
     lines.style.display = held?.at ? '' : 'none';
     stem?.setAttribute('d', held?.at && held.end ? path([held.end, held.at]) : '');
     if (!led || !tip) {
       for (const line of [drop, jaws, tether]) line?.setAttribute('d', '');
+      lines.classList.remove('barred');
       return;
     }
     // how high the hand is, and where over the floor: the picture alone does not show how far away a thing is
@@ -267,8 +353,9 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (!led || !hand || !model) return false;
     const [began, aim] = [performance.now(), aimAt(hand, led.q, inward(model.body, led.at))];
     while (far(led.q, aim) > 0.002) {
-      const next = lead(hand, title, led.q, aim, led.f, led.around, 0.1);
-      if (far(next.q, aim) > far(led.q, aim) - 1e-4) {
+      const next = lead(hand, title, led.q, aim, led.trim, led.around, 0.1);
+      // on its way round something it may go away from the finger for a while: it is there when it goes no farther
+      if (Object.keys(next.q).every((n) => Math.abs((next.q[n] ?? 0) - (led?.q[n] ?? 0)) < 1e-4)) {
         led.why = next.why || 'Arm at full reach';
         return false;
       }
@@ -454,7 +541,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     }
     grip.setPointerCapture(e.pointerId);
     holds();
-    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, f: chain(hand, q).f, q, way: [q], to: '', why: '', around }; // prettier-ignore
+    led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, trim: tells.pointing(q), q, way: [q], to: '', why: '', around }; // prettier-ignore
     keeps = true;
     point(undefined);
     tellLed(true);
@@ -478,6 +565,54 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     again();
   }
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) grip.addEventListener(kind, end);
+
+  // ---------------------------------------------------------------- turning the wrist, tilting the hand
+
+  /** The angle whose place on its track is nearest to the finger, no farther round than a finger goes in one move. */
+  const turnTo = (e: PointerEvent, first: boolean) => {
+    const { track = [], is = 0 } = (turning && tracks()?.[turning.what]) ?? {};
+    if (!turning || !track.length) return;
+    const r = stage.getBoundingClientRect();
+    // a finger that only lands on a bead asks for nothing: it leads the bead from where it took it
+    const bead = onTrack(track, is);
+    if (first && bead) turning.off = [e.clientX - r.left - bead[0], e.clientY - r.top - bead[1]];
+    const was = Number.isNaN(turning.to) ? is : turning.to;
+    const finger = [e.clientX - r.left - turning.off[0], e.clientY - r.top - turning.off[1]] as const;
+    let best: [number, number] | undefined;
+    for (const [angle, at] of track) {
+      if (Math.abs(angle - was) > 75 * DEG) continue;
+      const far = Math.hypot(at[0] - finger[0], at[1] - finger[1]);
+      if (!best || far < best[1]) best = [angle, far];
+    }
+    if (!best) return;
+    turning = { ...turning, by: e, to: best[0] };
+    if (tells.turn?.({ what: turning.what, to: best[0] }, e, first) === false) endTurn(e);
+    again();
+  };
+  function endTurn(e: PointerEvent) {
+    if (turning?.by.pointerId !== e.pointerId) return;
+    turning = undefined;
+    tells.let?.(e);
+    again();
+  }
+  for (const what of ['wrist', 'tilt'] as const) {
+    const bead = beads[what];
+    bead.addEventListener('pointerdown', (e) => {
+      if (e.button || led || turning) return;
+      e.preventDefault();
+      if (shows?.hand) tells.refused?.(shows.hand);
+      if (shows?.hand !== '') return;
+      bead.setPointerCapture(e.pointerId);
+      turning = { by: e, what, to: NaN, off: [0, 0] };
+      point(undefined);
+      turnTo(e, true);
+    });
+    bead.addEventListener('pointermove', (e) => {
+      if (turning?.by.pointerId === e.pointerId) turnTo(e, false);
+    });
+    for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      bead.addEventListener(kind, endTurn);
+  }
 
   const watch = new ResizeObserver(() => {
     if (!host.clientHeight || !host.clientWidth) return; // hidden
@@ -517,6 +652,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
         }
       }
       if (led && (shows.hand !== '' || !state)) end(led.by);
+      if (turning && (shows.hand !== '' || !state)) endTurn(turning.by);
       if (!first) fit();
       const looks = (['colors', 'paintOf', 'chosen', 'hand', 'small', 'points'] as const).every((k) => was?.[k] === shows?.[k]); // prettier-ignore
       if (moved || !looks) again();
@@ -526,10 +662,10 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     zoom: (times: number) => look((eye, first) => nearer(eye, times, first)),
     /** From this side, wherever the eye was: radians round the robot, 0 is straight ahead of it, and above the floor. */
     from: (around: number, above: number) => look((eye) => turned({ ...eye, around, above: 0 }, 0, above)),
-    /** Back to the first view, fitted to the robot as it is now. */
+    /** Back to the first view: fitted to the robot as it is now, and in a small panel the very one it had. */
     reset: () => {
       own = undefined;
-      fit();
+      if (!shows?.small) fit();
       tells.drawn?.(model, first);
       again();
     },
@@ -538,7 +674,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       clearTimeout(back);
       watch.disconnect();
       picture.end();
-      for (const el of [stage, ahead, lines, grip]) el.remove();
+      for (const el of [stage, ahead, lines, grip, beads.wrist, beads.tilt]) el.remove();
     },
   };
 }

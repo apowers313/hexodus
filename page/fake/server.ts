@@ -11,6 +11,8 @@ import type {
   Calibration,
   CheckReport,
   ErrorDetail,
+  LogLine,
+  LogLines,
   MediaFile,
   Meters,
   RecordingState,
@@ -103,6 +105,11 @@ export class FakeServer {
     t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
   }; // prettier-ignore
+  /** what its programs wrote, newest first; left out: what a robot writes at its start. And how often somebody asked */
+  log: LogLine[] | undefined;
+  logAsked = 0;
+  /** the robot's system is older than this question */
+  logFails = '';
   /** the robot reaches the page with the releases */
   /** what comes of looking for an update; empty: it works */
   lookFails: { error?: string; message?: string } = {};
@@ -680,6 +687,8 @@ export class FakeServer {
         return this.settings();
       case 'GET check':
         return this.check();
+      case 'GET logs/lines':
+        return this.logLines(new URL(request.url ?? '/', 'http://x').searchParams);
       case 'GET logs':
         return 'Log of a robot that is only a program.\n';
       case 'POST settings/battery-warning':
@@ -881,6 +890,35 @@ export class FakeServer {
         })),
       ],
     };
+  }
+  private logLines(asks: URLSearchParams): LogLines {
+    this.logAsked++;
+    if (this.logFails) throw new Wrong('needs_host', this.logFails);
+    const [count, before, part] = [Number(asks.get('lines') ?? 200), asks.get('before') ?? '~', asks.get('part')];
+    this.log ??= this.started();
+    const older = this.log.filter((l) => l.time < before && (!part || l.part === part));
+    const lines = older.slice(0, count);
+    return { lines, ...(older.length > count && { before: lines.at(-1)?.time }) };
+  }
+  /** What a robot wrote since its start, 40 s ago. */
+  private started(): LogLine[] {
+    const at = (ms: number) => `${new Date(this.clock.date().getTime() - 40_000 + ms).toISOString().slice(0, -1)}000Z`;
+    const board = this.robot.status !== 'not_known';
+    const unknown = ['supply', 'joints', 'tilt', 'battery'];
+    const wrote: [LogLine['part'], string, LogLine['result']?][] = [
+      ['system', 'The setup file was applied.'], ['system', 'Finished rospider-settings.service - Robot: check and join the settings.'],
+      ['safety', board ? 'the control board answers' : 'the control board is silent; its port is opened again, once'],
+      ['camera', 'rospider-camera 0.1.3: aurora930, waiting for readers'], ['lidar', 'lidar: /dev/rospider/lidar is open'],
+      ['recorder', 'recorder: Recording goes on'], ['walking', 'motion: Connected to the guard'], ['website', 'Ready: /run/rospider/web/api.sock'],
+      ['website', 'Connected to the guard'],
+      ...this.check().items.map((i): [LogLine['part'], string, LogLine['result']] =>
+        board || !unknown.concat('board').includes(i.name) ? ['system', `${i.title}: ${i.text}`, i.ok ? 'ok' : 'wrong']
+        : i.name === 'board' ? ['system', 'Control board: Control board not responding. Turn on the robot\'s power and check the USB cable of the control board.', 'wrong']
+        : ['system', `${i.title}: Unknown while the control board is not responding.`, 'not_checked']),
+      ['wifi', 'The Wi-Fi was tried: joined.'], ['lidar', 'lidar: no whole turn for 2 s (packets: 1204 good, 3 damaged)'],
+      ['website', 'Warning: A sign-in from 192.0.2.7 had a wrong password'],
+    ]; // prettier-ignore
+    return wrote.map(([part, text, result], i) => ({ time: at(i * 700), part, text, ...(result && { result }) })).reverse(); // prettier-ignore
   }
   private check(): CheckReport {
     const items: [string, string, string][] = [

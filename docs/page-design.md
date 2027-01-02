@@ -717,9 +717,9 @@ While the robot can be driven, nothing lies over the middle of the picture.
 **The panels.** Each can be closed, resized and moved to the other top corner; the computer keeps how they were left. Closed, a small
 button stays in its corner; that of the map keeps the distance of the nearest thing.
 
-- Three icons stand in the title: a frame in a frame resizes, one arrow toward the other side moves, a cross closes. The lower inner
-  corner resizes too, and the title can be dragged. Of two in one corner the one that was resized last gets its height, and the other what is left. All three are there at every width: the title is cut before an icon is, and under a finger no panel
-  is narrower than 148. A size that would be as wide as the present one is passed over.
+- The title is a little lighter than the panel, as a thing to take hold of: dragged, it moves the panel, which never leaves the picture on the way, so it never lies over STOP. The lower inner corner resizes to any size
+  between a smallest, 120 x 88 under a finger, and the room there is. Its stripes are 12 wide; what takes a finger is 44, a mouse 24. A cross closes. No other button stands there but the way to the screen Robot.
+- Title and corner are reached with Tab and take the arrow keys, which drive nothing meanwhile; a screen reader calls them "Position of the map" and "Size of the map". Of two in one corner the one that was resized last gets its height, and the other what is left.
 - When the other corner is taken and has no room for two, the panels change places, and the one that was moved stays in sight.
 - On a phone both start closed, and upright one shows at a time. While a group is open on a phone held sideways they wait.
 - A panel never shares a pixel with a joystick or its name, and ends 8 above whatever takes a touch.
@@ -782,41 +782,60 @@ cannot be reached, never is: on Home that line has no "Details", because the car
 ### 9.3 The controls of Home
 
 **The joysticks** are shown first. The large pair moves the robot, the small pair above it the arm. One rule holds for both:
-the left one moves across the floor, the right one in height, and turns the robot or works the gripper.
+the left one moves ahead and aside or looks around, the right one does one of its two things at a time.
 
 | Joystick | Up, down | Left, right |
 |---|---|---|
 | Walk | walk ahead, back | step left, right |
 | Turn, height | raise, lower the body | turn left, right |
-| Arm: reach, turn | hand out, in | turn the arm left, right |
-| Arm: height, grip | hand up, down | open, close the gripper |
+| Camera | the camera tilts up, down (`limb_wrist`) | the arm turns left, right (`limb_yaw`) |
+| Shoulder, elbow | the shoulder leans forward, back (`limb_shoulder`) | the elbow folds in, stretches out until it is straight (`limb_elbow`) |
+
+What each does stands in one table, `sticksOf` in `page/src/ui/controls.ts`. Each way of the small pair turns one servo and no other.
+The hand as a whole, out and in, up and down, is led by the keys, by the buttons of the panel "Arm and gripper" and by its handle in the drawing.
+While a small joystick is pushed straight to one side its name says what it does, such as "Camera up" or "Elbow: fold in".
 
 - The middle is where the thumb lands, and the ring is drawn there. So a touch alone moves nothing, and within 11 pixels
-  nothing does: a thumb rolls as it settles. Pushed farther is faster, up to the chosen speed.
+  nothing does: a thumb rolls as it settles. Pushed farther is faster: very slow near
+  the middle, the full speed at the rim and beyond it (`curve` in `page/src/ui/stick.tsx`). The chosen speed has no say in it; every walk still begins slowly.
+  An amber band round the ring fills from the top with how fast it goes: half at most backward and with the hand near the floor, and empty at an end.
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
-- **To take something from the floor**: "Reach down" (key =) brings the hand over the floor ahead and opens the gripper on the way,
-  unless it holds something; then the left small joystick brings it over the thing, and the right one lowers it, closes it and lifts. Two amber lines in the camera picture show where the
-  jaws will come down; on a phone the panel of the arm closes by itself, and sideways the picture moves up until it ends above the
-  row, so that nothing covers them. Led down, the hand keeps its direction
-  until the floor stops it. The arm turns aside no faster than the hand moves out and in.
-- The gripper moves while its joystick is pushed, and may do so while the arm is on its way. An arm without a gripper has
-  the turn of its wrist on that joystick.
+- Led down, the hand keeps its direction until the floor stops it. The arm turns aside no faster than the hand moves out and in.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
-- Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way, and the group "Arm"
-  has all its buttons. While a joystick is held nothing is laid out anew.
+- Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way; the group "Arm"
+  has all its buttons at every size. While a joystick is held nothing is laid out anew.
 - While the robot cannot be driven the joysticks are away. One that is still held afterward does nothing until it is pushed anew.
+
+**To take something from the floor**: "Pick up from the floor" (key P), the sign with two bars, makes the camera look down. The whole
+picture stands above the row, the panels wait, and the row has one wide button that is held.
+
+- Two amber bars show where the jaws will come down, and a dotted line the edge of what the hand reaches. A press on the thing puts the
+  bars there; the round handle turns them. Neither moves the robot. Where the hand cannot come down a ring stands in place of the bars.
+- **The held button** (key B) says what it will do: "Hold to grab", "Hold to put down", "Hold to step closer", or why it can do nothing.
+  Held, it says "Let go". To grab, the hand goes over the place, straight down, closes, and lifts. To put down, it lifts first, comes
+  from above, and opens on the floor, or 1 cm above what it touched before.
+- Hand and legs stop when it is let go, and with a second finger anywhere, another tab or window, a video that pauses, a lost connection
+  and STOP. Held again, it goes on from there.
+- It claims only what the servos tell: "Holding", "Nothing taken", "Gripper opened. Check where it lies".
+  Where something keeps the jaws open and the robot does not say that it holds, they close once more, and then it says "Look whether it was taken" and keeps them closed.
+- While something is held, the gripper sign in the row does not open the gripper; the panel of the arm does. The picking-up sign stands between it and
+  the held button, so that a slip of the thumb drops nothing.
+- The bars are drawn from the angles of the servos and the height of the body, not from what the picture shows, and the bending of the
+  lens is left out. What must be measured first at the real robot stands in [later.md](later.md).
 
 **The row** at the bottom stays in every state and is one row at every size. Nothing else stands in the picture there. It has a sign for each
 thing, all of one family, with a name for screen readers and a tip on hovering and on keyboard focus:
 
 1. the posture: the robot as it is, lying or standing, and lit while it stands. One press stands it up or lays it down. Meanwhile it turns, and answers no
    press. Its name and tip are "Stand up" or "Lie down". What bars it is said in the short note.
-2. the speed: three arrows, as many lit as the step that is chosen. A press goes one step on, after Fast comes Slow. A note names the step.
-3. photo, 4. video. While a video is recorded its sign is a red square that ends it.
-5. the body and 6. the arm with the gripper and the stored positions: each opens its panel just above the row, one at a time. It stays open while it is
+2. with the keys only, the speed: three arrows, as many lit as the step that is chosen. A press goes one step on, after Fast comes Slow. A note names the step.
+3. the gripper: open or close it. 4. picking up from the floor, as above; then the held button stands beside it.
+5. photo, 6. video. While a video is recorded its sign is a red square that ends it.
+7. the body and 8. the arm with the gripper and the stored positions: each opens its panel just above the row, one at a time. It stays open while it is
    used, and its sign, or the cross, closes it. It never lies over STOP or a joystick.
-7. the three dots: Joysticks or Keyboard, the length of a video (until stopped, 1, 5 or 30 minutes), the speed as the robot measures it, the keyboard
-   shortcuts, Install app as long as the browser offers it, and full screen. This computer keeps the first two. Below 360 wide photo and video stand there too.
+9. the three dots: Joysticks or Keyboard, the length of a video (until stopped, 1, 5 or 30 minutes), the speed as the robot measures it, the keyboard
+   shortcuts, Install app as long as the browser offers it, and full screen. This computer keeps the first two. Where the row is too short for all, body and arm stand there, then photo
+   and video too. While picking up on a narrow phone posture and speed wait.
 
 Each is 44 under a finger and 36 with a mouse.  **Settings**, **This device** puts the walk
 joystick at the right, or hides the arm's.
@@ -832,6 +851,7 @@ them in four tables.
 | Y H, I K, J L | hand up and down, out and in; turn the arm left and right |
 | T G, U O | tilt the hand up and down; turn the wrist left and right |
 | N M, X | open and close the gripper; level the body |
+| P, B | look at the floor to pick up; held: grab, put down or step closer |
 | 7 8 9 0 - = | the stored positions, in the order of the robot's description |
 | Shift | fast while held |
 | Esc, Space | STOP |
@@ -880,7 +900,7 @@ them in four tables.
   not know yet where the floor is.
 - **When the robot cannot walk**, the next step says what to do (9.1). The controls never take control by themselves.
 - **Speed** (Slow, Normal, Fast) is one button with three steps: a press goes one step on, when the finger is let go on it.
-  It is a choice of the moment, not a stored setting, and holds for walking and for the arm. A higher one that is chosen during a walk counts from the next push on,
+  It is a choice of the moment, not a stored setting, and holds for the keys and their buttons, for walking and for the arm. The joysticks have none. A higher one that is chosen during a walk counts from the next push on,
   so the robot never becomes faster by itself: "Fast from the next push". A lower one counts at once.
 - At least 4 pixels of dead space lie between any two controls that move while pressed.
 - When the safety program slows or refuses a command, a short note says why, with the limit.
@@ -1014,13 +1034,13 @@ One screen, one list. Purpose: what needs a person now, and what happened.
 
 ```
 --------------------------------------------------------------------------------------------
- Logs  (Active faults 1)  Faults  Stops  Movements  All      [Download logs (7 days)]
+ Logs  (Active faults 1)  Faults  Stops  Movements  All   Part [All v] [Download logs (7 days)]
 --------------------------------------------------------------------------------------------
  Time      Kind         From    Event                       State | Left front knee overheated
  18:21:40  ! Warning    Robot   Left front knee overheated  Active| What the robot did
  18:08:51  > Movement   Laptop  Walked forward 1.2 m              |  The robot lay down to ...
  17:47:20  o Stop       Robot   Stopped: a joint was blocked      | Level            Warning
- Older entries: stops only                                        | Active since     18:21:40
+ 17:47:02  i Lidar      Robot   lidar: no whole turn for 2 s      | Active since     18:21:40
                                                                   | ...     View servo >
 --------------------------------------------------------------------------------------------
 ```
@@ -1032,7 +1052,13 @@ One screen, one list. Purpose: what needs a person now, and what happened.
 - One cause gives one entry: a pulled servo cable is one fault, not 24. Two presses on Stop are one line until the stop is cleared.
 - A fault stays active while its cause lasts, then says until when. There is nothing to acknowledge. A Caution ends 5 C or 0.2 V past the
   value that raised it, so that it does not flicker.
-- The list counts from when the website was opened, apart from stops, and its last row says so. The logs that can be downloaded hold 7 days.
+- Faults and movements count from when the website was opened, and the last row says so. Stops and what the robot's programs wrote are older,
+  and the logs that can be downloaded hold all of the last 7 days.
+- **What the robot's programs wrote** stands among the rest under All, and alone under its part: Camera, Lidar, Walking, Safety program, Website,
+  Recorder, Wi-Fi, System. The list Part chooses one. System has the lines of the system check, with OK, Failed or Not checked, and what
+  belongs to no other part. A line is shown as the program wrote it. 200 come at once, **Show older** brings more. The page asks again every
+  30 s, only while All or a part is open and in sight, and no more once older lines were asked for: nothing moves under a reader.
+- None of this needs the control board. An older host system cannot give the lines; then the screen says so and the download goes on.
 - A movement cannot be repeated from here. An old "Stopped" is not shown while a new Stop is on its way.
 
 ### 9.12 Settings
@@ -1232,10 +1258,10 @@ part with its value, and a mark on whatever is wrong.
 Two presses, plus the driving, without leaving the screen.
 
 **5. Move the arm and pick something up.**
-1. Home, robot standing. Walk up to the thing and click "Reach down": the arm goes over the floor in front of the robot, with the gripper open.
-2. Bring the two lines in the camera picture over the thing, and lower the hand (H, or the right small joystick down) until it says "The hand is at the floor".
-3. Click "Close gripper", or push that joystick to the right. It ends closed, or when it no longer follows: "Holds something".
-4. Click "Fold".
+1. Home, robot standing. Walk up to the thing and press "Pick up from the floor": the camera looks at the floor in front of the robot.
+2. Press on the thing in the picture. If the button says "Hold to step closer", hold it, and press on the thing again.
+3. Hold "Hold to grab" until it says "Holding".
+4. Press where it shall lie, and hold "Hold to put down". Or press the sign again: the camera looks ahead, and the robot carries the thing.
 
 **6. Take a picture, record a video, keep a recording, fetch them later** (recordings: step 2).
 1. Home, "Take photo": "Photo saved". "Record video", walk about, "Stop recording".
@@ -1445,7 +1471,7 @@ events are shown in the computer's own time.
 | Servo warm | "Left front knee is warm (71 C). Let it cool before walking." |
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
 | Servo hot or battery empty, not lying yet | "The robot lies down to protect it." After a Stop on the way: "Let the robot lie down." |
-| Control board offline | "Control board not responding". "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch: if it stands, it will drop. Then check the USB cable and turn it on again." |
+| Control board offline | "Control board not responding". "The robot can't be moved or stopped from here. That is normal while its power switch is off: the servos have no power then. Lidar, camera and logs work without the control board. Otherwise turn off its power switch before you touch the robot: if it stands, it will drop. Then check the USB cable and turn it on again." The board says nothing in both cases, so the page cannot say which it is; it names only sensors that give data. In the log it is "Control board stopped responding", not "Stopped". |
 | Lidar or camera silent | "Lidar: no data. Check its cable." On every screen, until it sends again. Of a camera the page knows it only after a screen has shown it. |
 | Servo hot, the end of the arm | "Wrist motor overheated (66 C). The arm is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |
@@ -1455,7 +1481,7 @@ events are shown in the computer's own time.
 | A dimmed control, clicked | short note: "The body is at its highest" |
 | A key without its button on this screen | short note: "Walking is on Home" |
 | A press on a "Hold to" button that was too short | short note: "Press and hold" |
-| Shut down | dialog: "Shut down?", or "Lie down and shut down?" when it stands. "To turn it on again, somebody has to be at the robot and use its power switch." [Cancel] [Shut down]. Afterward a page of its own: "Shutting down", "Wait 90 s", then "You can turn off the power switch now", or "The robot did not shut down". After a stop it is dimmed: "Clear the stop first" |
+| Shut down | dialog: "Shut down?", or "Lie down and shut down?" when it stands. "To turn it on again, somebody has to be at the robot and use its power switch." [Cancel] [Shut down]. Afterward a page of its own: "Shutting down", "Wait 90 s", then "Look at the robot's display": when that says "Safe to switch off", the switch may be turned, because a silent robot may still be working; or "The robot did not shut down". After a stop it is dimmed: "Clear the stop first" |
 | The robot's clock is not set | "Time not set"; ages stand in place of times |
 | A recording ended by itself | "Recording ended. The robot's storage is almost full." |
 

@@ -67,6 +67,8 @@ const FLOOR = 0.004;
 const AT_FLOOR = 'The hand is at the floor';
 const KEPT = 0.101; // radians of roll and pitch together that a walk leaves alone; leaning back counts double
 const STRAIGHT = 20 * DEG; // a hand that is led never brings its elbow nearer to straight: out of there, in would swing it up
+const ARC = 80 * DEG; // how far the elbow is bent wherever the hand is led: one arc, that tips about the shoulder as a whole
+const CLEAR = 0.018; // meters to where the arm is refused, the same. The shoulder itself is 20 mm from there
 const LOW = 0.03; // with the hand lower than this over the floor the robot walks slowly
 
 /** The arm of this robot, if it is built as the page can lead it: a base that turns, three joints that tilt, all upright at 0. */
@@ -285,52 +287,89 @@ export function landing(hand: Hand, info: RobotInfo, shape: Shape, q: Angles, bo
   });
 }
 
-/** What the arm would touch, and how deep. */
-export function touches(hand: Hand, q: Angles, around: Around, body: Body = around.body): Map<string, number> {
-  const deepest = new Map<string, number>();
-  const see = (part: string, deep: number) => {
-    if (deep > (deepest.get(part) ?? 0)) deepest.set(part, deep);
-  };
+/** The lines of the legs under this body; kept while nothing stands otherwise. */
+const legsNow = new WeakMap<Around, { body: Body; lines: LegLine[] }>();
+interface LegLine { part: string; k: number; a: Vec; d: Vec; long: number; low: Vec; high: Vec } // prettier-ignore
+function linesOfLegs(hand: Hand, around: Around, body: Body): LegLine[] {
+  const known = legsNow.get(around);
+  if (known?.body === body) return known.lines;
   const lines = hand.legs.flatMap((leg, i) =>
-    legLines(leg, around.feet[i] ?? leg.hip, around.body, body).map(([a, b], k) => {
+    legLines(leg, around.feet[i] ?? leg.hip, around.body, body).map(([a, b], k): LegLine => {
       const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-      return { part: `The hand would hit the ${leg.title}`, k, a, d, long: d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1 };
+      const room = (way: number) =>
+        a.map((v, n) => way * (Math.max(way * v, way * (b[n] ?? 0)) + Math.sqrt(MOST_ROOM))) as Vec;
+      return {
+        part: `The hand would hit the ${leg.title}`,
+        k,
+        a,
+        d,
+        long: d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1,
+        low: room(-1),
+        high: room(1),
+      };
     }),
   );
-  const boxes = hand.boxes.map(({ name, ...box }) => ({ ...box, part: `The hand would hit the ${name}` }));
-  // nothing but the hand is higher; this runs a thousand times for one step of a hand that is barred
-  const top = Math.max(...boxes.map((b) => b.high[2]), ...lines.map((l) => l.a[2] + Math.max(0, l.d[2]) + Math.sqrt(MOST_ROOM)));
+  legsNow.set(around, { body, lines });
+  return lines;
+}
+
+/** What the arm would touch, and how deep; with `wide`, also what it comes nearer to than that. */
+export function touches(hand: Hand, q: Angles, around: Around, body: Body = around.body, wide = 0): Map<string, number> {
+  const deepest = new Map<string, number>();
+  const see = (part: string, deep: number) => {
+    if (deep + wide > (deepest.get(part) ?? 0)) deepest.set(part, deep + wide);
+  };
+  const [corners, points] = [cornersOf(hand, q), pointsOf(hand, q)];
+  // only what the arm can come near to at all: this runs a thousand times for one step of a hand that is barred
+  const [low, high]: [Vec, Vec] = [[9, 9, 9], [-9, -9, -9]];
+  for (const list of [corners, points])
+    for (const p of list)
+      for (const k of [0, 1, 2] as const) {
+        if (p[k] < low[k]) low[k] = p[k];
+        if (p[k] > high[k]) high[k] = p[k];
+      }
+  const meets = (from: Vec, to: Vec) =>
+    ([0, 1, 2] as const).every((k) => to[k] + wide > low[k] && from[k] - wide < high[k]);
+  const thick = Math.sqrt(MOST_ROOM);
+  const lines = linesOfLegs(hand, around, body).filter((l) => meets(l.low, l.high));
+  // nor is the arm clear of a box that it is under
+  const boxes = hand.boxes.flatMap(({ name, low, high }) =>
+    meets([low[0], low[1], -9], high) ? [{ part: `The hand would hit the ${name}`, low, high }] : [],
+  );
+  const most = (thick + wide) ** 2;
+  let lowest = Infinity;
   const floor = (p: Vec) => {
-    see(AT_FLOOR, FLOOR - overFloor(p, body));
+    lowest = Math.min(lowest, overFloor(p, body));
   };
   const solid = (p: Vec, less: number) => {
     for (const { part, low, high } of boxes) {
+      if (p[2] > high[2] + wide) continue;
       const aside = Math.min(p[0] - low[0], high[0] - p[0], p[1] - low[1], high[1] - p[1]);
       see(part, Math.min(aside, p[2] < low[2] ? 0.05 : high[2] - p[2]) - less); // nor from below
     }
   };
   const swing = (p: Vec, room: Room) => {
-    for (const { part, k, a, d, long } of lines) {
+    for (const { part, k, a, d, long, high } of lines) {
+      if (p[2] > high[2] + wide) continue;
       const [x, y, z] = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
       const t = Math.max(0, Math.min(1, (x * d[0] + y * d[1] + z * d[2]) / long));
       const far = (x - t * d[0]) ** 2 + (y - t * d[1]) ** 2 + (z - t * d[2]) ** 2;
-      if (far > MOST_ROOM) continue;
-      const [thick, end] = room[k] ?? [0, 0];
-      see(part, mix(thick, end, t) - Math.sqrt(far));
+      if (far > most) continue;
+      const [from, end] = room[k] ?? [0, 0];
+      see(part, mix(from, end, t) - Math.sqrt(far));
     }
   };
-  for (const p of cornersOf(hand, q)) {
+  for (const p of corners) {
     floor(p);
-    if (p[2] > top) continue;
     solid(p, MARGIN - CORNER_MARGIN);
     swing(p, CORNER_ROOM);
   }
-  for (const p of pointsOf(hand, q)) {
+  for (const p of points) {
     floor(p);
-    if (p[2] > top) continue;
     solid(p, 0);
     swing(p, LEG_ROOM);
   }
+  see(AT_FLOOR, FLOOR - lowest);
   return deepest;
 } // prettier-ignore
 const TOUCH = /^The hand (would hit|is at)/;
@@ -365,47 +404,79 @@ export interface Next {
   why?: string;
 }
 const near = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-/** One small step of the hand, pointing along f if it can. */
-function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step: Point, f: number, around: Around, dt: number): Next {
+/**
+ * Where the hand points by itself with its tip at r, z: the elbow keeps its bend and the wrist is over the line from the
+ * shoulder to the tip, so the hand comes down from above, as from a crane. Only where that bend does not reach does the
+ * elbow open, and only right at the shoulder does it close.
+ */
+export function arc(hand: Hand, r: number, z: number, side = 1): number {
+  const [l1, l2, l3] = hand.parts;
+  const span = (bend: number) => Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(bend)); // shoulder to wrist
+  const far = Math.max(1e-6, Math.hypot(r, z - hand.z));
+  const most = Math.max(...(hand.limits[hand.tilts[1]] ?? [0, 0]).map(Math.abs));
+  const long = between(between(span(ARC), [Math.abs(far - l3), far + l3]), [span(most), l1 + l2]);
+  const over = Math.acos(between((far * far + long * long - l3 * l3) / (2 * far * long), [-1, 1]));
+  const at = Math.atan2(r, z - hand.z) - side * over;
+  const f = Math.atan2(r - long * Math.sin(at), z - hand.z - long * Math.cos(at));
+  return f < -Math.PI / 2 ? f + 2 * Math.PI : f; // down and a little inward is more than 180, not less than -180
+}
+/** A bent elbow stays on its side; a straight one bends up, whichever way the hand is led. */
+const sideOf = (elbow: number) => (elbow < -STRAIGHT ? -1 : 1);
+/**
+ * How far a posture is from the one that is asked for, and how close the arm comes to body or legs. Each counts the more the
+ * worse it is, so the hand turns away from f only as far as the room needs it, and back when it no longer does.
+ */
+function strain(hand: Hand, q: Angles, f: number, side: number, around: Around): number {
+  const c = chain(hand, q);
+  const close = [...touches(hand, q, around, around.body, CLEAR)].map(([part, deep]) => (part === AT_FLOOR ? 0 : deep));
+  // elbow or wrist under the line from the shoulder to the tip: an arm that leaves Straight up so would fold the wrong way
+  const under = near(c.f - Math.atan2(c.tip.r, c.tip.z - hand.z)) * side < -1e-6;
+  const wrong = (side * (c.f2 - c.f1) < 0 ? 4 : 0) + (under ? 0.1 : 0);
+  return near(c.f - f) ** 2 + (Math.max(0, ...close) / CLEAR) ** 2 + wrong;
+}
+/** One small step of the hand, in the posture with the least strain. `firm`: somebody tilts it, and it points along f if it can. */
+function handStep(hand: Hand, title: (joint: string) => string, q: Angles, step: Point, f: number, around: Around, dt: number, firm = false): Next {
   const c = chain(hand, q);
   const most = 90 * DEG * dt;
   const turn = 60 * DEG * dt;
+  const elbow = c.f2 - c.f1;
+  const side = sideOf(elbow);
   let why = 'Arm at full reach';
-  // the angle that is wanted, then what lies around it; forward rather than back
-  const tries = [between(f, [c.f - turn, c.f + turn])];
-  for (let k = -6; k <= 6; k++) tries.push(c.f + (k / 6) * turn);
-  tries.sort((a, b) => Math.abs(a - f) - Math.abs(b - f) || b - a);
-  for (const part of [1, 0.5, 0.25, 0.1, 0.03])
-    for (const way of tries) {
-      let floor = false;
+  const ways = [between(f, [c.f - turn, c.f + turn])];
+  for (let k = -6; k <= 6; k++) ways.push(c.f + (k / 6) * turn);
+  for (const part of [1, 0.5, 0.25, 0.1, 0.03]) {
+    const tries: { to: Angles; strain: number }[] = [];
+    for (const way of ways)
       for (const bend of bends(hand, c.tip.r + step.r * part, c.tip.z + step.z * part, way)) {
         const to = { ...q };
         hand.tilts.forEach((n, k) => (to[n] = (q[n] ?? 0) + near((bend[k] ?? 0) - (q[n] ?? 0))));
         if (hand.tilts.some((n) => Math.abs((to[n] ?? 0) - (q[n] ?? 0)) > most)) continue;
         // an elbow that is straighter already, as at Straight up, goes as before until it is out of there
-        const [was, bent] = [q[hand.tilts[1]] ?? 0, to[hand.tilts[1]] ?? 0];
-        if (Math.abs(bent) < STRAIGHT && Math.abs(was) >= STRAIGHT) continue;
+        if (Math.abs(to[hand.tilts[1]] ?? 0) < STRAIGHT && Math.abs(elbow) >= STRAIGHT) continue;
         const end = hand.tilts.find((n) => (to[n] ?? 0) !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]));
-        const hits = end ? `${title(end)} is at its limit` : worse(hand, to, q, around);
-        if (!hits) return { q: to };
-        // an arm that could go on but for the floor is at the floor, whatever else is near
-        if (!TOUCH.test(why) || hits === AT_FLOOR) why = hits;
-        floor ||= hits === AT_FLOOR;
+        if (!end) tries.push({ to, strain: firm ? Math.abs(way - f) : strain(hand, to, f, side, around) });
+        else if (!TOUCH.test(why)) why = `${title(end)} is at its limit`;
       }
+    for (const { to } of tries.sort((a, b) => a.strain - b.strain)) {
+      const hits = worse(hand, to, q, around);
+      if (!hits) return { q: to };
+      // an arm that could go on but for the floor is at the floor, whatever else is near
+      if (!TOUCH.test(why) || hits === AT_FLOOR) why = hits;
       // led down, it ends at the floor in the direction that it has: laid flatter it would come lower, and onto the thing
-      if (floor && step.z < 0) break;
+      if (hits === AT_FLOOR && step.z < 0) break;
     }
+  }
   return { why };
 } // prettier-ignore
 /**
  * A step of the hand that goes along the edge of its reach where the straight way is barred. Every step still goes some
  * way in the direction that was asked for, so Down never lifts. What the hand would touch bars it for good.
  */
-export function slide(hand: Hand, title: (joint: string) => string, q: Angles, step: Point, f: number, around: Around, dt: number): Next {
-  const first = handStep(hand, title, q, step, f, around, dt);
+export function slide(hand: Hand, title: (joint: string) => string, q: Angles, step: Point, f: number, around: Around, dt: number, firm = false): Next {
+  const first = handStep(hand, title, q, step, f, around, dt, firm);
   // led down and aside at once, it goes on along the floor
   if (first.why === AT_FLOOR && step.z < 0 && step.r)
-    return { ...handStep(hand, title, q, { r: step.r, z: 0 }, f, around, dt), why: AT_FLOOR };
+    return { ...handStep(hand, title, q, { r: step.r, z: 0 }, f, around, dt, firm), why: AT_FLOOR };
   if (first.q || (!step.r && !step.z) || TOUCH.test(first.why ?? '')) return first;
   // of two ways round, the one that brings the hand over the middle of its reach comes first
   const at = chain(hand, q).tip.r;
@@ -417,7 +488,7 @@ export function slide(hand: Hand, title: (joint: string) => string, q: Angles, s
       { r: step.r * c + step.z * n, z: step.z * c - step.r * n },
     ].sort((x, y) => off(x) - off(y));
     for (const way of ways) {
-      const next = handStep(hand, title, q, way, f, around, dt);
+      const next = handStep(hand, title, q, way, f, around, dt, firm);
       if (next.q) return next;
     }
   }
@@ -432,12 +503,25 @@ export interface Aim {
 }
 const DRAG = 0.12; // meters a second
 const SWING = 60 * DEG; // and this for an arm that is drawn in
+/** How fast: the hand in meters a second, and the base in radians. */
+export interface Pace {
+  pace: number;
+  swing: number;
+  /** only to places that the arm has in its arc: for a hand that is pushed, whose place is never the same twice */
+  arc?: boolean;
+}
 /** The piece of the way to there that a dragged hand goes in `dt` seconds. */
-export function toward(hand: Hand, q: Angles, to: Aim, dt: number): Required<Aim> {
+export function toward(
+  hand: Hand,
+  q: Angles,
+  to: Aim,
+  dt: number,
+  { pace, swing }: Pace = { pace: DRAG, swing: SWING },
+): Required<Aim> {
   const { tip } = chain(hand, q);
   const [r, z] = [to.r - tip.r, to.z - tip.z];
-  const k = Math.min(1, (DRAG * dt) / Math.max(Math.hypot(r, z), 1e-9));
-  const most = Math.min(SWING, DRAG / Math.max(Math.abs(tip.r), 1e-3)) * dt;
+  const k = Math.min(1, (pace * dt) / Math.max(Math.hypot(r, z), 1e-9));
+  const most = Math.min(swing, pace / Math.max(Math.abs(tip.r), 1e-3)) * dt;
   const yaw = q[hand.yaw] ?? 0;
   return { turn: between((to.turn ?? yaw) - yaw, [-most, most]), r: r * k, z: z * k };
 }
@@ -450,26 +534,441 @@ export function aimAt(hand: Hand, q: Angles, [x, y, z]: Vec): Required<Aim> {
   const off = near(Math.atan2(dy, dx) - yaw);
   return Math.abs(off) <= Math.PI / 2 ? { turn: yaw + off, r, z } : { turn: yaw + near(off + Math.PI), r: -r, z };
 }
+/**
+ * How far the hand can tilt about the point between its jaws where that point is now: the least and the most direction, around
+ * the one it has. The elbow keeps its side, no joint passes its end, and nothing comes nearer to what the arm must not touch.
+ */
+export function leans(hand: Hand, q: Angles, around: Around): [number, number] {
+  const c = chain(hand, q);
+  const side = Math.sign(c.f2 - c.f1) || 1;
+  const free = (f: number) =>
+    bends(hand, c.tip.r, c.tip.z, f).some((bend) => {
+      const to = { ...q };
+      hand.tilts.forEach((n, k) => (to[n] = (q[n] ?? 0) + near((bend[k] ?? 0) - (q[n] ?? 0))));
+      if (Math.sign(chain(hand, to).f2 - chain(hand, to).f1) === -side) return false;
+      if (hand.tilts.some((n) => (to[n] ?? 0) !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]))) return false;
+      return !worse(hand, to, q, around);
+    });
+  const end = (way: number) => {
+    let f = c.f;
+    while (Math.abs(f - c.f) < Math.PI && free(f + way * 2 * DEG)) f += way * 2 * DEG;
+    return f;
+  };
+  return [end(-1), end(1)];
+}
 /** Where the tip is, in the axes of the body. `past`: so far beyond it, along the hand. */
 export function tipOf(hand: Hand, q: Angles, past = 0): Vec {
   const { tip, f } = chain(hand, q);
   const [yaw, r] = [q[hand.yaw] ?? 0, tip.r + past * Math.sin(f)];
   return [hand.x + r * Math.cos(yaw), hand.y + r * Math.sin(yaw), tip.z + past * Math.cos(f)];
 }
-/** The same step as a robot that is led: the base turns, the other joints follow the tip. `why`: what bars it. */
-export function lead(hand: Hand, title: (joint: string) => string, q: Angles, to: Required<Aim>, f: number, around: Around, dt: number): Required<Next> {
-  const way = toward(hand, q, to, dt);
+// ---------------------------------------------------------------- down to the floor
+
+/** The way of a hand that takes something from the floor: turned to it, over it, and down along the line that it points. */
+export interface Descent {
+  turn: number;
+  /** where the hand points all the way down */
+  f: number;
+  /** where the point between the jaws is over the place, and where it is when the jaws are at the floor */
+  top: Point;
+  low: Point;
+}
+/** The arm with its tip at r, z pointing along f, elbow up and no joint past its end; undefined where there is none. */
+export function postureAt(hand: Hand, q: Angles, turn: number, r: number, z: number, f: number): Angles | undefined {
+  for (const bend of bends(hand, r, z, f)) {
+    const to = { ...q, [hand.yaw]: turn };
+    hand.tilts.forEach((n, k) => (to[n] = near(bend[k] ?? 0)));
+    if ((to[hand.tilts[1]] ?? 0) * hand.signs[1] < 0) continue;
+    if (hand.tilts.every((n) => to[n] === between(to[n] ?? 0, hand.limits[n] ?? [0, 0]))) return to;
+  }
+  return undefined;
+}
+/**
+ * The way down to a place on the floor, in the axes of the body. The hand stands `high` over the floor, pointing as its arc
+ * has it there and turned by `trim`, so that the line it points along meets the floor at the place. It then goes down that
+ * line without tilting. So what the camera on the hand shows under the jaws is what they close on. A sentence where the arm
+ * cannot do that: the place is out of reach, or body or legs are in the way. `through`: so high over the place the line goes
+ * through it, not on the floor itself. The hand leans, so at the height of its jaws it would else be short of the place.
+ * `upright`: straight down and up instead, still leaning. What is put down then stays over its place all the way, so that it
+ * comes into a cup from above its rim, and falls into it also when the jaws open late.
+ */
+export function descent(
+  hand: Hand,
+  q: Angles,
+  [x, y]: Vec,
+  around: Around,
+  high: number,
+  trim = 0,
+  through = 0,
+  upright = false,
+): Descent | string {
+  const [dx, dy] = [x - hand.x, y - hand.y];
+  const [turn, far] = [Math.atan2(dy, dx), Math.hypot(dx, dy)];
+  if (turn !== between(turn, hand.limits[hand.yaw] ?? [0, 0])) return OUT;
+  const { body } = around;
+  const floor = -(body.height - x * Math.sin(body.pitch) + y * Math.sin(body.roll));
+  // the point between the jaws, so far before the floor
+  const at = (f: number, back: number): Point => ({
+    r: upright ? far : far - back * Math.sin(f),
+    z: floor + through - back * Math.cos(f),
+  });
+  // the direction in which the hand, over the place, points at it: steeper makes the arc flatter, so there is one
+  const off = (f: number) => {
+    const top = at(f, (high - through) / -Math.cos(f));
+    return arc(hand, top.r, top.z) + trim - f;
+  };
+  let [flat, steep] = [110 * DEG, 200 * DEG];
+  while (steep - flat > 0.2 * DEG) {
+    const middle = (flat + steep) / 2;
+    if (off(middle) > 0) flat = middle;
+    else steep = middle;
+  }
+  const f = (flat + steep) / 2;
+  const long = (high - through) / -Math.cos(f);
+  const free = (back: number) => {
+    const p = at(f, back);
+    const to = postureAt(hand, q, turn, p.r, p.z, f);
+    if (!to) return OUT;
+    // clear of body and legs by a little more than it must be; the floor is the floor
+    const hits = [...touches(hand, to, around, body, KEEPS / 2)].filter(
+      ([part, deep]) => part !== AT_FLOOR || deep > KEEPS / 2,
+    );
+    return hits.sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  };
+  const first = free(long);
+  if (first) return first === AT_FLOOR ? OUT : first;
+  // down the line as far as the floor lets the jaws
+  let [good, bad] = [long, through / Math.cos(f)];
+  while (good - bad > 0.001) {
+    const middle = (good + bad) / 2;
+    if (free(middle)) bad = middle;
+    else good = middle;
+  }
+  // the jaws must come down to the floor itself, and all of the line must be free
+  const low = at(f, good);
+  const ends = postureAt(hand, q, turn, low.r, low.z, f);
+  if (!ends || lowest(hand, ends, body) > 0.012) return free(bad) === AT_FLOOR ? OUT : free(bad) || OUT;
+  for (let k = 1; k < 6; k++) {
+    const why = free(mix(good, long, k / 6));
+    if (why) return why === AT_FLOOR ? OUT : why;
+  }
+  return { turn, f, top: at(f, long), low };
+}
+export const OUT = 'Out of reach';
+
+// ---------------------------------------------------------------- over body and legs
+// Seen from its own axis the arm has a ground: over every turn and distance a height from which on it is clear in its arc.
+// What bars the hand is all below it, as under a crane. So there is always a way: up, over, and down on the other side.
+
+const CELL: [number, number] = [5 * DEG, 0.012]; // of the ground: turn, and meters from the axis of the arm
+const KEEPS = 0.006; // meters from body and legs, more than it must, that a hand goes round them at
+const NEARLY = 0.004; // meters between tries for a height
+interface Ground {
+  body: Body;
+  feet: Vec[];
+  roll: number;
+  heights: Map<number, number>;
+  /** of cells whose height nobody needed yet: one at which the arm is not clear */
+  barred: Map<number, number>;
+  /** the places that were asked for last, and the one for each */
+  asked: Map<string, Required<Aim>>;
+  /** going aside on the way to `to`: how near the hand was, how high and how far out */
+  aside?: { to: Required<Aim>; far: number; r: number; z: number };
+}
+const grounds = new WeakMap<Hand, Ground>();
+/** What is known of the ground, for as long as body and feet stay where they are. */
+function groundOf(hand: Hand, q: Angles, around: Around): Ground {
+  const roll = (hand.roll && q[hand.roll]) || 0;
+  const was = grounds.get(hand);
+  const same =
+    was &&
+    Math.abs(was.roll - roll) < 5 * DEG &&
+    Math.abs(was.body.height - around.body.height) < 0.002 &&
+    Math.abs(was.body.roll - around.body.roll) + Math.abs(was.body.pitch - around.body.pitch) < DEG &&
+    was.feet.every((p, i) => apart(p, around.feet[i] ?? p) < 0.003);
+  if (same) return was;
+  const now = {
+    ...around,
+    roll,
+    heights: new Map<number, number>(),
+    barred: new Map<number, number>(),
+    asked: new Map<string, Required<Aim>>(),
+  };
+  grounds.set(hand, now);
+  return now;
+}
+/** How far the tip gets from the shoulder with the elbow as straight as it may be. */
+const reachOf = ([l1, l2, l3]: Hand['parts']) =>
+  Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(STRAIGHT)) + l3 - 0.001;
+/** What bars the arm with its tip there, in its arc or close to it; empty when nothing does. */
+function bars(
+  hand: Hand,
+  q: Angles,
+  { turn = 0, r, z }: Aim,
+  trim: number,
+  around: Around,
+  keeps = 0,
+  wide = 16,
+): string {
+  let why = Math.hypot(r, z - hand.z) > reachOf(hand.parts) ? 'Arm at full reach' : '';
+  const f = arc(hand, r, z) + trim;
+  for (let n = 0; n <= wide / 4; n++)
+    // 0, 8, -8, 16, -16 degrees and so on
+    for (const bend of bends(hand, r, z, f + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 8 * DEG)) {
+      const to = { ...q, [hand.yaw]: turn };
+      hand.tilts.forEach((n, k) => (to[n] = near(bend[k] ?? 0)));
+      if ((to[hand.tilts[1]] ?? 0) * hand.signs[1] < 0) continue; // the elbow under the line
+      if (hand.tilts.some((n) => to[n] !== between(to[n] ?? 0, hand.limits[n] ?? [0, 0]))) continue;
+      const hits = touches(hand, to, around, around.body, keeps);
+      const [worst] = [...hits].filter(([part, deep]) => part !== AT_FLOOR || deep > keeps).sort((a, b) => +(a[0] === AT_FLOOR) - +(b[0] === AT_FLOOR)); // prettier-ignore
+      if (!worst) return '';
+      why ||= worst[0]; // in the arc itself
+      if (worst[0] === AT_FLOOR) return AT_FLOOR; // another direction does not get it deeper
+    }
+  return why || 'Arm at full reach';
+}
+/** The height of the ground in one cell; Infinity where the arm is clear at no height. */
+function heightAt(hand: Hand, q: Angles, around: Around, i: number, j: number): number {
+  const { heights } = groundOf(hand, q, around);
+  const key = i * 1000 + j;
+  const known = heights.get(key);
+  if (known !== undefined) return known;
+  const [turn, r] = [i * CELL[0], j * CELL[1]];
+  const reach = reachOf(hand.parts);
+  const clear = (z: number) => !bars(hand, q, { turn, r, z }, 0, around, KEEPS);
+  let low = Infinity;
+  const up = Math.sqrt(Math.max(0, reach * reach - r * r));
+  const floor = Math.max(-around.body.height, hand.z - up);
+  if (up && turn === between(turn, hand.limits[hand.yaw] ?? [0, 0])) {
+    let z = hand.z + up - 0.005;
+    while (z > floor && !clear(z)) z -= 0.03;
+    if (z > floor) {
+      let under = z;
+      do {
+        low = under;
+        under -= 0.03;
+      } while (under > floor && clear(under));
+      while (low - under > NEARLY) {
+        const middle = (low + under) / 2;
+        if (clear(middle)) low = middle;
+        else under = middle;
+      }
+    }
+  }
+  heights.set(key, low);
+  return low;
+}
+/** The same between the cells. */
+function height(hand: Hand, q: Angles, around: Around, turn: number, r: number): number {
+  const [u, v] = [turn / CELL[0], r / CELL[1]];
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  return [
+    [i, j, 1 - u + i, 1 - v + j],
+    [i + 1, j, u - i, 1 - v + j],
+    [i, j + 1, 1 - u + i, v - j],
+    [i + 1, j + 1, u - i, v - j],
+  ].reduce(
+    // prettier-ignore
+    (sum, [a = 0, b = 0, x = 0, y = 0]) => sum + (x * y > 1e-9 ? x * y * heightAt(hand, q, around, a, b) : 0),
+    0,
+  );
+}
+/** The place nearest to the one that is asked for that the arm can have, in its arc. */
+function nearest(hand: Hand, q: Angles, to: Required<Aim>, trim: number, around: Around, wide: number): Required<Aim> {
+  const ground = groundOf(hand, q, around);
+  const text = [to.turn, to.r, to.z, trim].map((v) => v.toFixed(4)).join();
+  const known = wide ? ground.asked.get(text) : undefined;
+  if (known) return known;
+  if (ground.asked.size > 20) ground.asked.clear();
+  const keep = (at: Required<Aim>) => {
+    ground.asked.set(text, at);
+    return at;
+  };
+  const [low, high] = hand.limits[hand.yaw] ?? [0, 0];
+  const floor = -around.body.height;
+  const reach = reachOf(hand.parts);
+  const k = Math.min(1, reach / Math.max(Math.hypot(to.r, to.z - hand.z), 1e-9));
+  const [r, z] = [to.r * k, Math.max(floor, hand.z + (to.z - hand.z) * k)];
+  // the same place, too, with the arm turned the other way: over its back, or no longer over it
+  const both = [{ turn: to.turn, r, z }, { turn: near(to.turn + Math.PI), r: -r, z }].filter((a) => a.turn === between(a.turn, [low, high])); // prettier-ignore
+  const aim = both[0] ?? { turn: between(to.turn, [low, high]), r, z };
+  // over its back only in its arc: in another posture it would not get there, or not back
+  const bar = (at: Required<Aim>) =>
+    bars(hand, q, at, trim, around, wide ? 0 : KEEPS, at.r < 0 ? 16 : Math.max(16, wide));
+  const why = bar(aim);
+  if (!why) return keep(aim);
+  if (both[1] && !bar(both[1])) return keep(both[1]);
+  // only the floor is in its way: then it stays over the place that is meant
+  if (why === AT_FLOOR)
+    for (let z = aim.z; z < aim.z + 0.06; z += 0.002)
+      if (!bars(hand, q, { ...aim, z }, trim, around)) return keep({ ...aim, z });
+  const [x, y] = [aim.r * Math.cos(aim.turn), aim.r * Math.sin(aim.turn)];
+  const cells: { i: number; j: number; off: number }[] = [];
+  for (let i = Math.ceil(low / CELL[0]); i <= high / CELL[0]; i++)
+    for (let j = to.r < 0 ? -12 : 0; j * CELL[1] <= reach; j++) {
+      const [turn, r] = [i * CELL[0], j * CELL[1]];
+      cells.push({ i, j, off: Math.hypot(r * Math.cos(turn) - x, r * Math.sin(turn) - y) });
+    }
+  // where the hand is now is one such place: only what is nearer counts
+  const { tip } = chain(hand, q);
+  const yaw = q[hand.yaw] ?? 0;
+  let best = {
+    far: Math.hypot(tip.r * Math.cos(yaw) - x, tip.r * Math.sin(yaw) - y, tip.z - aim.z),
+    at: { turn: yaw, r: tip.r, z: tip.z },
+  };
+  for (const { i, j, off } of cells.sort((a, b) => a.off - b.off)) {
+    if (off >= best.far) break;
+    const [turn, r] = [i * CELL[0], j * CELL[1]];
+    const top = hand.z + Math.sqrt(Math.max(0, reach * reach - r * r)) - 0.005;
+    // where it is not clear as high as it may be to be nearer, its height does not matter
+    const most = Math.min(top, aim.z + Math.sqrt(Math.max(0, best.far ** 2 - off ** 2)));
+    const key = i * 1000 + j;
+    if (!ground.heights.has(key)) {
+      const barred = ground.barred.get(key);
+      if (barred !== undefined && most <= barred) continue;
+      if (barred === undefined && bars(hand, q, { turn, r, z: most }, 0, around, KEEPS)) {
+        ground.barred.set(key, most);
+        continue;
+      }
+    }
+    const z = Math.max(Math.min(aim.z, top), heightAt(hand, q, around, i, j));
+    // of two places equally near, the one that needs less of a turn
+    const far = Math.hypot(off, z - aim.z) + 0.01 * Math.abs(turn - (q[hand.yaw] ?? 0));
+    if (far < best.far) best = { far, at: { turn, r, z } };
+  }
+  // from the middle of that cell as far toward the place itself as it goes
+  let [good, bad] = [0, 1];
+  const other = Math.abs(near(aim.turn - best.at.turn)) > Math.PI / 2; // that cell is reached the other way round
+  const end = other ? { turn: aim.turn + Math.PI, r: -aim.r, z: aim.z } : aim;
+  end.turn = best.at.turn + near(end.turn - best.at.turn);
+  const along = (t: number) => ({ turn: mix(best.at.turn, end.turn, t), r: mix(best.at.r, end.r, t), z: mix(best.at.z, end.z, t) }); // prettier-ignore
+  while (bad - good > 1 / 32) {
+    const middle = (good + bad) / 2;
+    if (!bars(hand, q, along(middle), trim, around, KEEPS)) good = middle;
+    else bad = middle;
+  }
+  return keep(along(good));
+}
+/** How high the hand must be now so that, going there, it comes over everything without having to wait for its height. */
+function rise(hand: Hand, q: Angles, to: Required<Aim>, around: Around): number {
+  const { tip } = chain(hand, q);
+  const yaw = q[hand.yaw] ?? 0;
+  const far = Math.abs(to.turn - yaw) * Math.max(Math.abs(tip.r), Math.abs(to.r)) + Math.abs(to.r - tip.r);
+  const n = Math.ceil(far / CELL[1]);
+  let need = -Infinity;
+  for (let k = 1; k < n; k++) {
+    const t = k / n;
+    const ground = height(hand, q, around, mix(yaw, to.turn, t), mix(tip.r, to.r, t)) - NEARLY;
+    // the place itself is clear, and close to it the ground between the cells may say otherwise
+    if (ground === Infinity || ground <= mix(tip.z, to.z, t)) continue;
+    need = Math.max(need, Math.min(ground, to.z + 2 * far * (1 - t)) - far * t);
+  }
+  return need;
+}
+
+/**
+ * The same step as a robot that is led: the base turns, the other joints follow the tip, and the hand points as its arc has
+ * it, turned by `trim`. It goes straight where that is clear; over body and legs it rises and comes down again behind them;
+ * to a place that the arm cannot have it goes as near as it gets. `why`: what bars it, once it goes no farther.
+ */
+export function lead(hand: Hand, title: (joint: string) => string, q: Angles, to: Required<Aim>, trim: number, around: Around, dt: number, pace: Pace = { pace: DRAG, swing: SWING }): Required<Next> {
+  const { tip, f, f1, f2 } = chain(hand, q);
+  const side = sideOf(f2 - f1);
+  const yaw = q[hand.yaw] ?? 0;
+  const aim = nearest(hand, q, to, trim, around, pace.arc ? 16 : 64);
+  const need = rise(hand, q, aim, around);
+  const way = toward(hand, q, aim, dt, pace);
+  const most = pace.pace * dt;
+  // a hand that points far from where its arc has it turns first
+  const calm = between(1.5 - Math.abs(near(f - trim - arc(hand, tip.r, tip.z, side))) / (40 * DEG), [0, 1]);
+  Object.assign(way, { turn: way.turn * calm, r: way.r * calm, z: way.z * calm });
+  const short = need - tip.z;
+  if (short > 0) {
+    // too low for what is ahead: first up, and on the more the less is missing
+    const on = Math.max(0, 1 - short / 0.02);
+    Object.assign(way, { turn: way.turn * on, r: way.r * on, z: Math.min(most, short) });
+  } else way.z = Math.max(way.z, short);
   let [now, why] = [q, ''];
   if (Math.abs(way.turn) > 1e-5) {
-    const turn = between((q[hand.yaw] ?? 0) + way.turn, hand.limits[hand.yaw] ?? [0, 0]);
+    const turn = between(yaw + way.turn, hand.limits[hand.yaw] ?? [0, 0]);
     const next = { ...q, [hand.yaw]: turn };
     why = worse(hand, next, q, around);
     if (!why) now = next;
-    if (!why && Math.abs(turn - (q[hand.yaw] ?? 0)) < 1e-6) why = `${title(hand.yaw)} is at its limit`;
   }
-  if (Math.hypot(way.r, way.z) < 1e-5) return { q: now, why };
-  const next = slide(hand, title, now, way, f, around, dt);
-  return { q: next.q ?? now, why: next.why ?? why };
+  const moves = (a: Angles, b: Angles) => Object.keys(a).some((n) => Math.abs((a[n] ?? 0) - (b[n] ?? 0)) > 1e-5);
+  const points = (at: Point) => arc(hand, tip.r + at.r, tip.z + at.z, side) + trim;
+  const go = (step: Point, from = now) => slide(hand, title, from, step, points(step), around, dt);
+  let next: Next = {};
+  if (calm < 1 || Math.hypot(way.r, way.z, way.turn) > 1e-5) {
+    next = go(way);
+    why = next.why ?? why;
+    // barred on its way: the hand goes up or out, which is away from what bars it, or turns into its arc where it is
+    const stands = () => !moves(next.q ?? now, q);
+    if (stands() && Math.hypot(aim.r - tip.r, (aim.turn - yaw) * tip.r) > 0.004 && further(groundOf(hand, q, around), aim, { turn: yaw, ...tip }))
+      for (const aside of [{ r: 0, z: most }, { r: most, z: 0 }]) if (stands()) next = go(aside);
+    if (stands()) next = go({ r: 0, z: 0 });
+  }
+  const end = next.q ?? now;
+  if (moves(end, q)) return { q: end, why: '' };
+  // the arm could have that place, but not get there from here: from now on it is as if it could not
+  if (!pace.arc && apartOf(aim, { turn: yaw, r: tip.r, z: tip.z }) > 0.004) {
+    const other = nearest(hand, q, to, trim, around, 0);
+    if (apartOf(other, aim) > 0.004) return lead(hand, title, q, to, trim, around, dt, pace);
+  }
+  // at rest: where the finger is the arm cannot be, and this is why
+  if (to.z < tip.z && lowest(hand, q, around.body) < 2 * FLOOR) return { q: end, why: AT_FLOOR };
+  if (!why && apartOf(aim, to) > 0.004) why = bars(hand, q, to, trim, around);
+  return { q: end, why };
+} // prettier-ignore
+const apartOf = (a: Required<Aim>, b: Required<Aim>) =>
+  Math.hypot(a.r - b.r, a.z - b.z) + Math.abs(a.turn - b.turn) * Math.abs(a.r);
+/** Whether going aside is of use: the hand is nearer than any time before, or higher, or farther out. Else it would only go to and fro. */
+function further(ground: ReturnType<typeof groundOf>, to: Required<Aim>, { turn, r, z }: Required<Aim>): boolean {
+  const far = apartOf(to, { turn, r, z });
+  const was = ground.aside && apartOf(ground.aside.to, to) < 0.004 ? ground.aside : undefined;
+  if (was && far > was.far - 0.0003 && z < was.z + 0.0003 && r < was.r + 0.0003) return false;
+  ground.aside = { to, far: Math.min(far, was?.far ?? far), r: Math.max(r, was?.r ?? r), z: Math.max(z, was?.z ?? z) };
+  return true;
+}
+const AHEAD = 0.06; // meters that a hand that is pushed looks ahead: enough to rise over what comes
+/**
+ * The same for a hand that is pushed, by joysticks or keys, and not led to a place. `push`: how hard, each -1 to 1, to the
+ * left, out and up. Pushed level it keeps its height, `level`: over body and legs it rises, and behind them it is back at it.
+ */
+export function pushed(hand: Hand, title: (joint: string) => string, q: Angles, push: Required<Aim>, level: number, trim: number, around: Around, dt: number, pace: Pace): Required<Next> {
+  const { tip } = chain(hand, q);
+  const yaw = q[hand.yaw] ?? 0;
+  const own = { arc: true, pace: pace.pace * Math.min(1, Math.hypot(push.r, push.z)), swing: pace.swing * Math.abs(push.turn) };
+  const reach = reachOf(hand.parts);
+  const at = (far: number): Required<Aim> => {
+    const turn = between(yaw + (push.turn * far) / Math.max(Math.abs(tip.r), AHEAD), hand.limits[hand.yaw] ?? [0, 0]);
+    const r = Math.max(Math.min(0, tip.r), tip.r + push.r * far); // in, but not over its back
+    // as high as it was, or as high as the arm gets there
+    const top = hand.z + Math.sqrt(Math.max(0, reach * reach - r * r));
+    // to 2 mm: a hand at rest asks for the same place again and again, and that one is known
+    const even = (v: number) => Math.round(v * 500) / 500;
+    return { turn, r: push.z ? even(r) : r, z: push.z ? even(tip.z + push.z * far) : Math.min(level, top) };
+  };
+  if (push.r < 0 && !push.turn && !push.z && tip.r < 0.001) return { q, why: 'The hand is all the way in' };
+  if (!push.turn && !push.r) return lead(hand, title, q, at(AHEAD), trim, around, dt, own);
+  for (const far of [AHEAD, AHEAD / 2, AHEAD / 4]) {
+    const to = at(far);
+    const ground = height(hand, q, around, to.turn, to.r);
+    if (ground === Infinity || to.r > reach) continue;
+    if (!push.z && ground - NEARLY > to.z) to.z = ground;
+    const next = lead(hand, title, q, to, trim, around, dt, { ...own, pace: own.pace || pace.pace });
+    if (!next.why || TOUCH.test(next.why)) return next;
+  }
+  // at the edge of its reach it goes along that
+  const by = { r: push.r * pace.pace * dt, z: push.z * pace.pace * dt };
+  const turn = between(yaw + push.turn * pace.swing * dt, hand.limits[hand.yaw] ?? [0, 0]);
+  const turned = { ...q, [hand.yaw]: turn };
+  const hits = worse(hand, turned, q, around);
+  const from = hits ? q : turned;
+  const why = hits || (push.turn && turn === yaw ? `${title(hand.yaw)} is at its limit` : '');
+  if (!push.r && !push.z) return { q: from, why };
+  const next = slide(hand, title, from, by, arc(hand, tip.r + by.r, tip.z + by.z) + trim, around, dt);
+  return { q: next.q ?? from, why: next.why ?? why };
 } // prettier-ignore
 
 /** The way to a stored position: straight in the joints; when that would touch something, by way of the raised arm. */

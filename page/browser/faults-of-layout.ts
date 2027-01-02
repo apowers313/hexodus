@@ -181,11 +181,11 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
         if (a === '.stick .reach' && b === a && gap < 16) out.add(`two joysticks ${gap.toFixed(0)} px apart`);
       }
     });
-    // however small a panel is, its title has its buttons whole
+    // however small a panel is, its title has its cross whole
     for (const pan of document.querySelectorAll('.pan')) {
       const p = pan.getBoundingClientRect();
       const buttons = [...pan.querySelectorAll('header button')].map((b) => b.getBoundingClientRect());
-      if (buttons.length < 2 || buttons.some((b) => b.left < p.left - 0.5 || b.right > p.right + 0.5))
+      if (buttons.length < 1 || buttons.some((b) => b.left < p.left - 0.5 || b.right > p.right + 0.5))
         out.add(`a button in the title of ${pan.getAttribute('aria-label') ?? ''} is cut off`);
     }
     // the distance of the nearest thing stands whole on the map, under nothing

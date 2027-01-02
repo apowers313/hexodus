@@ -548,7 +548,7 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
         page.post("/api/v1/login", json={"password": secrets[1], "name": "Desktop"})
         body = {"current": PASSWORD, "new": secrets[3]}
         assert page.post("/api/v1/password", json=body).status_code == 204
-        log = page.get("/api/v1/logs").text
+        log = page.get("/api/v1/logs").text + page.get("/api/v1/logs/lines?lines=500").text
     with computer.http(Authorization=f"Bearer {secrets[-1]}") as program:
         assert program.post("/api/v1/stop", json={"reason": "to be recorded"}).status_code == 204
     until(lambda: (computer.var / "web/stops.json").exists())

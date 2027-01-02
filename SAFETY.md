@@ -20,7 +20,7 @@ software is given without any warranty ([license](LICENSE)). This is not a page 
 - **The robot does not see table edges, stairs, low things, or anything behind it.** It does not avoid obstacles by itself.
 - **The robot may fall over.** The gait is tested not to, on a level floor in the simulator. Nobody checks the balance while it walks.
 - **A damaged command can pass.** Commands to the servos carry a short checksum. About 1 in 256 damaged ones passes it, and is corrected about a thirtieth of a second later.
-- **Shutting down the computer does not switch the robot off.** Only the power switch does. The software needs no shutdown first ([below](#switch-it-off)).
+- **Shutting down the computer does not switch the robot off.** Only the power switch does. After **Shut down...** with the switch left on, the control board and the servos still have power and no safety program runs, so nothing holds the legs against button K2: turn the switch off. The software needs no shutdown first ([below](#switch-it-off)).
 
 ## Before the first movement
 
@@ -45,7 +45,7 @@ Whoever clears a stop looks first: somebody may have a hand under the robot. It 
 
 ## Switch it off
 
-Turn the power switch. That is the ordinary way, at any time, and nothing has to be shut down first. Who wants to can: **Shut down...** in **Menu** lays the robot down, shuts its computer down and says when to turn the switch.
+Turn the power switch. That is the ordinary way, at any time, and nothing has to be shut down first. Who wants to can: **Shut down...** in **Menu** lays the robot down and shuts its computer down. Turn the switch when the robot's display says "Safe to switch off".
 After a Stop it waits until somebody has looked and cleared it: lying down could press on a hand under the body.
 
 - **Let the robot lie down before.** If it stands, it drops: by about 8 cm in the simulator, and the arm falls too. What many such drops do to the gears is not known.

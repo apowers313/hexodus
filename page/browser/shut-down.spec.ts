@@ -31,7 +31,8 @@ for (const [width, height] of [
     await expect(page.getByRole('heading')).toHaveText('Shutting down');
     await expect(page.getByText('Connection lost')).toHaveCount(0);
     await pass(40_000);
-    await expect(page.getByRole('heading')).toHaveText('You can turn off the power switch now');
+    await expect(page.getByRole('heading')).toHaveText("Look at the robot's display");
+    await expect(page.locator('main')).toContainText('When its display says "Safe to switch off", turn off the'); // silence proves nothing
     await expect(page.locator('main')).toContainText('power switch S1, on the right side of the robot');
     server.dark = false; // somebody turned it on again
     await pass(6000);

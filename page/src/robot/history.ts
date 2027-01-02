@@ -1,5 +1,5 @@
 // What this page has seen since it was opened: the log, ended faults, temperatures for the charts.
-// In the first release the robot does not hand out its own record; its last stops are the exception.
+// The robot hands out its last stops and, for the screen Logs, what its programs wrote.
 import type { RobotInfo, Stops } from '../contract/http.ts';
 import type { Event, Result, State } from '../contract/live.out.ts';
 import type { View } from './live.ts';
@@ -9,9 +9,8 @@ import {
   type Fault,
   sentence,
   stateWords,
-  stoppedBy,
+  stopEntry,
   upper,
-  whyOf,
   bare,
   walkedWords,
 } from './words.ts';
@@ -122,8 +121,7 @@ export class History {
       if (!stop.time) return [];
       const from =
         stop.by.kind === 'page' && stop.by.name === me ? '' : stop.by.kind === 'guard' ? 'Robot' : stop.by.name;
-      const why = stop.by.kind === 'guard' ? whyOf(stop.reason) : '';
-      return [{ at: Date.parse(stop.time), text: stoppedBy(stop.by, me) + why, kind: 'stop', from }];
+      return [{ at: Date.parse(stop.time), ...stopEntry(stop.by, stop.reason, me), kind: 'stop', from }];
     });
     const first = Math.min(...this.log.map((e) => e.at), Date.now());
     this.log = [...this.log, ...older.filter((e) => e.at < first - 1000)].sort((a, b) => b.at - a.at).slice(0, KEEP);

@@ -147,7 +147,8 @@ class Robot:
 
     async def shut_down(self) -> float:
         """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
-        it on again. Returns the seconds after which it is off; only then use the power switch.
+        it on again. Use the power switch only when the display says "Safe to switch off". Returns seconds: a robot that
+        still answers after them did not shut down.
 
         Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
         Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
@@ -223,12 +224,14 @@ class Robot:
         await self._http("POST", "video/end", seconds=CAMERA_ANSWER)
 
     async def record_everything(self, seconds: float | None = None) -> str:
-        """Returns its name when it has begun. It goes on without this program, as that of hexodus.Robot does."""
+        """Returns its name when it has begun. It goes on without this program, as that of hexodus.Robot does.
+        Not for the assistant's key."""
         body = None if seconds is None else {"seconds": seconds}
         return str((await self._http("POST", "recording", body, CAMERA_ANSWER)).json()["recording"]["name"])
 
     async def end_recording(self) -> None:
-        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes."""
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes.
+        Not for the assistant's key."""
         await self._http("POST", "recording/end", seconds=CAMERA_ANSWER)
 
     async def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:

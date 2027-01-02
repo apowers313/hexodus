@@ -215,8 +215,12 @@ function Inside({ session, signedOut, off }: Ends) {
     },
     [controls],
   );
-  // before the page is seen: from then on every key counts, Esc above all
-  useLayoutEffect(() => listen(controls, info, () => setPop(shortcuts(info))), [controls, info, setPop]);
+  // before the page is seen: from then on every key counts, Esc above all. A recording has nothing that a key could move or stop
+  const played = info.replay !== undefined;
+  useLayoutEffect(
+    () => (played ? undefined : listen(controls, info, () => setPop(shortcuts(info)))),
+    [controls, info, setPop, played],
+  );
 
   const close = useCallback(() => setPop(null), [setPop]);
   const leave = useCallback(() => {
@@ -282,7 +286,7 @@ function Inside({ session, signedOut, off }: Ends) {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const { view: now } = live;
-      if (controls.moving()) {
+      if (!played && controls.moving()) {
         live.stop();
         return;
       }
@@ -291,12 +295,12 @@ function Inside({ session, signedOut, off }: Ends) {
         setPop(null);
         return;
       }
-      if (now.inControl || now.stop || lost(now)) live.stop();
+      if (!played && (now.inControl || now.stop || lost(now))) live.stop();
       else if (location.pathname.startsWith('/robot/')) setPath('/robot'); // no servo is chosen any more
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [live, controls, setPop, setPath]);
+  }, [live, controls, setPop, setPath, played]);
 
   const faultList = session.faults();
   const app: App = useMemo(

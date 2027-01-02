@@ -65,6 +65,7 @@ test.describe('on Home', () => {
   test('a short press of each key moves its own part its own way, and then all rests', async ({ page, server }) => {
     const wishes = listen(server);
     for (const [id, { key, axis, way }] of Object.entries(ACTS)) {
+      if (id === 'take-hold') continue; // it is there only while the camera looks at the floor: pickup.spec.ts
       wishes.length = 0;
       await press(page, key, 60);
       expect(wishes.some(moves), id).toBe(true);

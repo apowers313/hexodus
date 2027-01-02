@@ -1,5 +1,4 @@
-// How the controls of Home are laid out in a window: how large the joysticks are, whether all four fit, and whether the
-// row at the bottom has room for everything. Numbers only, so that a test can ask for every window.
+// How the controls of Home are laid out in a window: how large the joysticks are, and whether all four fit. Numbers only, so that a test can ask for every window.
 export interface Room {
   /** the window, and what of its height is left under the strip and the line */
   w: number;
@@ -14,8 +13,6 @@ export interface Room {
 export interface Deck {
   /** over: the controls lie over the picture. low: so they do on a phone held sideways. upright: it stands above them. */
   layout: 'over' | 'low' | 'upright';
-  /** so narrow that photo and video stand behind the three dots */
-  few: boolean;
   /** the small pair is there, too */
   four: boolean;
   ring: number;
@@ -59,7 +56,6 @@ export function deckOf({ w, h, room, finger, text = 1, arm }: Room): Deck {
         ? [120, 84]
         : [132, 88];
   const name = NAME * text;
-  const few = w < 360;
   const both = name + ring + GAP + name + small + GAP;
   if (upright) {
     // the small pair gives way where the picture would lose more than three eighths of its height; a line of warning does
@@ -69,7 +65,7 @@ export function deckOf({ w, h, room, finger, text = 1, arm }: Room): Deck {
     const line = Math.min(44, Math.max(0, h - 48 * text - room));
     const picture = room + line - row - stop - both;
     const four = arm && picture >= Math.max(OPEN, (w / SHAPE) * 0.62);
-    return { layout: 'upright', few, four, ring, small };
+    return { layout: 'upright', four, ring, small };
   }
-  return { layout: low ? 'low' : 'over', few, four: arm && both <= room, ring, small };
+  return { layout: low ? 'low' : 'over', four: arm && both <= room, ring, small };
 }

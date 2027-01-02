@@ -189,7 +189,8 @@ class Robot:
 
     def shut_down(self) -> float:
         """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
-        it on again. Returns the seconds after which it is off; only then use the power switch.
+        it on again. Use the power switch only when the display says "Safe to switch off". Returns seconds: a robot that
+        still answers after them did not shut down.
 
         Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
         Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
@@ -232,11 +233,13 @@ class Robot:
     def record_everything(self, seconds: float | None = None) -> str:
         """One file with color pictures, depth, lidar, motion sensor, servos, orders and events, also while the motors
         are off. Returns its name when it has begun. It goes on without this program: for `seconds`, or until
-        end_recording() and for half an hour at most. Raises Refused, code "busy", while another one is made."""
+        end_recording() and for half an hour at most. Raises Refused, code "busy", while another one is made.
+        Not for the assistant's key."""
         return self._wait(self._robot.record_everything(seconds))
 
     def end_recording(self) -> None:
-        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes."""
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes.
+        Not for the assistant's key."""
         self._wait(self._robot.end_recording())
 
     def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:

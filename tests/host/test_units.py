@@ -106,3 +106,9 @@ def test_every_program_but_the_guard_has_a_ceiling_of_memory(board: str) -> None
     }
     assert ceilings.keys() == MUST.keys() - {"guard", "ros@"}
     assert ceilings["recorder"] >= 47 + 2 * 8  # what it took while a video was recorded, and what a slow card holds up
+
+
+def test_at_shutdown_the_guard_ends_before_the_service_that_keeps_the_robot_limp() -> None:
+    """systemd ends units in the reverse of the order in which they start."""
+    unit = TREE / "host/files/etc/systemd/system/rospider-update@.service"
+    assert "Before=rospider-guard.service" in unit.read_text().partition("[Service]")[0].splitlines()

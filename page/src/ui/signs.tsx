@@ -25,8 +25,6 @@ const PATHS: Record<Name, React.ReactNode> = {
       fillRule="evenodd"
     />
   ),
-  size: <path d="M2 2h12v12H2zM3.500 3.500v9h9v-9zM4.700 7.300h4v4h-4z" fill="currentColor" fillRule="evenodd" />,
-  aside: <path d="M1.300 7H8V4l4.700 4L8 12V9H1.300zM13.700 2.700h1.600v10.600h-1.600z" fill="currentColor" />,
   download: <path d="M7 1.500h2v6.300h2.800L8 12 4.200 7.800H7zM2.500 13h11v1.800h-11z" fill="currentColor" />,
   camera: (
     <path
@@ -138,6 +136,7 @@ const TOOL = {
   standing: <><rect x="6" y="5" width="12" height="5" rx="1.5" fill="currentColor" />{legs('M6 7.500L2.500 11v9M18 7.500l3.500 3.500v9')}</>,
   body: <><rect x="3" y="9.500" width="18" height="5" rx="1.5" fill="currentColor" />{legs('M12 6V2.500M9.500 4.500L12 2l2.500 2.500M12 18v3.500M9.500 19.500L12 22l2.500-2.500')}</>,
   arm: <><path d="M2 18.500h9V22H2z" fill="currentColor" />{legs('M6.500 18V11L13.500 7M20.500 2.500L15.500 2.500L13.500 7L17.500 10.500L21.500 8.500')}</>,
+  pick: <path d="M10 1h4v6h4.500L12 13.500 5.500 7H10zM8.500 15h7v5h-7zM1 21h22v2.400H1z" fill="currentColor" />,
   more: <path d="M3 9.500h5v5H3zM9.500 9.500h5v5h-5zM16 9.500h5v5h-5z" fill="currentColor" />,
 }; // prettier-ignore
 export const ToolSign = ({ name }: { name: keyof typeof TOOL }) => (

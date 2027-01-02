@@ -37,7 +37,7 @@ export function PostureButton() {
   const app = useApp();
   const { state, path } = app;
   const no = (action: 'stand' | 'lie_down') => refusal(state, action) !== undefined;
-  if (path === '/' || !state) return null;
+  if (path === '/' || !state || app.info.replay) return null;
   const stands = state.posture === 'standing' || state.status === 'stopped'; // a stopped robot can only lie down
   if (isDown(state) ? no('stand') : no('lie_down') && (stands || no('stand'))) return null;
   return <Posture />;
@@ -60,7 +60,7 @@ export function MotorsOffButton({
   const app = useApp();
   const { state, live, confirm } = app;
   const why = state && isDown(state) ? 'Motors are off already' : state?.status !== 'stopped' || refusal(state, 'motors_off') !== undefined ? 'Stop the robot first' : ''; // prettier-ignore
-  if (why && !stays) return null;
+  if (app.info.replay || (why && !stays)) return null;
   return (
     <FarEnd><Button look="danger tall" why={why} act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
@@ -82,6 +82,7 @@ function ClearButton({ look = 'act' }: { look?: string }) {
     return () => clearTimeout(timer);
   }, []);
   const why = view.clearing ? undefined : refusal(state, 'clear_stop');
+  if (info.replay) return null;
   return (
     <Button
       look={look}
@@ -96,8 +97,8 @@ function ClearButton({ look = 'act' }: { look?: string }) {
 }
 /** The jaws hold something, or were closing when it was stopped: one press clears the stop and opens them, nothing else. */
 function FreeButton() {
-  const { controls } = useApp();
-  if (!controls.freesHand()) return null;
+  const { controls, info } = useApp();
+  if (info.replay || !controls.freesHand()) return null;
   return (
     <button type="button" className="b" data-go="grip-open" aria-keyshortcuts="N">
       <kbd>N</kbd> <b>Clear stop and open gripper</b>
@@ -106,7 +107,8 @@ function FreeButton() {
 }
 export const KEEP_OPEN = 'Keep this tab open. The robot lies down if you leave.';
 export const TakeButton = ({ children = 'Take control', look = 'main' }: { children?: string; look?: string }) => {
-  const { live } = useApp();
+  const { live, info } = useApp();
+  if (info.replay) return null;
   return (
     <Button look={look} act={() => void live.take()}>
       {children}
@@ -388,6 +390,7 @@ const until = (app: App) => {
 };
 export function NextStep() {
   const { view, info } = useApp();
+  if (info.replay) return null; // no action works there
   return (
     <>
       {view.left && (

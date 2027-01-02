@@ -193,7 +193,7 @@ export async function middle(page: Page, name: string | RegExp): Promise<[number
       ? page.locator('#stop')
       : name === 'Clear stop'
         ? page.locator('.msg .act')
-        : page.getByRole('button', { name, exact: true });
+        : page.getByRole('button', { name, exact: true }).first(); // the gripper has one in its panel and one in the row
   await button.scrollIntoViewIfNeeded(); // the mouse does not reach what is outside the window
   const box = await button.boundingBox();
   if (!box) throw new Error(`${String(name)} is not there`);
@@ -218,9 +218,13 @@ export const hold = async (page: Page, name: string) => {
   await pass(1000);
   await page.mouse.up();
 };
-/** Opens the panel of body or arm on Home, or closes it. */
-export const panelOf = (page: Page, name: 'Body' | 'Arm and gripper') =>
-  page.locator('.tools').getByRole('button', { name, exact: true }).click();
+/** Opens the panel of body or arm on Home, or closes it. Where the row has no room for its sign it is behind the three dots. */
+export const panelOf = async (page: Page, name: 'Body' | 'Arm and gripper') => {
+  const sign = page.locator('.tools').getByRole('button', { name, exact: true });
+  await expect(page.locator('.tools')).toHaveAttribute('data-tight');
+  if (!(await sign.isVisible())) await page.locator('.tools').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name, exact: true }).filter({ visible: true }).click();
+};
 /** The button that stands the robot up or lays it down. */
 export const posture = (page: Page) => page.locator('.posture');
 export const turn = (page: Page, to: 'Stand up' | 'Lie down') => page.getByRole('button', { name: to }).click();
