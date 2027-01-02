@@ -466,6 +466,7 @@ def setup_done() -> dict[str, Any]:
 
 def which_release() -> dict[str, Any]:
     releases = Releases(PLACE)
+    wait_until(lambda: not releases.judged())  # a release that was to be tried at this start is being tried
     notes, version = releases.notes(), releases.running()
     listed = releases.list(notes.good)
     with socket.socket(socket.AF_UNIX) as guard:
