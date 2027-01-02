@@ -304,6 +304,21 @@ test.describe('the model on Robot', () => {
     await page.mouse.click(...(await spot(page, server.robot, 'lf_lower')));
     await expect(page).toHaveURL(/\/robot\/lf_lower$/);
     await expect(page.getByRole('heading', { name: 'Left front knee' })).toBeVisible();
+    // on it again, or beside the robot, chooses none; a drag that begins there only turns the robot
+    await page.mouse.click(...(await spot(page, server.robot, 'lf_lower')));
+    await expect(page).toHaveURL(/\/robot$/);
+    await page.mouse.click(...(await spot(page, server.robot, 'lf_lower')));
+    await expect(page).toHaveURL(/\/robot\/lf_lower$/);
+    const stage = await page.locator('.stagebox').boundingBox();
+    const [x, y] = [(stage?.x ?? 0) + 6, (stage?.y ?? 0) + 6];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/robot\/lf_lower$/);
+    await page.mouse.click(x, y);
+    await expect(page).toHaveURL(/\/robot$/);
+    await expect(page.locator('.detail24')).toHaveCount(0);
   });
   test('it draws nothing while no servo moves or warms', async ({ page, open }) => {
     let states = 0;

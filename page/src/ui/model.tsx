@@ -1,7 +1,7 @@
 // The model on the screen Robot and in the panel Robot of Home: robot3d.ts, with what each of these shows of it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Model as Pose, notes, type Part } from '../robot/model.ts';
-import { bodyUnknown, jointTitle, linkOf } from '../robot/words.ts';
+import { bodyUnknown, jointTitle } from '../robot/words.ts';
 import { useApp } from './app.ts';
 import { Button } from './buttons.tsx';
 import { pointerOf } from './controls.ts';
@@ -93,8 +93,8 @@ function usePicture(tells: Tells, ground = 'var(--ground)') {
 function useServos({ shape, chosen, hand, press, small, old, ground, fail }: Common & {
   chosen?: string | undefined;
   hand: string | undefined;
-  /** a press on a servo */
-  press?: (joint: string) => void;
+  /** a press on a servo, or beside the robot */
+  press?: (joint: string | undefined) => void;
   small?: boolean;
   old?: boolean;
   ground: string;
@@ -110,7 +110,7 @@ function useServos({ shape, chosen, hand, press, small, old, ground, fail }: Com
     {
       point: (part) => (part?.servo === undefined || !press ? undefined : jointTitle(info, part.servo)),
       press: (part) => {
-        if (part?.servo !== undefined) press?.(part.servo);
+        if (!part || part.servo !== undefined) press?.(part?.servo);
       },
       lead: ({ turn, r, z, why }, by, first) => {
         setNo({ why, hand });
@@ -168,14 +168,14 @@ export function PanelModel({ shape, leads, old, fail }: PanelModelProps) {
   );
 }
 
-/** On the screen Robot: a press chooses a servo. */
-export function ServosModel({ shape, chosen, children, fail }: ServosModelProps) {
-  const { info, go, pop } = useApp();
+/** On the screen Robot: a press chooses a servo, and one beside the robot chooses none. */
+export function ServosModel({ shape, chosen, choose, children, fail }: ServosModelProps) {
+  const { info, pop } = useApp();
   const [controls, { limit }] = useControls();
   const hand = controls.hand && controls.blocked('arm-drag');
   const {
     host, robot, model, there, why: no,
-  } = useServos({ shape, chosen, hand, press: (joint) => go(linkOf(joint)), ground: 'var(--panel)', fail }); // prettier-ignore
+  } = useServos({ shape, chosen, hand, press: choose, ground: 'var(--panel)', fail }); // prettier-ignore
   const why = no || limit;
   return (
     <>

@@ -19,6 +19,7 @@ export interface PanelModelProps extends Common {
 export interface ServosModelProps extends Common {
   /** the joint whose servo is marked */
   chosen: string | undefined;
+  choose: (joint: string | undefined) => void;
   /** what stands directly under the picture */
   children: ReactNode;
 }
@@ -49,11 +50,11 @@ export function PanelModelBox({ leads, old }: Omit<PanelModelProps, keyof Common
   if (got && !wrong) return <got.PanelModel shape={got.shape} leads={leads} old={old} fail={fail} />;
   return <div className="pbody">{wrong ? <p className="noscan">{wrong}</p> : <Loading />}</div>;
 }
-export function ServosModelBox({ chosen, children }: Omit<ServosModelProps, keyof Common>) {
+export function ServosModelBox({ chosen, choose, children }: Omit<ServosModelProps, keyof Common>) {
   const { got, wrong, fail } = useModel();
   if (got && !wrong)
     return (
-      <got.ServosModel shape={got.shape} chosen={chosen} fail={fail}>
+      <got.ServosModel shape={got.shape} chosen={chosen} choose={choose} fail={fail}>
         {children}
       </got.ServosModel>
     );

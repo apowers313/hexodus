@@ -1,4 +1,4 @@
-// "Install as an app": one row of This device. Nobody is asked to do it.
+// "Install as an app": one row of This device, and one behind the three dots of Home. Nobody is asked to do it.
 import { useApp } from '../../ui/app.ts';
 import { Button } from '../../ui/buttons.tsx';
 import { Row } from '../../ui/form.tsx';
@@ -49,6 +49,22 @@ function How() {
   );
 }
 
+const how = { near: null, ask: false, label: 'Install as an app', body: <How /> };
+
+/** Behind the three dots of Home. Not where it is an app already. */
+export function InstallLine() {
+  const { pop } = useApp();
+  const install = useInstall();
+  if (install === 'installed') return null;
+  const byHand = install === 'by-hand';
+  return (
+    <button type="button" className="line" onClick={() => { pop(byHand ? how : null); if (!byHand) install(); }}>
+      <span>Install app</span>
+      {byHand && <i className="chev" />}
+    </button>
+  );
+} // prettier-ignore
+
 export function InstallRow() {
   const { pop } = useApp();
   const install = useInstall();
@@ -57,7 +73,7 @@ export function InstallRow() {
       {install === 'installed' ? (
         <span>Installed</span>
       ) : install === 'by-hand' ? (
-        <Button act={(near) => pop({ near, ask: false, label: 'Install as an app', body: <How /> })}>How to install</Button>
+        <Button act={(near) => pop({ ...how, near })}>How to install</Button>
       ) : (
         <Button act={install}>Install...</Button>
       )}

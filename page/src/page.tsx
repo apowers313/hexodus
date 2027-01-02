@@ -273,10 +273,11 @@ function Inside({ session, signedOut }: { session: Session; signedOut: (why: str
         return;
       }
       if (now.inControl || now.stop || lost(now)) live.stop();
+      else if (location.pathname.startsWith('/robot/')) setPath('/robot'); // no servo is chosen any more
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [live, controls, setPop]);
+  }, [live, controls, setPop, setPath]);
 
   const faultList = session.faults();
   const app: App = useMemo(

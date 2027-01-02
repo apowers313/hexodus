@@ -460,4 +460,26 @@ test.describe('the help to install it', () => {
     await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
     await expect(page.getByText('Installed', { exact: true })).toBeVisible();
   });
+  test('stands behind the three dots of Home, too, as long as it is not installed', async ({ page, open }) => {
+    await open('/');
+    const more = page.getByRole('button', { name: 'More' });
+    const entry = page.getByRole('button', { name: 'Install app' });
+    await more.click();
+    await entry.click();
+    await expect(page.getByRole('dialog')).toContainText(/Install as an app.*(certificate|only on Windows)/s);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const offer = new Event('beforeinstallprompt');
+      Object.assign(offer, { prompt: () => Promise.resolve((document.title = 'asked')) });
+      dispatchEvent(offer);
+    });
+    await more.click();
+    await entry.click();
+    await expect(page).toHaveTitle('asked');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
+    await more.click();
+    await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeVisible();
+    await expect(entry).toHaveCount(0);
+  });
 });

@@ -29,6 +29,7 @@ import { Posture } from '../ui/posture.tsx';
 import { Stick } from '../ui/stick.tsx';
 import { ToolSign } from '../ui/signs.tsx';
 import { Recorders, useRecorders, VideoLength } from '../ui/video.tsx';
+import { InstallLine } from './settings/install.tsx';
 import './home.css';
 
 type Shows = (typeof DRIVING.controls)[number];
@@ -103,6 +104,7 @@ function More({ keys, show, few }: { keys: boolean; show: (next: Shows) => void;
           <span>Keyboard shortcuts</span>
           <i className="chev" />
         </button>
+        <InstallLine />
         {full && line(document.fullscreenElement ? 'Leave full screen' : 'Full screen', whole)}
       </div>
     </div>

@@ -116,21 +116,48 @@ VIEWS.forEach(([path, state, text, first], i) => {
   });
 });
 
-test('Robot tells of the warmest servo, and marks the one with a fault', async ({ page, open, server }) => {
+test('Robot tells of the warmest servo, and none is chosen before somebody does it', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/robot', 'standing');
-  const chosen = page.locator('.grid [aria-pressed=true]');
   await expect(page.locator('.headrow')).toContainText(/Warmest .* \d+ C\s*Over limit 0/);
-  const name = (await chosen.getAttribute('aria-label')) ?? '';
-  await expect(page.locator('.headrow')).toContainText(name.replace(/,.*/, ''));
-  await expect(page.locator('.pickline')).toHaveCount(0); // nobody chose it: no servo is marked on the robot
-  robot.heat(name.startsWith('Right rear hip') ? 'lf_hip' : 'rr_hip', 65);
+  robot.heat('rr_hip', 65);
   await expect(page.getByRole('button', { name: /hip, 65 C$/ })).toBeVisible();
-  await expect(chosen).toHaveAttribute('aria-label', new RegExp(`^${name.replace(/,.*/, '')},`)); // it stays
   robot.fail('rm_lower');
-  await expect(chosen).toHaveAttribute('aria-label', /^Right middle knee/);
-  await expect(page.locator('.pickline')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Right middle knee/ }).locator('svg')).toBeVisible(); // its sign in the table
+  await expect(page.locator('.grid [aria-pressed=true]')).toHaveCount(0);
+  await expect(page.locator('.pickline, .detail24')).toHaveCount(0);
+  await expect(page.getByText('Choose a servo to see its facts')).toBeVisible();
 });
+
+test('a second press on the chosen servo, or Esc, chooses none, and Back leaves Robot', async ({ page, open, server }) => {
+  await open('/', 'lying');
+  await page.getByRole('link', { name: 'Open' }).or(page.getByRole('button', { name: 'Open', exact: true })).click();
+  const knee = page.getByRole('button', { name: /^Left front knee/ });
+  const none = async () => {
+    await expect(page).toHaveURL(/\/robot$/);
+    await expect(knee).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.detail24')).toHaveCount(0);
+  };
+  for (const end of [() => knee.click(), () => page.keyboard.press('Escape')]) {
+    await knee.click();
+    await expect(page).toHaveURL(/\/robot\/lf_lower$/);
+    await expect(page.getByRole('heading', { name: 'Left front knee' })).toBeVisible();
+    await end();
+    await none();
+  }
+  expect(server.robot.status).not.toBe('stopped');
+  await knee.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/:\d+\/$/);
+}); // prettier-ignore
+
+test('in control Esc is STOP, and the chosen servo stays', async ({ page, open, server }) => {
+  await open('/robot/lf_lower', 'standing');
+  await keepStanding(page);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => server.robot.status).toBe('stopped');
+  await expect(page).toHaveURL(/\/robot\/lf_lower$/);
+}); // prettier-ignore
 
 test("the browser's Back goes through the screens", async ({ page, open }) => {
   await open('/', 'standing');

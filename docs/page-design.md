@@ -814,7 +814,7 @@ thing, all of one family, with a name for screen readers and a tip on hovering a
 5. the body and 6. the arm with the gripper and the stored positions: each opens its panel just above the row, one at a time. It stays open while it is
    used, and its sign, or the cross, closes it. It never lies over STOP or a joystick.
 7. the three dots: Joysticks or Keyboard, the length of a video (until stopped, 1, 5 or 30 minutes), the speed as the robot measures it, the keyboard
-   shortcuts and full screen. This computer keeps the first two. Below 360 wide photo and video stand there too.
+   shortcuts, Install app where it is not one already, and full screen. This computer keeps the first two. Below 360 wide photo and video stand there too.
 
 Each is 44 under a finger and 36 with a mouse. Where the row is narrow the switch gives way, down to 72. **Settings**, **This device** puts the walk
 joystick at the right, or hides the arm's.
@@ -907,8 +907,9 @@ the keys of the arm are on Home.
 ```
 
 - **The robot is the model** of 9.1. A servo without a reading is striped. The one under the mouse is outlined; a press chooses it, and
-  one that others hide is seen through them. When the screen opens nobody has chosen a servo: none is marked on the robot, so every
-  color is seen, and the facts are those of the warmest. A fault marks its servo.
+  one that others hide is seen through them. When the screen opens no servo is chosen: none is marked on the robot, so every color is
+  seen. Chosen again, on the robot or in a table, it is chosen no more; so does a press beside the robot, and Esc where it is not STOP. The
+  address names the chosen one. A servo with a fault has its sign in the table.
 - **Nothing lies over the robot but the handle of its hand.** The buttons for the view stand under it. "?" tells what the picture leaves
   out. Under a finger, sideways turns the robot and up and down scrolls the screen.
 - **The handle leads the hand.** The arm follows at its own speed by its own reckoning of the joints; a see-through arm shows where it
