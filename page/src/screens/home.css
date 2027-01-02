@@ -282,10 +282,6 @@ body:has(.home) {
 }
 /* the narrowest phones: every sign of the row stays a finger wide */
 @media (max-width: 380px) {
-  .stick.small .name {
-    padding: 0;
-    font-size: var(--fs-x);
-  }
   .tools {
     gap: 2px;
     margin: 0 -4px;

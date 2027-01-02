@@ -10,18 +10,24 @@ it('a thumb that settles pushes nothing, on a large joystick and on a small one'
 });
 it('grows from nothing to full, and no farther', () => {
   const at = (px: number) => pushOf(0, -px, 40, free).push[1];
-  expect(at(DEAD + 0.1)).toBeLessThan(0.01);
-  expect(at(25)).toBeCloseTo((14 / 29) ** 2, 9);
+  expect(at(DEAD + 0.1)).toBeCloseTo(0.05, 2); // very slow, but it goes
+  expect(at(25)).toBeCloseTo(curve(14 / 29), 9);
   expect(at(40)).toBeCloseTo(1, 9);
   expect(at(400)).toBeCloseTo(1, 9);
   expect(pushOf(40, 0, 40, free).push).toEqual([1, 0]);
 });
 it('is fine near the middle and full at the rim, in every direction', () => {
-  expect(curve([0, 0.1])[1]).toBeCloseTo(0.01, 9);
-  expect(curve([0, 0.5])[1]).toBeCloseTo(0.25, 9);
-  expect(curve([0, 1])).toEqual([0, 1]);
-  expect(Math.hypot(...curve([-Math.SQRT1_2, Math.SQRT1_2]))).toBeCloseTo(1, 9);
-  for (let k = 0; k < 20; k++) expect(curve([(k + 1) / 20, 0])[0]).toBeGreaterThan(curve([k / 20, 0])[0]);
+  expect(curve(0)).toBe(0);
+  expect(curve(1)).toBe(1);
+  expect(curve(2)).toBe(1);
+  for (let k = 0; k < 20; k++) expect(curve((k + 1) / 20)).toBeGreaterThan(curve(k / 20));
+  const fast = (x: number, y: number) => Math.hypot(...pushOf(x, y, 53, free).push);
+  expect(fast(0, -26.5)).toBeGreaterThan(0.2); // the knob half way: about a quarter
+  expect(fast(0, -26.5)).toBeLessThan(0.3);
+  for (let turn = 0; turn < 6.3; turn += 0.1) {
+    expect(fast(53 * Math.cos(turn), 53 * Math.sin(turn))).toBeCloseTo(1, 9);
+    expect(fast(200 * Math.cos(turn), 200 * Math.sin(turn))).toBeCloseTo(1, 9);
+  }
 });
 it('of two things one at a time: the way out of the middle holds until the knob is back', () => {
   const split = { split: true, least: [0, 0.35] as const };
@@ -37,10 +43,6 @@ it('of two things one at a time: the way out of the middle holds until the knob 
   // height begins later than turning
   expect(pushOf(0, -13, 40, { ...split, lock: '' }).push[1]).toBe(0);
   expect(pushOf(13, 0, 40, { ...split, lock: '' }).push[0]).toBeGreaterThan(0);
-  // height and gripper on one joystick: both begin late, so that a thumb that drifts while it lifts opens nothing
-  const both = { split: true, least: [0.35, 0.35] as const, lock: '' as const };
-  for (const way of [13, -13]) expect(pushOf(way, 0, 40, both).push).toEqual([0, 0]);
-  expect(pushOf(30, 0, 40, both).push[0]).toBeGreaterThan(0.25);
 });
 
 const room = (size: string, more: Partial<Room> = {}): Room => {

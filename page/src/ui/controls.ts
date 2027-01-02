@@ -35,6 +35,8 @@ interface Act {
   axis: Axis;
   way: 1 | -1;
   doing: string;
+  /** it ends here and not at the end of its joint: radians */
+  to?: number;
 }
 const A = (key: string, name: string, axis: Axis, way: 1 | -1, doing = 'Moving the arm'): Act => ({ key, name, axis, way, doing }); // prettier-ignore
 const BODY = 'Moving the body';
@@ -72,7 +74,8 @@ export const GOES: Record<string, string> = {
   'take-view': 'p',
 };
 export type StickName = 'walk' | 'turn' | 'reach' | 'lift';
-type Side = 'left' | 'right' | 'up' | 'down';
+const SIDES = ['up', 'down', 'left', 'right'] as const;
+type Side = (typeof SIDES)[number];
 export interface StickKind {
   name: string;
   small: boolean;
@@ -84,51 +87,17 @@ export interface StickKind {
   acts: Record<Side, string>;
   /** the signs on its ring, where they are not those of the controls */
   signs?: Record<Side, string>;
+  /** what its name says while it is pushed straight to one side */
+  says?: Record<Side, string>;
+  /** and what a note says where that goes no farther */
+  ends?: Record<Side, string>;
 }
 /** The joint that opens and closes, if the robot has one. */
 const gripOf = (info: RobotInfo) => info.joints.find((j) => j.direct && j.opening)?.name;
-/**
- * What the small pair does. `hand`: it leads the hand, out and in, up and down, and the arm follows as a whole. `servos`:
- * each way turns one servo and no other; up looks up, left looks left; on the right one up leans the arm back, which
- * raises the hand, and right stretches the elbow. This word is the choice between them.
- */
-export const SMALL_PAIR: 'hand' | 'servos' = 'hand';
-type Small = Record<'reach' | 'lift', Omit<StickKind, 'small'>>;
-const HAND_PAIR: Small = {
-  reach: {
-    name: 'Arm: reach, turn',
-    split: false,
-    least: [0, 0],
-    acts: { up: 'arm-out', down: 'arm-in', left: 'arm-left', right: 'arm-right' },
-  },
-  lift: {
-    name: 'Arm: height, wrist',
-    split: true,
-    least: [0.35, 0.35],
-    acts: { up: 'arm-up', down: 'arm-down', left: 'arm-roll-left', right: 'arm-roll-right' },
-  },
-};
-const servoPair = ({ yaw, tilts: [shoulder, elbow, wrist], signs }: Hand): Small => {
+/** What each joystick does. Each way of the small pair turns one servo and no other. */
+export function sticksOf(hand: Hand | undefined): Record<StickName, StickKind> {
+  const { yaw, tilts: [shoulder, elbow, wrist], signs } = hand ?? { yaw: '', tilts: ['', '', ''], signs: [1, 1, 1] };
   const one = (joint: string, way: number) => `joint:${joint}:${way > 0 ? 1 : -1}`;
-  return {
-    reach: {
-      name: 'Camera',
-      split: false,
-      least: [0, 0],
-      acts: { up: one(wrist, -signs[2]), down: one(wrist, signs[2]), left: one(yaw, 1), right: one(yaw, -1) },
-      signs: { up: 'arm-tilt-up', down: 'arm-tilt-down', left: 'arm-left', right: 'arm-right' },
-    },
-    lift: {
-      name: 'Arm',
-      split: true,
-      least: [0.35, 0.35],
-      acts: { up: one(shoulder, -signs[0]), down: one(shoulder, signs[0]), left: one(elbow, signs[1]), right: one(elbow, -signs[1]) },
-      signs: { up: 'arm-up', down: 'arm-down', left: 'arm-in', right: 'arm-out' },
-    },
-  };
-}; // prettier-ignore
-export function sticksOf(hand: Hand | undefined, pair: typeof SMALL_PAIR = SMALL_PAIR): Record<StickName, StickKind> {
-  const { reach, lift } = hand && pair === 'servos' ? servoPair(hand) : HAND_PAIR;
   return {
     walk: {
       name: 'Walk', small: false, split: false, least: [0, 0],
@@ -138,8 +107,20 @@ export function sticksOf(hand: Hand | undefined, pair: typeof SMALL_PAIR = SMALL
       name: 'Turn, height', small: false, split: true, least: [0, 0.35],
       acts: { up: 'body-up', down: 'body-down', left: 'walk-turn-left', right: 'walk-turn-right' },
     },
-    reach: { ...reach, small: true },
-    lift: { ...lift, small: true },
+    reach: {
+      name: 'Camera', small: true, split: false, least: [0, 0],
+      acts: { up: one(wrist, -signs[2]), down: one(wrist, signs[2]), left: one(yaw, 1), right: one(yaw, -1) },
+      signs: { up: 'arm-tilt-up', down: 'arm-tilt-down', left: 'arm-left', right: 'arm-right' },
+      says: { up: 'Camera up', down: 'Camera down', left: 'Camera left', right: 'Camera right' },
+      ends: { up: 'The camera tilts no farther', down: 'The camera tilts no farther', left: 'The arm turns no farther', right: 'The arm turns no farther' },
+    },
+    lift: {
+      name: 'Shoulder, elbow', small: true, split: true, least: [0, 0],
+      acts: { up: one(shoulder, signs[0]), down: one(shoulder, -signs[0]), left: one(elbow, signs[1]), right: `${one(elbow, -signs[1])}:straight` },
+      signs: { up: 'arm-up', down: 'arm-down', left: 'arm-in', right: 'arm-out' },
+      says: { up: 'Shoulder forward', down: 'Shoulder back', left: 'Elbow: fold in', right: 'Elbow: stretch out' },
+      ends: { up: 'The arm leans no farther', down: 'The arm leans no farther', left: 'The elbow folds no farther', right: 'The elbow is straight' },
+    },
   };
 } // prettier-ignore
 export const goPose = (pose: string) => `go-${pose}`;
@@ -253,6 +234,8 @@ export interface Shown {
   steps: number;
   /** the joysticks that a finger is on */
   thumbs: readonly StickName[];
+  /** and how fast what each asks for goes, 0 to 1 of the robot's full speed */
+  paces: Partial<Record<StickName, number>>;
   /** this window has the keyboard */
   focus: boolean;
 }
@@ -260,7 +243,17 @@ type Choice = Pick<Shown, 'speed' | 'steps' | 'focus'>;
 
 export class Controls {
   private chosen: Choice = { speed: 'Slow', steps: 1, focus: true };
-  shown: Shown = { on: [], limit: '', run: null, pose: '', dragging: '', thumbs: [], chosen: 'Slow', ...this.chosen };
+  shown: Shown = {
+    on: [],
+    limit: '',
+    run: null,
+    pose: '',
+    dragging: '',
+    thumbs: [],
+    paces: {},
+    chosen: 'Slow',
+    ...this.chosen,
+  };
   readonly hand: Hand | undefined;
   /** fresh pictures; a screen without a camera or a lidar says true */
   seeing = true;
@@ -288,6 +281,10 @@ export class Controls {
   private used: Speed = 'Slow';
   private walks = false;
   private walksSince = 0;
+  /** the part of the full speed that it walks with, where a joystick is at its ring */
+  private walkShare = 0;
+  /** joints that body, legs or floor are in the way of just now */
+  private readonly barred = new Set<string>();
   private readonly going = new Map<Line, Going>();
   private run: { id: string; steps: number; since: number; step: number } | null = null;
   private drag: Drag | null = null;
@@ -327,11 +324,7 @@ export class Controls {
   /** what was canceled last: the second click of a double one must not begin it anew */
   private canceled = { id: '', at: -Infinity };
 
-  constructor(
-    { live, info, shape }: Pick<Session, 'live' | 'info' | 'shape'>,
-    now = () => performance.now(),
-    pair = SMALL_PAIR,
-  ) {
+  constructor({ live, info, shape }: Pick<Session, 'live' | 'info' | 'shape'>, now = () => performance.now()) {
     this.robot = live;
     this.info = info;
     this.shape = shape;
@@ -339,7 +332,7 @@ export class Controls {
     this.hand = handOf(info, shape);
     this.joints = info.joints.filter((j) => j.direct && !j.opening).map((j) => j.name);
     this.grip = gripOf(info);
-    this.sticks = sticksOf(this.hand, pair);
+    this.sticks = sticksOf(this.hand);
     this.take = new Take(this, info);
   }
   /** Follows the robot until the page is left. */
@@ -472,11 +465,17 @@ export class Controls {
     return name === undefined ? undefined : [name, way];
   }
   act(id: string): Act | undefined {
-    const [, name = '', way] = /^joint:(.*):(-?1)$/.exec(id) ?? [];
+    const [, name = '', way, straight] = /^joint:(.*?):(-?1)(:straight)?$/.exec(id) ?? [];
     const joint = this.info.joints.find((j) => j.name === name);
     if (!joint) return ACTS[id];
     const to = Number(way) > 0 ? 1 : -1;
-    return A('', `${joint.title}, ${joint.words?.[to > 0 ? 1 : 0] ?? (to > 0 ? 'more' : 'less')}`, `joint:${name}`, to);
+    const act = A(
+      '',
+      `${joint.title}, ${joint.words?.[to > 0 ? 1 : 0] ?? (to > 0 ? 'more' : 'less')}`,
+      `joint:${name}`,
+      to,
+    );
+    return straight ? { ...act, to: 0 } : act;
   }
   /** Why this one control does nothing now although the robot is ready: it is at its end. */
   atEnd(id: string): string {
@@ -500,7 +499,7 @@ export class Controls {
     const at = this.armNow()?.[name];
     if (!joint || at === undefined) return 'No data';
     if (joint.opening) return this.gripAtEnd(to, at);
-    if (to > 0 ? at < joint.limits[1] - 0.005 : at > joint.limits[0] + 0.005) return '';
+    if (to > 0 ? at < (act.to ?? joint.limits[1]) - 0.005 : at > (act.to ?? joint.limits[0]) + 0.005) return '';
     return `${joint.title} is at its limit, ${deg(at)} deg`;
   }
   private gripAtEnd(way: 1 | -1, at: number): string {
@@ -571,7 +570,7 @@ export class Controls {
         continue;
       }
       const no = this.blocked(id);
-      if (no || this.atEnd(id)) this.robot.note(no || this.atEnd(id));
+      if (no || this.atEnd(id)) this.robot.note(no || this.endOf(id));
       else {
         this.takes(id);
         this.cancelRun();
@@ -580,6 +579,20 @@ export class Controls {
     }
     if (this.pushed().length && !this.motion) this.begin();
     else this.show();
+  }
+  /** The same as `atEnd`, for who looks at the arm and not at its parts. */
+  private endOf(id: string): string {
+    for (const { acts, ends } of Object.values(this.sticks))
+      for (const side of SIDES) if (ends && acts[side] === id && this.atEnd(id)) return ends[side];
+    return this.atEnd(id);
+  }
+  /** How fast what this joystick asks for goes, 0 to 1 of the robot's full speed: what holds it back is taken off. */
+  private paceOf(stick: StickName): number {
+    const pushes = [...(this.thumbs.get(stick)?.pushes ?? [])].filter(([, push]) => !push.over);
+    const goes = pushes.map(([id, { by }]) =>
+      isWalk(id) ? by * this.walkShare : this.atEnd(id) || this.barred.has(this.jointOf(id)?.[0] ?? '') ? 0 : by,
+    );
+    return Math.round(100 * Math.hypot(...goes)) / 100;
   }
   /** What the joysticks push now, the strongest first. */
   private pushed = (): [id: string, push: Push][] =>
@@ -880,6 +893,7 @@ export class Controls {
       pose: this.going.get('arm')?.id.slice(3) ?? '',
       dragging: this.drag?.what ?? '',
       thumbs: [...this.thumbs.keys()],
+      paces: Object.fromEntries([...this.thumbs.keys()].map((stick) => [stick, this.paceOf(stick)])),
       ...this.chosen,
       speed: this.speedNow(),
       chosen: this.chosen.speed,
@@ -934,7 +948,7 @@ export class Controls {
     }
     for (const [id, push] of pushed) {
       const act = this.act(id);
-      const end = this.atEnd(id);
+      const end = this.endOf(id);
       if (push.blind && isWalk(id) && now - push.since >= LEAST(id)) {
         push.over = true;
         this.robot.note(PAUSED);
@@ -953,6 +967,7 @@ export class Controls {
     if (!this.walks) this.walksSince = now;
     this.walks = wish.velocity !== undefined;
     const way = wish.velocity && ([...limited(wish.velocity, this.info.max_speed), this.lasts(now)] as const);
+    this.walkShare *= wish.velocity && way ? Math.hypot(way[0], way[1], way[2]) / Math.hypot(...wish.velocity) : 0;
     const pose = this.lead(axis, dt);
     if (pose) wish.pose = pose;
     const joints = this.reach(axis, dt, now, reaching);
@@ -1014,7 +1029,7 @@ export class Controls {
       }
     }
     // every walk begins slowly, by a thumb too, so a short press is the same small step at every speed
-    const share = this.share(parts[0] < 0 || (!this.steering && this.now() - since < SHORT), speed);
+    const share = (this.walkShare = this.share(parts[0] < 0 || (!this.steering && this.now() - since < SHORT), speed));
     wish.velocity = parts.map((v, k) => v * share * (top[k] ?? 0)) as Curve;
   }
 
@@ -1066,6 +1081,7 @@ export class Controls {
       this.rate = 0;
     }
     this.armAt = now;
+    this.barred.clear();
     const before = this.arm;
     let q = { ...before };
     const title = (n: string) => jointTitle(this.info, n);
@@ -1074,8 +1090,10 @@ export class Controls {
       if (!joint || !by) return;
       const to = { ...q, [joint.name]: between((q[joint.name] ?? 0) + by, joint.limits) };
       const hits = hand && around && !joint.opening ? worse(hand, to, q, around) : '';
-      if (hits) this.limit(hits);
-      else q = to;
+      if (hits) {
+        this.limit(hits);
+        this.barred.add(joint.name);
+      } else q = to;
     };
     const lean = turned?.what === 'tilt' ? turned.to : undefined;
     const pushes = (['out', 'up', 'tilt', 'base'] as const).some((a) => axis.has(a));
@@ -1136,7 +1154,10 @@ export class Controls {
       if (a.startsWith('joint:')) {
         const name = a.slice(6);
         const opens = this.info.joints.find((j) => j.name === name)?.opening;
-        one(name, between(by, [-1, 1]) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]));
+        const to = this.pushed().map(([id]) => this.act(id)).find((act) => act?.axis === a && act.to !== undefined)?.to; // prettier-ignore
+        const turn = between(by, [-1, 1]) * dt * (opens ? GRIP_RATE * Math.sign(opens[1] - opens[0]) : TURN[speed]);
+        const left = to === undefined ? Infinity : Math.abs(to - (q[name] ?? 0));
+        one(name, between(turn, [-left, left]));
         if (hand && !opens) this.trim = this.trimOf(hand, q);
       }
     if (way) q = this.along(way, q, at, dt);

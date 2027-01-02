@@ -115,7 +115,16 @@
 /* seen around the thumb that covers the knob */
 .stick.on .ring {
   border-color: #ffbf00;
-  box-shadow: 0 0 0 6px #ffbf0066;
+}
+/* how fast it goes: a band that fills from the top, full at the robot's full speed */
+.stick.on .ring::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  background: conic-gradient(#ffbf00 calc(var(--pace) * 360deg), #ffbf0040 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
 }
 .stick .mvs {
   position: absolute;
@@ -138,10 +147,6 @@
   right: 4px;
   top: calc(50% - 8px);
 }
-/* the hand goes out when the thumb goes up */
-.stick[data-stick='reach'] :is(.up, .down) .mvs {
-  transform: rotate(-90deg);
-}
 .stick .name {
   position: absolute;
   left: 50%;
@@ -156,6 +161,7 @@
   line-height: 1.125rem;
   white-space: nowrap;
   pointer-events: none;
+  z-index: 2; /* readable over a knob that is pushed up to it */
 }
 .pad.left .stick.small .name {
   left: 0;

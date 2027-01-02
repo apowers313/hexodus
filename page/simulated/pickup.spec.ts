@@ -71,9 +71,9 @@ test('each joystick moves its own part, and nothing moves when it is let go', as
   for (const [stick, right, up, joint] of [
     ['turn', 0, 0.9, 'lf_upper'],
     ['reach', -0.9, 0, 'limb_yaw'],
-    ['reach', 0, 0.9, 'limb_shoulder'],
+    ['reach', 0, 0.9, 'limb_wrist'],
     ['lift', 0, 0.9, 'limb_shoulder'],
-    ['lift', 0.9, 0, 'limb_roll'],
+    ['lift', 0.9, 0, 'limb_elbow'],
   ] as const) {
     const before = at()[joint] ?? NaN;
     await push(page, stick, right, up);
@@ -114,9 +114,6 @@ test('steps up to the block, takes it, carries it and puts it down', async ({ pa
   await expect(said).toHaveText('Holding');
   await page.mouse.up();
   await expect(grab).toHaveText(/^Hold to put down/);
-  await push(page, 'lift', 0, 0.9);
-  await page.mouse.up();
-  await expect(grab).toHaveText(/^Hold to put down/); // it holds while it is carried
   await page.mouse.click(...(await middle(page, 'Look ahead again')));
   await button(page, 'Pick up from the floor').click();
   await expect(grab).toHaveText(/^Hold to put down/);

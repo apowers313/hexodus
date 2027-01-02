@@ -781,26 +781,28 @@ cannot be reached, never is: on Home that line has no "Details", because the car
 ### 9.3 The controls of Home
 
 **The joysticks** are shown first. The large pair moves the robot, the small pair above it the arm. One rule holds for both:
-the left one moves across the floor, the right one in height, and turns the robot or the wrist.
+the left one moves ahead and aside or looks around, the right one does one of its two things at a time.
 
 | Joystick | Up, down | Left, right |
 |---|---|---|
 | Walk | walk ahead, back | step left, right |
 | Turn, height | raise, lower the body | turn left, right |
-| Arm: reach, turn | hand out, in | turn the arm left, right |
-| Arm: height, wrist | hand up, down | turn the wrist |
+| Camera | the camera tilts up, down (`limb_wrist`) | the arm turns left, right (`limb_yaw`) |
+| Shoulder, elbow | the shoulder leans forward, back (`limb_shoulder`) | the elbow folds in, stretches out until it is straight (`limb_elbow`) |
 
-What each does stands in one table, `sticksOf` in `page/src/ui/controls.ts`. A second table for the small pair, one servo for each
-direction, is there to be compared: `SMALL_PAIR` chooses.
+What each does stands in one table, `sticksOf` in `page/src/ui/controls.ts`. Each way of the small pair turns one servo and no other.
+The hand as a whole, out and in, up and down, is led by the keys, by the buttons of the panel "Arm and gripper" and by its handle in the drawing.
+While a small joystick is pushed straight to one side its name says what it does, such as "Camera up" or "Elbow: fold in".
 
 - The middle is where the thumb lands, and the ring is drawn there. So a touch alone moves nothing, and within 11 pixels
   nothing does: a thumb rolls as it settles. Pushed farther is faster: very slow near
   the middle, the full speed at the rim and beyond it (`curve` in `page/src/ui/stick.tsx`). The chosen speed has no say in it; every walk still begins slowly.
+  An amber band round the ring fills from the top with how fast it goes: half at most backward and with the hand near the floor, and empty at an end.
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
 - Led down, the hand keeps its direction until the floor stops it. The arm turns aside no faster than the hand moves out and in.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
-- Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way, and the group "Arm"
-  has all its buttons. While a joystick is held nothing is laid out anew.
+- Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way; the group "Arm"
+  has all its buttons at every size. While a joystick is held nothing is laid out anew.
 - While the robot cannot be driven the joysticks are away. One that is still held afterward does nothing until it is pushed anew.
 
 **To take something from the floor**: "Pick up from the floor" (key P), the sign with two bars, makes the camera look down. The whole

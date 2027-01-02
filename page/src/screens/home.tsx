@@ -318,7 +318,7 @@ export function Home() {
         <div className="mid">
           <div className="trays">
             {body && <BodyGroup hidden={tray !== 'body'} close={close} />}
-            {arm && <ArmGroup sticks={!keys && four} hidden={tray !== 'arm'} close={close} />}
+            {arm && <ArmGroup hidden={tray !== 'arm'} close={close} />}
           </div>
           <div className="rows">
             <div className="foot" ref={foot}>{!tray && <NextStep />}</div>

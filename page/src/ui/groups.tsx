@@ -185,8 +185,7 @@ export function BodyGroup({ hidden, close }: Card) {
   );
 }
 
-/** `sticks`: two joysticks move the arm. */
-export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card) {
+export function ArmGroup({ hidden, close }: Card) {
   const { info, state, view } = useApp();
   const [controls, shown] = useControls();
   const grip = info.joints.find((j) => j.direct && j.opening);
@@ -205,19 +204,18 @@ export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card)
     );
   const opens = grip && <Go id="grip-open" name="Open gripper" keyName="n" />;
   const closes = grip && <Go id="grip-close" name="Close gripper" keyName="m" />;
-  const arm = (id: string, word: string) => <Act id={`arm-${id}`} word={word} hidden={sticks} />;
+  const arm = (id: string, word: string) => <Act id={`arm-${id}`} word={word} />;
   return (
     <Group name="Arm" hidden={hidden} close={close} facts={grip && facts}>
       {controls.hand ? (
         <div className="g6">
           <Act id="arm-tilt-up" word="Tilt up" />
-          {sticks && <Act id="arm-tilt-down" word="Tilt down" />}
           {arm('up', 'Up')}
           <Act id="arm-roll-left" word="Wrist left" />
           {arm('out', 'Out')}
           <Act id="arm-roll-right" word="Wrist right" />
           {opens}
-          {!sticks && <Act id="arm-tilt-down" word="Tilt down" />}
+          <Act id="arm-tilt-down" word="Tilt down" />
           {arm('down', 'Down')}
           {arm('left', 'Left')}
           {arm('in', 'In')}
