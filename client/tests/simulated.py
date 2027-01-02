@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import io
 import math
+import os
+import signal
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -191,6 +193,16 @@ class SimulatedRobot:
     @property
     def walks(self) -> bool:
         return any(self.state.get("wish", {}).get("velocity", ()))
+
+    def hold_up(self) -> None:
+        """The walking program is late by two plans in a row, as on a computer with too much to do."""
+        pid, before = self.sim.programs["motion"].pid, self.state["counters"]["held_up"]
+        assert pid
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            until(lambda: self.state["counters"]["held_up"] > before)
+        finally:
+            os.kill(pid, signal.SIGCONT)
 
     @property
     def moved(self) -> list[float]:

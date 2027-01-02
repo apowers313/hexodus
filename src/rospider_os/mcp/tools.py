@@ -208,7 +208,7 @@ class Assistant:
             moved = self.control().walk(*asked, meters=meters, radians=radians, steps=steps, gait=gait)
             walked = f"Walked {ends[given[0]]:g} {given[0]}"
         else:
-            seconds = 2.0 if seconds is None else seconds
+            unit, seconds = "seconds", 2.0 if seconds is None else seconds
             if not 0 < seconds <= LONGEST:
                 raise ToolError(f"A move lasts more than 0 and at most {LONGEST:g} seconds, not {seconds:g}.")
             moved = self.control().walk(*asked, seconds=seconds, gait=gait)
@@ -224,6 +224,12 @@ class Assistant:
             f"{way[0]:.2f} m forward, {way[1]:.2f} m to the left, "
             f"turned {math.degrees(way[2]):.0f} degrees to the left."
         )
+        if moved.held_up:
+            times = "once" if moved.held_up == 1 else f"{moved.held_up} times"
+            text += (
+                f" It was held up {times} on the way, because its walking program was late: it braked and began again."
+                f"{' That is why it came less far.' if unit == 'seconds' else ''}"
+            )
         if math.dist(asked, speed) > SAME_SPEED:
             text += (
                 f" That was too fast for this {'gait' if gait else 'robot'}, so it was slowed down to "

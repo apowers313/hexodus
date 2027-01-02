@@ -310,6 +310,8 @@ class Control:
         A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
         gait: one of `description.gaits` by name; None: the robot chooses, as fits the speed. A gait that is slower than
         the speeds walks as fast as it can; `speed` of the answer says how fast.
+        `held_up` of the answer: how often it braked on the way and began again, because the walking program was late. A
+        walk of `seconds` comes out shorter for it.
         `by` of the answer says where `estimated` comes from: a walk of `meters` or `radians` is measured with the
         lidar where that can tell, else calculated from the legs, and then feet that slip are not noticed.
         A walk that ends early raises; `moved` of the error says how far it came."""

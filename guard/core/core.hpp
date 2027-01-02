@@ -394,8 +394,8 @@ class Core final : public EventSink {
   std::string second_line_;
   std::optional<ClientNumber> line_owner_;
   struct {
-    std::int64_t rounds_late = 0, longest_round_us = 0, plans_missed = 0, plans_refused = 0, readings_failed = 0,
-                 bad_checksums = 0;
+    std::int64_t rounds_late = 0, longest_round_us = 0, plans_missed = 0, held_up = 0, plans_refused = 0,
+                 readings_failed = 0, bad_checksums = 0;
   } count_;
 };
 

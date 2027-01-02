@@ -684,6 +684,19 @@ TEST_CASE("missing plans: second target, ending, stop; and the robot is at rest"
   REQUIRE(world.until([&] { return world.status() == "stopped"; }, 2));
   CHECK(world.board.servos[0].goal == doctest::Approx(0));
   CHECK(world.page.state()["counters"]["plans_missed"].get<int>() >= 3);
+  CHECK(world.page.state()["counters"]["held_up"] == 1);
+}
+
+TEST_CASE("two missing plans in a row hold a walk up, and that is counted") {
+  Walking world;
+  world.walk(1);
+  world.motion_makes = [&, n = 0](const json& round) mutable -> json {
+    return ++n == 10 || n == 11 || n == 30 || n == 31 || n == 40 ? json(nullptr) : world.make_plan(round);
+  };
+  world.wish_for(world.page, 2, {{"velocity", {0.1, 0.0, 0.0}}});
+  CHECK(world.status() == "moving");
+  CHECK(world.page.state()["counters"]["plans_missed"] == 5);
+  CHECK(world.page.state()["counters"]["held_up"] == 2);
 }
 
 TEST_CASE("one missing plan is bridged") {
@@ -695,6 +708,7 @@ TEST_CASE("one missing plan is bridged") {
   world.wish_for(world.page, 3, {{"velocity", {0.1, 0.0, 0.0}}});
   CHECK(world.status() == "moving");
   CHECK(world.page.state()["counters"]["plans_missed"].get<int>() >= 5);
+  CHECK(world.page.state()["counters"]["held_up"] == 0);
 }
 
 TEST_CASE("without motion while standing: nothing is latched, walking is refused") {

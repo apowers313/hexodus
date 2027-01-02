@@ -39,6 +39,7 @@ What happened:
 - `walk()` can also end after a way, an angle or a number of steps: `c.walk(forward=0.10, meters=0.5)`, `c.walk(turn=0.5, radians=1.57)`, `c.walk(forward=0.10, steps=3)`. In one step every leg moves once.
 - The robot chooses its gait by the speed. `c.walk(forward=0.02, seconds=5, gait="wave")` chooses another: `wave` has one foot in the air at a time, `ripple` two, `tripod` three. `robot.description.gaits` says how fast each one is; a faster walk is slowed down. `drive()` takes `gait` too.
 - `estimated` is where the robot went. After `meters` or `radians`, `moved.by` is `"lidar"` when that was measured, and the robot walked until it was that far; how it turned the motion sensor says. `"steps"` means calculated: a real robot slips, on a carpet by a quarter of its way or more.
+- `moved.held_up` is how often the robot braked on the way and began again, because its walking program was late, as on a computer with too much to do. A walk of some seconds then comes out shorter. Mostly it is 0.
 - At the end of the block control is given back.
 
 Start it again and press **STOP** on the website while it walks. The program ends with `hexodus.errors.Stopped`. It cannot clear the stop: only a person can. Press **Clear stop** before you go on.
