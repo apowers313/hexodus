@@ -31,25 +31,18 @@ export async function enter(page: Page) {
   await button(page, 'Continue').click();
   await expect(state(page)).toContainText('Motors off');
 }
-/** Presses again when the robot says so: it refuses a press from a page that showed it as it was too long ago. */
-async function ask(page: Page, what: 'Stand up' | 'Lie down', answer: string) {
+/** Presses again when the robot says so: it refuses an order from a page that showed it as it was too long ago. */
+async function ask(page: Page, what: 'Stand up' | 'Lie down', end: RegExp) {
   const late = page.locator('.toast', { hasText: 'The command reached the robot too late.' });
-  const begins = state(page).filter({ hasText: answer });
   for (;;) {
     await turn(page, what);
-    await expect(begins.or(late).first()).toBeVisible();
+    await expect(state(page).filter({ hasText: end }).or(late).first()).toBeVisible();
     if (!(await late.isVisible())) return;
     await expect(late).toBeHidden();
   }
 }
-export async function stand(page: Page) {
-  await ask(page, 'Stand up', 'Standing up');
-  await expect(state(page)).toHaveText('Standing');
-}
-export async function lie(page: Page) {
-  await ask(page, 'Lie down', 'Lying down');
-  await expect(state(page)).toContainText('Motors off');
-}
+export const stand = (page: Page) => ask(page, 'Stand up', /^Standing$/);
+export const lie = (page: Page) => ask(page, 'Lie down', /Motors off/);
 /** A page that has signed in to the robot, which lies where it began: one fault fails one test, not all after it. */
 export const test = base.extend<{ entered: undefined }>({
   entered: [
