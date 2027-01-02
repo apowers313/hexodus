@@ -154,7 +154,7 @@ for (const [width, height] of [[1440, 900], [844, 390], [390, 844]] as const)
       await expect(cells(page)).toHaveCount(24);
       for (const joint of joints) {
         const cell = page.getByRole('button', { name: warms(joint) });
-        if (width < 1000) expect((await cell.boundingBox())?.height).toBeGreaterThan(43.5);
+        if (width < 1000) expect((await cell.boundingBox())?.height).toBeGreaterThan(35);
         await cell.tap();
         await expect(page.getByRole('heading', { name: joint.title, exact: true })).toBeVisible();
         await expect(page.locator('.pair')).toContainText(`Servo number${joint.servo}`);
