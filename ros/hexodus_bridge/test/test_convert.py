@@ -16,8 +16,8 @@ from sensor_msgs_py import point_cloud2
 from hexodus.wire.messages import parse
 from hexodus.wire.messages.guard import Pose, State
 from hexodus.wire.messages.sensors import Column, Lens, Part
-from rospider_os.messages.http import Meters
-from rospider_os.paths import TREE
+from hexodus_robot.messages.http import Meters
+from hexodus_robot.paths import TREE
 
 EXAMPLES = json.loads((TREE / "contracts/examples/guard.out.json").read_text())["examples"]
 FULL = next(e["message"] for e in EXAMPLES if e["name"] == "state with everything")

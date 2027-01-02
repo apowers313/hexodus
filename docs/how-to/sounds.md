@@ -37,7 +37,7 @@ C7:0.21 G6:0.21 -:0.03 C6:0.42
 
 ## In the settings file
 
-The same can stand in `/etc/rospider/robot.toml`. It counts after the programs restart. What you set on the website counts more than this file.
+The same can stand in `/etc/hexodus/robot.toml`. It counts after the programs restart. What you set on the website counts more than this file.
 
 ```toml
 [chimes]

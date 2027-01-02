@@ -5,7 +5,7 @@ set -eu
 wrong() { # says what is; nothing: healthy
   [ "$(systemctl is-system-running)" = running ] || { echo "Not healthy:"; systemctl --failed --no-legend; return; }
   ip -4 route show default | grep -q . || { echo "No network"; return; }
-  PYTHONPATH=/usr/lib/rospider-host PYTHONDONTWRITEBYTECODE=1 python3 -m rospider_host healthy || echo "Its programs cannot be asked"
+  PYTHONPATH=/usr/lib/hexodus-host PYTHONDONTWRITEBYTECODE=1 python3 -m hexodus_host healthy || echo "Its programs cannot be asked"
 }
 here=$(sed -n 's/.*root=PARTLABEL=\(system-[ab]\).*/\1/p' /proc/cmdline)
 [ -n "$here" ] || { echo "Not started by the starter"; exit 0; }

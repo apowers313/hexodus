@@ -6,8 +6,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from rospider_os.motion import JointVector, LastPlan, Limb, Observation, Plan, Wish
-from rospider_os.motion.trial import robot_for
+from hexodus_robot.motion import JointVector, LastPlan, Limb, Observation, Plan, Wish
+from hexodus_robot.motion.trial import robot_for
 
 ROBOT, _, STANDING = robot_for("rospider")
 NAMES = list(ROBOT.joints)

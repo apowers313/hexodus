@@ -1,0 +1,29 @@
+[Unit]
+Description=Robot: check and join the settings
+PartOf=hexodus.target
+After=hexodus-setup.service
+
+[Service]
+Type=oneshot
+# The programs start also when this fails: then with the values of the release, and the guard does not arm.
+ExecStart=-/opt/hexodus/venv/bin/python -m hexodus_robot.settings join
+ExecStart=/opt/hexodus/bin/show-robot
+User=hexodus-settings
+Group=hexodus-settings
+RemainAfterExit=yes
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindPaths=/run/hexodus/settings
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/etc/hexodus
+BindReadOnlyPaths=/var/lib/hexodus
+BindPaths=/var/lib/hexodus/settings
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/hexodus/settings /var/lib/hexodus/settings
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

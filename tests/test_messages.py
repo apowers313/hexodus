@@ -10,9 +10,9 @@ from jsonschema import Draft202012Validator
 
 from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, WARNINGS, Error
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal, message_types, parse
-from rospider_os.messages import CHANNELS, HTTP, __main__
-from rospider_os.messages.update import SetupResult
-from rospider_os.paths import TREE
+from hexodus_robot.messages import CHANNELS, HTTP, __main__
+from hexodus_robot.messages.update import SetupResult
+from hexodus_robot.paths import TREE
 
 CONTRACTS = TREE / "contracts"
 
@@ -101,7 +101,7 @@ def test_every_message_has_an_example() -> None:
 
 
 def test_contract_files_are_current(tmp_path: Path) -> None:
-    """If this fails: tools/dev python -m rospider_os.messages"""
+    """If this fails: tools/dev python -m hexodus_robot.messages"""
     texts = __main__.schemas()
     folder = CONTRACTS / "schemas"
     assert {p.name for p in folder.glob("*")} == set(texts)

@@ -20,12 +20,12 @@ from tests.robots.block import hand_over
 from hexodus import ControlLost, Moved, Robot, Stopped
 from hexodus.order import seen_from
 from hexodus.wire.messages import parse
+from hexodus_robot import paths, settings
+from hexodus_robot.motion.rules import Rules
+from hexodus_robot.motion.trial import robot_for
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.world import World
 from patience import HANG, meanwhile, pause, until
-from rospider_os import paths, settings
-from rospider_os.motion.rules import Rules
-from rospider_os.motion.trial import robot_for
-from rospider_os.sim import Simulation
-from rospider_os.sim.world import World
 
 ROBOT, _, STANDING = robot_for("rospider")
 NAMES = list(ROBOT.joints)
@@ -88,7 +88,7 @@ def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @contextlib.contextmanager
 def program(**more: Any) -> Generator[subprocess.Popen[str]]:
-    command = [sys.executable, "-m", "rospider_os.motion"]
+    command = [sys.executable, "-m", "hexodus_robot.motion"]
     with subprocess.Popen(command, stderr=subprocess.PIPE, text=True, **more) as process:
         try:
             yield process

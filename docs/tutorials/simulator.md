@@ -9,13 +9,13 @@ The simulator runs the same programs as a real robot. Only the hardware is made 
 Install it as the [README](../../README.md#start-in-five-minutes-without-a-robot) says, then:
 
 ```console
-$ ~/hexodus/bin/python -m rospider_os.sim
+$ ~/hexodus/bin/python -m hexodus_robot.sim
 export HEXODUS_ADDRESS=http://127.0.0.1:9412
 export HEXODUS_KEY=...
-export HEXODUS_RUN=/dev/shm/rospider-a4b5c6
+export HEXODUS_RUN=/dev/shm/hexodus-a4b5c6
 Page: http://127.0.0.1:9412  password: ...
 Assistant tools: ...
-Logs: /tmp/rospider-x1y2z3/logs
+Logs: /tmp/hexodus-x1y2z3/logs
 Ready. Ctrl-C ends it; --help lists commands and faults.
 ```
 

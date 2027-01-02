@@ -17,7 +17,7 @@ import pytest
 TREE = Path(__file__).parents[2]
 NANO = TREE / "boards/jetson-nano"
 # The word in the names of this tree, and the one on a card written before a rename. "was:" is that of the script.
-OURS, BEFORE = Path("/etc/rospider").name, Path("was:/etc/rospider").name
+OURS, BEFORE = Path("/etc/hexodus").name, Path("was:/etc/rospider").name
 NEXT = "newword"  # as if this tree had been renamed once more, so that the names differ in any case
 KEPT = {
     "etc/ssh/WORD/ubuntu": "ssh-ed25519 AAAA owner\n",
@@ -35,6 +35,8 @@ KEPT = {
     "etc/WORD-host/release-page": "https://github.com/apowers313/WORD-os/releases\n",
     "etc/WORD-host/setup/setup.toml": "page = true\n",
     "opt/WORD/camera/library.so": "library\n",
+    "opt/WORD/camera/libWORD_camera_aurora930.so": "compiled on the robot\n",
+    "opt/WORD/compute/libWORD_compute_cuda.so": "compiled on the robot\n",
     "var/lib/WORD/web/calibration.toml": "zero\n",
     "var/lib/WORD/web/stops.json": "[]\n",
     "var/lib/WORD/settings/settings-good.json": "{}\n",
@@ -111,13 +113,13 @@ class Card:
         self.write(f"running/{named(word, RECORDING)}", "gigabytes\n")
         (self.folder / "running/run" / word).mkdir()
 
-    def run(self, step: int = 0) -> int:
+    def run(self, step: int = 0, words: str = "--unsigned") -> int:
         """step: the power is cut before this command of the script."""
         script = f"""set -e
             export CARD=/src/{self.folder.relative_to(TREE)}
             for at in etc var/lib opt run home; do mount --bind $CARD/running/$at /$at; done
             export NANO_WORK=$CARD/work PATH=$CARD/tools:$PATH TMPDIR=$CARD/tmp STEP={step} BASH_ENV=$CARD/cut
-            bash $CARD/nano/card/put-on-spare --unsigned || exit 1 # no exec: the first process cannot be killed"""
+            bash $CARD/nano/card/put-on-spare {words} || exit 1 # no exec: the first process cannot be killed"""
         done = subprocess.run([TREE / "tools/sandbox/enter", "sh", "-c", script], capture_output=True, text=True)
         assert step or not done.returncode, done.stderr
         return done.returncode
@@ -202,3 +204,35 @@ def test_a_power_cut_at_any_step_leaves_the_running_system_as_it_was(folder: Pat
         if ended:
             break
     assert step > 100 and erased > tried > 1  # it was cut before, while and after the new system was written
+
+
+@pytest.mark.parametrize("card", [BEFORE, OURS])
+def test_a_packed_system_is_checked_by_the_host_part_of_the_running_system(folder: Path, card: str) -> None:
+    """Under its name on that card: there it has no other."""
+    there = Card(folder, OURS)
+    there.live(card)
+    (folder / "work/system").rename(folder / "packed")
+    (folder / "tools/mount").write_text("""#!/bin/sh
+case $1 in *rescue) from=rescue ;; -o) from=packed; shift 2 ;; *) from=spare ;; esac
+rmdir "$2"; ln -s "$CARD/$from" "$2"
+""")
+    (folder / "tools/python3").write_text("""#!/bin/sh
+echo "$PYTHONPATH $*" > "$CARD/asked"
+printf '%s\\n' /there/packed.squashfs '{"version": "1.3.0"}'
+""")
+    (folder / "tools/python3").chmod(0o755)
+    script = folder / "nano/card/put-on-spare"
+    script.write_text(script.read_text().replace("/usr/lib/", "/home/"))  # a folder of the card made here
+    there.write(f"running/home/{card}-host/{card}_host/__main__.py", "")
+    there.run(words="new.list")
+    assert (folder / "asked").read_text() == f"/home/{card}-host -m {card}_host check-system new.list\n"
+    assert json.loads((folder / f"spare/etc/{OURS}-host/system.json").read_text()) == {"version": "1.3.0"}
+
+
+@pytest.mark.parametrize(("card", "offered"), [(BEFORE, ""), (OURS, "previous 0.1.0\n")])
+def test_a_release_with_other_names_is_not_offered_to_go_back_to(folder: Path, card: str, offered: str) -> None:
+    there = Card(folder, OURS)
+    there.live(card)
+    there.write(f"work/system/var/lib/{OURS}-host/release", "good 0.2.0\n")
+    there.run()
+    assert there.spare()[f"var/lib/{OURS}-host/release"] == f"good 0.2.0\n{offered}"

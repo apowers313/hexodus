@@ -12,8 +12,8 @@ from tests.system.driving import by_hand
 
 from hexodus import Robot, Scan
 from hexodus.own_body import OwnBody
+from hexodus_robot.robotfile import urdf_text
 from patience import until
-from rospider_os.robotfile import urdf_text
 from simulated import SimulatedRobot, walls
 
 TREE = Path(__file__).parents[2]

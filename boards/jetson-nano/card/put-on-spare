@@ -9,6 +9,17 @@
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 stop() { echo "Nothing was changed: $*" >&2; exit 1; }
+# What is kept may have another name on this card than in the new system: on a card written before a rename the one after
+# "was:". The name in the new system comes first, and the first that is here counts. All old names of the project in this
+# file have "was:" before them, so that a rename leaves them alone.
+here_as() { # NAME [was:NAME...]: prints the name on this card
+  local name
+  for name; do
+    name=${name#was:}
+    [ ! -e "$name" ] || { echo "$name"; return; }
+  done
+  echo "$1"
+}
 new=$work/system packed=
 case $# in
   0) echo "Name the .list of a packed system; or --unsigned, for a system of your own" >&2; exit 2 ;;
@@ -18,7 +29,9 @@ esac
 close=: # what each exit does
 if [ "$packed" ]; then
   # Checked by the system that runs, with its own rule: not by what came along with the file.
-  said=$(PYTHONPATH=/usr/lib/rospider-host python3 -m rospider_host check-system "$@") ||
+  host=$(here_as /usr/lib/hexodus-host was:/usr/lib/rospider-host)
+  module=${host##*/}
+  said=$(PYTHONPATH=$host python3 -m "${module//-/_}" check-system "$@") ||
     stop "this system is refused, and why stands above. If that is a list of commands, the robot is too old to check" \
       "one: run host/install first"
   { read -r packed; read -r about; } <<< "$said"
@@ -31,17 +44,6 @@ else
   by=${SUDO_USER:-root}@$(uname -n)
   about="{\"origin\": {\"signed\": false, \"by\": \"${by//[^a-zA-Z0-9@._-]/?}\"}}"
 fi
-# What is kept may have another name on this card than in the new system: on a card written before a rename the one after
-# "was:". The name in the new system comes first, and the first that is here counts. All old names of the project in this
-# file have "was:" before them, so that a rename leaves them alone.
-here_as() { # NAME [was:NAME...]: prints the name on this card
-  local name
-  for name; do
-    name=${name#was:}
-    [ ! -e "$name" ] || { echo "$name"; return; }
-  done
-  echo "$1"
-}
 apart() { findmnt -n --mountpoint "$1" > /dev/null; } # lies on the partition of the owner's data, so both systems see it
 mine=() names=()
 keep() { # NAME [was:NAME...]: notes a file or folder that the new system gets, when it is here
@@ -49,11 +51,11 @@ keep() { # NAME [was:NAME...]: notes a file or folder that the new system gets, 
   file=$(here_as "$@")
   [ ! -e "$file" ] || apart "$file" || { mine+=("$file") names+=("$1"); }
 }
-for file in boot/Image boot/start.dtb boot/cmdline etc/rospider-host/host.json; do
+for file in boot/Image boot/start.dtb boot/cmdline etc/hexodus-host/host.json; do
   [ -s "$new/$file" ] || stop "$new/$file is missing: no whole system. card/build-system makes one"
 done
 # The new system lets in only the keys of this folder, and could still prove healthy with nobody able to log in.
-keys=$(here_as /etc/ssh/rospider was:/etc/ssh/rospider)
+keys=$(here_as /etc/ssh/hexodus was:/etc/ssh/rospider)
 [ -n "$(cat "$keys"/* 2> /dev/null)" ] || stop "there is no SSH key in $keys, so nobody could log in to the new" \
   "system. Put yours into $keys/ACCOUNT"
 here_now=$(findmnt -no PARTLABEL /)
@@ -70,17 +72,17 @@ card=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
 ! findmnt -n "$device" > /dev/null || stop "$device is in use"
 [ "$(lsblk -no PKNAME "$(readlink -f /dev/disk/by-partlabel/rescue)")" = "$card" ] || stop "rescue is on another card"
 # What belongs to this robot is never part of the system that was built: network, keys, identity, settings, calibration.
-wifi=(/etc/netplan/60-rospider-wifi.yaml was:/etc/netplan/60-rospider-wifi.yaml)
+wifi=(/etc/netplan/60-hexodus-wifi.yaml was:/etc/netplan/60-rospider-wifi.yaml)
 keep "${wifi[@]}"
 for file in /etc/netplan/*.yaml; do
   [[ " ${wifi[*]#was:} " = *" $file "* ]] || keep "$file" # under two names the networks would count twice
 done
-keep /etc/ssh/rospider was:/etc/ssh/rospider
-keep /etc/rospider was:/etc/rospider
-keep /etc/rospider-host/release-page was:/etc/rospider-host/release-page
-keep /etc/rospider-host/setup was:/etc/rospider-host/setup
-keep /opt/rospider was:/opt/rospider
-keep /var/lib/rospider-host was:/var/lib/rospider-host
+keep /etc/ssh/hexodus was:/etc/ssh/rospider
+keep /etc/hexodus was:/etc/rospider
+keep /etc/hexodus-host/release-page was:/etc/rospider-host/release-page
+keep /etc/hexodus-host/setup was:/etc/rospider-host/setup
+keep /opt/hexodus was:/opt/rospider
+keep /var/lib/hexodus-host was:/var/lib/rospider-host
 for file in /etc/ssh/ssh_host_* /etc/hostname /etc/hosts /etc/machine-id /etc/jetson-nano /var/lib/systemd/timesync /srv; do
   keep "$file"
 done
@@ -92,9 +94,9 @@ nvidia=()
 [ -e "$new/opt/cuda" ] || [ ! -e /opt/cuda ] ||
   nvidia+=(/opt/cuda /etc/ld.so.conf.d/cuda.conf /etc/profile.d/cuda.sh /usr/share/doc/cuda)
 for file in "${nvidia[@]}"; do keep "$file"; done
-state=$(here_as /var/lib/rospider was:/var/lib/rospider)
+state=$(here_as /var/lib/hexodus was:/var/lib/rospider)
 for file in "$state"/*; do
-  name=/var/lib/rospider/${file##*/}
+  name=/var/lib/hexodus/${file##*/}
   # Without a partition for them recordings stay on the old system: they can be many gigabytes. The pictures and videos
   # beside them are the owner's.
   ! apart "$file" || continue
@@ -161,29 +163,32 @@ for i in "${!mine[@]}"; do
   mkdir -p "$to$(dirname "${names[i]}")"
   cp -aT "${mine[i]}" "$to${names[i]}"
 done
-echo "$about" > "$to/etc/rospider-host/system.json" # where this system is from
+echo "$about" > "$to/etc/hexodus-host/system.json" # where this system is from
 [ ! "${nvidia[*]}" ] || ldconfig -r "$to"
 [ -e /dev/disk/by-partlabel/robot-data ] || apart /data || [ ! -e "$to/etc/fstab" ] ||
   sed -i -E '/^(PARTLABEL=robot-|\/)data/d' "$to/etc/fstab"
 touch "$to/etc/system-written"
-# Names inside files. Only the copies are changed.
-door=$to/etc/ssh/rospider/rospider-assistant # has the name of the account
-for old in was:rospider-assistant; do
-  old=$to/etc/ssh/rospider/${old#was:}
-  [ -e "$door" ] || [ ! -e "$old" ] || mv "$old" "$door"
-done
+# Names of files and names inside files. Only the copies are changed.
+call() { # FOLDER was:NAME NAME
+  [ -e "$to$1/$3" ] || [ ! -e "$to$1/${2#was:}" ] || mv "$to$1/${2#was:}" "$to$1/$3"
+}
+call /etc/ssh/hexodus was:rospider-assistant hexodus-assistant # has the name of the account
+# Compiled on this robot, where the new programs look for them under their own names.
+call /opt/hexodus/camera was:librospider_camera_aurora930.so libhexodus_camera_aurora930.so
+call /opt/hexodus/compute was:librospider_compute_cuda.so libhexodus_compute_cuda.so
 reword() { # FILE was:TEXT TEXT
   [ ! -f "$to$1" ] || [ "${2#was:}" = "$3" ] || sed -i "s|${2#was:}|$3|g" "$to$1"
 }
-reword /etc/ssh/rospider/rospider-assistant was:/run/rospider/mcp.sock /run/rospider/mcp.sock
-reword /etc/rospider-host/release-page was:github.com/apowers313/rospider-os/releases github.com/apowers313/hexodus/releases
+reword /etc/ssh/hexodus/hexodus-assistant was:/run/rospider/mcp.sock /run/hexodus/mcp.sock
+reword /etc/hexodus-host/release-page was:github.com/apowers313/rospider-os/releases github.com/apowers313/hexodus/releases
 # A release that was built into the new system is the one to start, also when it has the same number as the running one.
-notes=var/lib/rospider-host
+notes=var/lib/hexodus-host
 if [ -s "$new/$notes/release" ]; then
   running=$(sed -n 's/^good //p' "$to/$notes/release")
   highest=$(cat "$to/$notes/release" "$new/$notes/release" | sed -n 's/^highest //p' | sort -V | tail -n 1)
   cp -a "$new/$notes/." "$to/$notes/"
-  [ -z "$running" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
+  # Going back to it is offered on the page. Under another name of the project it would not start in the new system.
+  [ -z "$running" ] || [ ! -e "/$notes" ] || grep -qx "good $running" "$to/$notes/release" || echo "previous $running" >> "$to/$notes/release"
   # What the robot had once keeps it from taking an older one from the page, whichever system runs.
   sed -i '/^highest /d' "$to/$notes/release"
   [ -z "$highest" ] || echo "highest $highest" >> "$to/$notes/release"
@@ -198,7 +203,7 @@ sync "$rescue/try.new"
 mv "$rescue/try.new" "$rescue/try"
 sync -f "$rescue"
 # The system check on the page tells it; gone after the restart. A system without our programs has no such folder.
-run=$(here_as /run/rospider was:/run/rospider)
+run=$(here_as /run/hexodus was:/run/rospider)
 [ ! -d "$run" ] || touch "$run/host-update"
 echo "$spare is written. It is tried once at the next start; $here_now stays the good one until it has proved healthy." \
   "Leave the robot switched on for two minutes after that start, or the one after it takes $here_now again."

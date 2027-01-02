@@ -26,15 +26,15 @@ from tests.system.weak import weak_network
 from tests.web.fakes import KEY, PASSWORD, Guard, hear, say, until
 from websockets.asyncio.client import connect
 
+from hexodus_robot import paths, settings
+from hexodus_robot.messages.update import SetupResult
+from hexodus_robot.settings.about import robot_name
+from hexodus_robot.web import __main__ as program_file
+from hexodus_robot.web import address, check, computer, display, door
+from hexodus_robot.web.__main__ import make_server, read_setup
+from hexodus_robot.web.app import Web
+from hexodus_robot.web.door import network_listener
 from patience import HANG
-from rospider_os import paths, settings
-from rospider_os.messages.update import SetupResult
-from rospider_os.settings.about import robot_name
-from rospider_os.web import __main__ as program_file
-from rospider_os.web import address, check, computer, display, door
-from rospider_os.web.__main__ import make_server, read_setup
-from rospider_os.web.app import Web
-from rospider_os.web.door import network_listener
 
 MOST = 10  # connections in the test of HTTPS
 
@@ -66,7 +66,7 @@ def _free_port() -> int:
 
 def _under_our_unit() -> None:
     """RestrictAddressFamilies of the unit file, done as systemd does it: by a filter on the system call `socket`."""
-    unit = (paths.PACKAGE.parents[1] / "deploy/units/rospider-web.service").read_text()
+    unit = (paths.PACKAGE.parents[1] / "deploy/units/hexodus-web.service").read_text()
     (allowed,) = [line.partition("=")[2].split() for line in unit.splitlines() if "RestrictAddressFamilies" in line]
     number = {"x86_64": 41, "aarch64": 198}[os.uname().machine]
     load, equal, answer = 0x20, 0x15, 0x06
@@ -103,7 +103,7 @@ async def test_the_program_starts_and_ends_in_good_order(secrets: Path, page: bo
     systemd.bind(str(told))
     systemd.setblocking(False)
     program = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "rospider_os.web", "--loopback", str(port),
+        sys.executable, "-m", "hexodus_robot.web", "--loopback", str(port),
         env=os.environ | {"NOTIFY_SOCKET": str(told)},
         stderr=subprocess.PIPE,
         preexec_fn=_under_our_unit,

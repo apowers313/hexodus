@@ -5,9 +5,9 @@ import math
 import numpy as np
 import pytest
 
-from rospider_os import robotfile
-from rospider_os.motion.geometry import Legs, Mass, from_body, into_body, pose_over
-from rospider_os.robotfile import describe, load_robot
+from hexodus_robot import robotfile
+from hexodus_robot.motion.geometry import Legs, Mass, from_body, into_body, pose_over
+from hexodus_robot.robotfile import describe, load_robot
 
 FILE = load_robot("rospider")
 ROBOT = describe(FILE, robotfile.urdf_text("rospider"))

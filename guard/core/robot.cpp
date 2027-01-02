@@ -275,7 +275,8 @@ void join(Robot& robot, const json& file, const json& settings) {
   }
 }
 
-// The defaults, and what the owner may write, are in src/rospider_os/settings/chimes.py. Here only what can be played.
+// The defaults, and what the owner may write, are in src/hexodus_robot/settings/chimes.py. Here only what can be
+// played.
 void read_chimes(Robot& robot, const json& settings) {
   try {
     robot.sounds = settings.at("owner").value("sounds", true);

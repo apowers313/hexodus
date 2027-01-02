@@ -3,8 +3,8 @@
 import pytest
 from tests.sim.test_board import GRIPPER, HIP, Wire, hold_all, texts, wire
 
-from rospider_os.sim.body import COUNT
-from rospider_os.sim.packets import Sub
+from hexodus_robot.sim.body import COUNT
+from hexodus_robot.sim.packets import Sub
 
 __all__ = ["wire"]  # the fixture
 

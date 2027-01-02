@@ -1,7 +1,8 @@
 """The one table of codes: errors, reasons, warnings, events, plan checks.
 
 Codes are part of the public interface (section 12.3): one may be added, none may change its meaning.
-`python -m rospider_os.messages` writes contracts/errors.json (page, clients) and contracts/errors.hpp (guard, camera).
+`python -m hexodus_robot.messages` writes contracts/errors.json (page, clients) and contracts/errors.hpp (guard,
+camera).
 """
 
 from collections.abc import Mapping

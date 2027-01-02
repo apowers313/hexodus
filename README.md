@@ -29,8 +29,8 @@ cd hexodus
 tools/setup
 tools/wheels
 python3 -m venv ~/hexodus
-~/hexodus/bin/pip install "$(ls dist/rospider_os-*.whl)[sim]" dist/hexodus-*.whl
-~/hexodus/bin/python -m rospider_os.sim
+~/hexodus/bin/pip install "$(ls dist/hexodus_robot-*.whl)[sim]" dist/hexodus-*.whl
+~/hexodus/bin/python -m hexodus_robot.sim
 ```
 
 `tools/setup` and `tools/wheels` fetch the tools into this folder and make the packages, because there are none to download yet.

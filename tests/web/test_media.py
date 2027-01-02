@@ -9,9 +9,9 @@ from PIL import Image
 from tests.web.fakes import ASSISTANT, KEY, Robot, until
 
 from hexodus.wire import clock
-from rospider_os import paths
-from rospider_os.messages import http
-from rospider_os.recorder.media import Media, serve
+from hexodus_robot import paths
+from hexodus_robot.messages import http
+from hexodus_robot.recorder.media import Media, serve
 
 needs_video = pytest.mark.skipif(paths.video_program() is None, reason="hexodus-video is not built: tools/check cpp")
 

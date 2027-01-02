@@ -13,12 +13,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rospider_os import motion, paths
-from rospider_os.motion import GaitFailed, Observation, Plan, WayPoint, Wish, check, gaits, legged
-from rospider_os.motion.trial import DOWN, Trial, margin_of, robot_for
+from hexodus_robot import motion, paths
+from hexodus_robot.motion import GaitFailed, Observation, Plan, WayPoint, Wish, check, gaits, legged
+from hexodus_robot.motion.trial import DOWN, Trial, margin_of, robot_for
 
 NAMES = list(robot_for("rospider")[0].joints)
-PUBLISHED = paths.TREE / "docs/interfaces/rospider_motion/__init__.pyi"
+PUBLISHED = paths.TREE / "docs/interfaces/hexodus_motion/__init__.pyi"
 
 
 def test_ours_passes() -> None:
@@ -168,7 +168,7 @@ def test_without_settings_it_says_what_to_name(tmp_path: Path, monkeypatch: pyte
 
 def test_the_command(tmp_path: Path) -> None:
     def run(*arguments: str) -> subprocess.CompletedProcess[str]:
-        command = [sys.executable, "-m", "rospider_os.motion.check", *arguments]
+        command = [sys.executable, "-m", "hexodus_robot.motion.check", *arguments]
         return subprocess.run(command, capture_output=True, text=True, check=False)
 
     done = run(str(paths.TREE / "client/examples"), "--robot", "rospider")

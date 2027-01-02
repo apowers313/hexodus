@@ -1,0 +1,17 @@
+[Unit]
+Description=Robot: apply the setup file, then start the release
+Wants=network-pre.target
+Before=network-pre.target
+After=hexodus-firewall.service systemd-tmpfiles-setup.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PYTHONPATH=/usr/lib/hexodus-host PYTHONDONTWRITEBYTECODE=1
+# A mistake in the setup file does not keep the robot from starting.
+ExecStart=-/usr/bin/python3 -m hexodus_host setup
+ExecStart=/usr/bin/python3 -m hexodus_host start
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

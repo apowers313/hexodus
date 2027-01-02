@@ -16,9 +16,9 @@ from typing import Any
 import pytest
 from tests.host.conftest import Computer
 
-from rospider_host import certificate, files, setup, setupfile
-from rospider_os.messages.update import SetupResult
-from rospider_os.paths import TREE
+from hexodus_host import certificate, files, setup, setupfile
+from hexodus_robot.messages.update import SetupResult
+from hexodus_robot.paths import TREE
 
 PASSWORD, WIFI = "correct horse battery", "wifi # secret"
 
@@ -146,14 +146,14 @@ def test_not_text_and_missing(computer: Computer, folder: Path) -> None:
     [
         ({}, 'ssh_keys = ["{key}"]\nassistant_key = "{key}"\n', 3),
         ({"owner": 'from="*.example" {key}\n'}, 'assistant_key = "{key}"\n', 2),  # as somebody had it before us
-        ({"rospider-assistant": setup.ASSISTANT + " {key}\n"}, 'ssh_keys = ["{key}"]\n', 2),
+        ({"hexodus-assistant": setup.ASSISTANT + " {key}\n"}, 'ssh_keys = ["{key}"]\n', 2),
     ],
     ids=["in one file", "the owner's was stored", "the assistant's was stored"],
 )
 def test_no_key_belongs_to_owner_and_assistant(
     computer: Computer, folder: Path, laptop: str, helper: str, stored: dict[str, str], given: str, line: int
 ) -> None:
-    ssh = computer.root / "etc/ssh/rospider"
+    ssh = computer.root / "etc/ssh/hexodus"
     ssh.mkdir(parents=True)
     for name, text in stored.items():
         (ssh / name).write_text(text.replace("{key}", laptop))
@@ -188,11 +188,9 @@ def test_applied(computer: Computer, folder: Path, laptop: str, helper: str, end
     assert (place.secrets / "web/assistant-key").read_text().strip() == hashlib.sha256(secret.encode()).hexdigest()
     assert all(stat.S_IMODE(f.stat().st_mode) == 0o600 for f in place.secrets.rglob("*") if f.is_file())
 
-    ssh = computer.root / "etc/ssh/rospider"
+    ssh = computer.root / "etc/ssh/hexodus"
     assert (ssh / "owner").read_text().strip() == laptop
-    assert (
-        (ssh / "rospider-assistant").read_text().startswith('restrict,command="nc -N -U /run/rospider/mcp.sock" ssh-')
-    )
+    assert (ssh / "hexodus-assistant").read_text().startswith('restrict,command="nc -N -U /run/hexodus/mcp.sock" ssh-')
     net = json.loads(setup.netplan_file(place).read_text())["network"]["wifis"]["wlan0"]
     assert net["access-points"] == {"home": {"password": WIFI, "hidden": True}}
     assert net["regulatory-domain"] == "US"
@@ -230,7 +228,7 @@ def test_missing_lines_change_nothing_and_emptied_ones_take_away(
     computer: Computer, folder: Path, laptop: str, helper: str
 ) -> None:
     place, file = computer.place, folder / "setup.toml"
-    owner = computer.root / "etc/ssh/rospider/owner"
+    owner = computer.root / "etc/ssh/hexodus/owner"
     file.write_text(full(laptop, helper))
     setup.apply(place, folder)
     (place.secrets / "web/sessions.json").write_text("{}")
@@ -251,7 +249,7 @@ def test_missing_lines_change_nothing_and_emptied_ones_take_away(
     assert not (place.run / "short-address").exists()
     assert not (place.secrets / "web/sessions.json").exists()  # a new password signs out every browser
     assert owner.read_text() == ""
-    assert not owner.with_name("rospider-assistant").exists()
+    assert not owner.with_name("hexodus-assistant").exists()
     assert not (place.secrets / "web/assistant-key").exists()
     assert not (place.secrets / "mcp/assistant-key").exists()
 
@@ -462,7 +460,7 @@ def final(computer: Computer, folder: Path) -> dict[str, object]:
     return {
         "told": json.loads((place.run / "setup.json").read_text()),
         "file": (folder / "setup.toml").read_text().replace(" ", ""),
-        "ssh": [(f.name, f.read_text()) for f in sorted((computer.root / "etc/ssh/rospider").iterdir())],
+        "ssh": [(f.name, f.read_text()) for f in sorted((computer.root / "etc/ssh/hexodus").iterdir())],
         "network": setup.networks(place),
         "name": (computer.root / "etc/hostname").read_text(),
         "secrets": sorted(f.name for f in place.secrets.rglob("*")),
@@ -478,7 +476,7 @@ def test_a_power_cut_before_each_step_leads_to_the_same_end(
     assert setup.apply(computer.place, folder)
     wanted, number = final(computer, folder), 0
     while True:
-        for part in ("etc/ssh", "etc/rospider", "etc/netplan", "var/lib/rospider-host"):  # a new card
+        for part in ("etc/ssh", "etc/hexodus", "etc/netplan", "var/lib/hexodus-host"):  # a new card
             (computer.root / part).rename(computer.root / f"old-{number}-{part.replace('/', '-')}")
         computer.place.host_var.mkdir()
         file.write_text(text)
@@ -494,7 +492,7 @@ def test_a_power_cut_before_each_step_leads_to_the_same_end(
         assert setup.apply(computer.place, folder), f"step {number}: {result(computer).message}"
         assert final(computer, folder) == wanted, f"step {number}"
         assert (computer.place.secrets / "web/password").read_text().startswith("scrypt$")
-        for part in ("etc/ssh", "etc/rospider", "etc/netplan"):
+        for part in ("etc/ssh", "etc/hexodus", "etc/netplan"):
             assert (computer.root / part).exists()
         number += 1
     assert number > 15

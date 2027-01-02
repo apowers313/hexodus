@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from tests.robots.floor import DT, ROBOT, Floor, Place, went
 
-from rospider_os.motion import MotionSettings, legged
+from hexodus_robot.motion import MotionSettings, legged
 
 OWN = MotionSettings(0.15)
 Velocity = tuple[float, float, float]

@@ -1,0 +1,32 @@
+[Unit]
+Description=Robot: camera pictures and what is computed from them
+PartOf=hexodus.target
+After=hexodus-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/hexodus/bin/hexodus-camera --source aurora930 --robot /run/hexodus/settings/robot.json --settings /run/hexodus/settings/settings.json --run /run/hexodus/sensors/camera
+User=hexodus-camera
+Group=hexodus-sensors
+SupplementaryGroups=video render
+Environment=LD_LIBRARY_PATH=/opt/hexodus/compute:/opt/hexodus/gpu
+Restart=always
+RestartSec=3
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindPaths=/run/hexodus/sensors/camera
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/opt/hexodus/camera
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/hexodus/sensors/camera
+PrivateNetwork=yes
+NoNewPrivileges=yes
+WatchdogSec=30
+Nice=5
+CapabilityBoundingSet=
+# NETLINK: the USB library learns from the kernel which devices are there. Without it no camera is found.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK

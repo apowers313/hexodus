@@ -20,16 +20,16 @@ from hexodus.wire import clock
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal, parse
 from hexodus.wire.messages.sensors import Part
+from hexodus_robot import paths, settings
+from hexodus_robot.messages.http import LEAST_FREE, MediaFile
+from hexodus_robot.recorder import media as module
+from hexodus_robot.recorder import webm
+from hexodus_robot.recorder.media import Media
+from hexodus_robot.recorder.store import NEXT, Store
+from hexodus_robot.recorder.webm import Picture
+from hexodus_robot.transport import SensorServer
 from patience import HANG
 from patience import happens as until
-from rospider_os import paths, settings
-from rospider_os.messages.http import LEAST_FREE, MediaFile
-from rospider_os.recorder import media as module
-from rospider_os.recorder import webm
-from rospider_os.recorder.media import Media
-from rospider_os.recorder.store import NEXT, Store
-from rospider_os.recorder.webm import Picture
-from rospider_os.transport import SensorServer
 
 VIDEO = paths.video_program()
 needs_video = pytest.mark.skipif(VIDEO is None, reason="hexodus-video is not built: tools/check cpp")
@@ -413,7 +413,7 @@ async def ask(message: bytes) -> Any:
 
 @contextlib.asynccontextmanager
 async def recorder() -> AsyncGenerator[asyncio.subprocess.Process]:
-    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "rospider_os.recorder")
+    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "hexodus_robot.recorder")
     try:
         await until(paths.recorder_socket().exists)
         yield process

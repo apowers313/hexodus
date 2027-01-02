@@ -1,0 +1,28 @@
+[Unit]
+Description=Robot: ROS program %i of the owner, from /etc/hexodus/ros
+PartOf=hexodus.target
+After=hexodus-ros-bridge.service
+# The same private network as the bridge: nothing but loopback.
+JoinsNamespaceOf=hexodus-ros-bridge.service
+
+[Service]
+Type=exec
+ExecStart=/opt/hexodus/bin/ros /etc/hexodus/ros/%i
+User=hexodus-ros
+Group=hexodus-ros
+SupplementaryGroups=hexodus-sensors
+Environment=HOME=/tmp
+Restart=no
+MemoryMax=300M
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/etc/hexodus
+PrivateTmp=yes
+ProtectSystem=strict
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

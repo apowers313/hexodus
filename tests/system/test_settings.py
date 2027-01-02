@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from tests.system.units import OWNER_FILE, Computer, computer, until
 
-from rospider_host import setupfile
-from rospider_os import robotfile, settings
+from hexodus_host import setupfile
+from hexodus_robot import robotfile, settings
 
 __all__ = ["computer"]
 
@@ -20,19 +20,19 @@ __all__ = ["computer"]
 def _start(computer: Computer) -> None:
     computer.set_up()
     computer.board()
-    computer.once("rospider-settings.service")
-    computer.start("rospider-guard.service")
-    computer.start("rospider-web.service")
-    until(lambda: "Connected to the guard" in computer.log("rospider-web.service"))
+    computer.once("hexodus-settings.service")
+    computer.start("hexodus-guard.service")
+    computer.start("hexodus-web.service")
+    until(lambda: "Connected to the guard" in computer.log("hexodus-web.service"))
 
 
 def _start_again(computer: Computer) -> None:
-    for unit in ("rospider-web.service", "rospider-guard.service"):
+    for unit in ("hexodus-web.service", "hexodus-guard.service"):
         computer.end(unit)
-    computer.once("rospider-settings.service")
-    computer.start("rospider-guard.service")
-    computer.start("rospider-web.service")
-    until(lambda: computer.log("rospider-web.service").count("Connected to the guard") == 2)
+    computer.once("hexodus-settings.service")
+    computer.start("hexodus-guard.service")
+    computer.start("hexodus-web.service")
+    until(lambda: computer.log("hexodus-web.service").count("Connected to the guard") == 2)
 
 
 def _shown(computer: Computer) -> dict[str, Any]:
@@ -52,18 +52,18 @@ def test_one_wrong_line_keeps_the_page_and_stops_the_motors(computer: Computer) 
     (computer.etc / "robot.toml").write_text(good.replace("0.05", "50"))
     _start_again(computer)
     (mistake,) = _shown(computer)["mistakes"]
-    assert (mistake["file"], mistake["line"]) == ("/etc/rospider/robot.toml", 6), mistake
+    assert (mistake["file"], mistake["line"]) == ("/etc/hexodus/robot.toml", 6), mistake
     assert json.loads((computer.run / "settings/settings.json").read_text())["speed"]["x"] == 0.05  # the last good ones
     refused = computer.arm()
     assert not refused["ok"] and refused["error"] == "settings_refused"
 
-    computer.end("rospider-web.service")
-    computer.end("rospider-guard.service")
+    computer.end("hexodus-web.service")
+    computer.end("hexodus-guard.service")
     (computer.etc / "robot.toml").write_text(good)
-    computer.once("rospider-settings.service")
-    computer.start("rospider-guard.service")
-    computer.start("rospider-web.service")
-    until(lambda: computer.log("rospider-web.service").count("Connected to the guard") == 3)
+    computer.once("hexodus-settings.service")
+    computer.start("hexodus-guard.service")
+    computer.start("hexodus-web.service")
+    until(lambda: computer.log("hexodus-web.service").count("Connected to the guard") == 3)
     assert _shown(computer)["mistakes"] == []
     assert computer.arm()["ok"]
 
@@ -123,7 +123,7 @@ def test_settings_that_could_not_be_joined_never_pass_for_todays(home: Path, mon
     joined = settings.load_joined()
     assert joined.speed and joined.speed.x > 0.05  # not those of before
     (mistake,) = settings.mistakes(joined)  # so the guard does not arm: see the test of one wrong line
-    assert "rospider-settings" in str(mistake)
+    assert "hexodus-settings" in str(mistake)
 
 
 @pytest.mark.parametrize("changed", [{"robot": "gone"}, {"robot": "small"}])

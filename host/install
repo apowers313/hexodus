@@ -5,6 +5,7 @@
 Makes a Linux system the host of a robot: setup service, update service, accounts, SSH with keys only, firewall, names
 of the devices, limits of the board. Run it as administrator on the robot, or with --root on a system that is being
 built. It may be run again at any time, also after an update of this repository. The owner's files are never replaced.
+A system that was set up before the project was renamed is refused: only a whole new system replaces that one.
 It adds no packages; what is missing is named before anything is changed.
 """
 
@@ -27,6 +28,7 @@ except ModuleNotFoundError:
 HERE = Path(__file__).resolve().parent
 TREE = HERE.parent
 GH = TREE / "build/gh"  # the program that checks signatures, and its license
+BEFORE = "was:etc/rospider-host"  # a folder of the host when it was set up before the project was renamed
 NEEDED = {
     "curl": "curl",
     "nc": "netcat-openbsd",
@@ -41,19 +43,19 @@ NEEDED = {
 TIME = "systemd-timesyncd"  # a service, not a tool. Keeps the last time on the card
 FOLDERS = ("usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin", "sbin", "bin")
 ENABLED = [
-    "rospider-firewall.service", "rospider-setup.service", "rospider-name.timer", "rospider-network.socket",
-    "rospider-update.socket", f"{TIME}.service",
+    "hexodus-firewall.service", "hexodus-setup.service", "hexodus-name.timer", "hexodus-network.socket",
+    "hexodus-update.socket", f"{TIME}.service",
 ]  # fmt: skip
-CONTROL = ["rospider-guard.service", "rospider-motion.service"]
+CONTROL = ["hexodus-guard.service", "hexodus-motion.service"]
 OTHERS = {
-    "web": "rospider-web.service",
-    "camera": "rospider-camera.service",
-    "ros_bridge": "rospider-ros-bridge.service",
-    "lidar": "rospider-lidar.service",
-    "recorder": "rospider-recorder.service",
-    "mcp": "rospider-mcp@.service",
+    "web": "hexodus-web.service",
+    "camera": "hexodus-camera.service",
+    "ros_bridge": "hexodus-ros-bridge.service",
+    "lidar": "hexodus-lidar.service",
+    "recorder": "hexodus-recorder.service",
+    "mcp": "hexodus-mcp@.service",
 }
-DEVICE_OWNER = {"board": "rospider-guard", "lidar": "rospider-lidar"}
+DEVICE_OWNER = {"board": "hexodus-guard", "lidar": "hexodus-lidar"}
 
 
 def read(path: Path) -> dict[str, Any]:
@@ -61,7 +63,7 @@ def read(path: Path) -> dict[str, Any]:
 
 
 def device_rules(robot: dict[str, Any], board: dict[str, Any]) -> str:
-    """Names under /dev/rospider/, each for the one account that opens it."""
+    """Names under /dev/hexodus/, each for the one account that opens it."""
     lines = ["# Written by host/install from the files of robot and board."]
     for name, device in robot.get("device", {}).items():
         if name not in DEVICE_OWNER:
@@ -72,9 +74,9 @@ def device_rules(robot: dict[str, Any], board: dict[str, Any]) -> str:
         elif port := board.get("ports", {}).get(device["port"]):
             which = f'KERNEL=="{Path(port).name}"'
         else:
-            print(f"Board {board['name']} has no port {device['port']}: /dev/rospider/{name} will not exist.")
+            print(f"Board {board['name']} has no port {device['port']}: /dev/hexodus/{name} will not exist.")
             continue
-        does = f'SYMLINK+="rospider/{name}", OWNER="{DEVICE_OWNER[name]}", GROUP="root", MODE="0600"'
+        does = f'SYMLINK+="hexodus/{name}", OWNER="{DEVICE_OWNER[name]}", GROUP="root", MODE="0600"'
         lines.append(f'SUBSYSTEM=="tty", {which}, {does}, ENV{{ID_MM_DEVICE_IGNORE}}="1"')
     return "\n".join(lines) + "\n"
 
@@ -87,20 +89,20 @@ def limits(board: dict[str, Any], folder: Path) -> dict[str, str]:
         if "control_core" in run:
             found.setdefault(unit, []).append(f"CPUAffinity={run['control_core']}")
     if "motion" in memory:
-        found.setdefault("rospider-motion.service", []).append(f"MemoryMax={memory['motion']}M")
+        found.setdefault("hexodus-motion.service", []).append(f"MemoryMax={memory['motion']}M")
     for name, unit in OTHERS.items():
         if cores := run.get("other_cores"):
             found.setdefault(unit, []).append(f"CPUAffinity={' '.join(map(str, cores))}")
         if name in memory:
             found.setdefault(unit, []).append(f"MemoryMax={memory[name]}M")
     if cores := run.get("other_cores"):
-        found.setdefault("rospider-ros@.service", []).append(f"CPUAffinity={' '.join(map(str, cores))}")
+        found.setdefault("hexodus-ros@.service", []).append(f"CPUAffinity={' '.join(map(str, cores))}")
     if name := board.get("compute", {}).get("host_libraries"):
         where = [line for line in (folder / name).read_text().splitlines() if line and not line.startswith("#")]
         if len(where) != 1 or not where[0].startswith("/"):
             raise SystemExit(f"{folder / name} must name one folder")
-        found.setdefault("rospider-camera.service", []).extend(
-            [f"BindReadOnlyPaths=-{where[0]}:/opt/rospider/gpu", "BindReadOnlyPaths=-/opt/rospider/compute"]
+        found.setdefault("hexodus-camera.service", []).extend(
+            [f"BindReadOnlyPaths=-{where[0]}:/opt/hexodus/gpu", "BindReadOnlyPaths=-/opt/hexodus/compute"]
         )
     head = "# Written by host/install from the file of the board.\n[Service]\n"
     return {unit: head + "\n".join(lines) + "\n" for unit, lines in found.items()}
@@ -136,17 +138,17 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
         new.chmod(mode)
         new.replace(file)
 
-    package = root / "usr/lib/rospider-host/rospider_host"
-    for source in sorted((HERE / "rospider_host").glob("*.py")):
-        write(f"usr/lib/rospider-host/rospider_host/{source.name}", source.read_text())
+    package = root / "usr/lib/hexodus-host/hexodus_host"
+    for source in sorted((HERE / "hexodus_host").glob("*.py")):
+        write(f"usr/lib/hexodus-host/hexodus_host/{source.name}", source.read_text())
     for old in package.glob("*.py"):
-        if not (HERE / "rospider_host" / old.name).exists():
+        if not (HERE / "hexodus_host" / old.name).exists():
             old.unlink()
-    (root / "etc/rospider-host/allowed-signers").unlink(missing_ok=True)  # from before GitHub signed the releases
+    (root / "etc/hexodus-host/allowed-signers").unlink(missing_ok=True)  # from before GitHub signed the releases
     # Says who built this system. From now on it is no longer that one: this may be a host part of anybody.
-    (root / "etc/rospider-host/system.json").unlink(missing_ok=True)
-    write("usr/lib/rospider-host/gh", (GH / "gh").read_bytes(), 0o755)
-    write("usr/lib/rospider-host/gh.LICENSE", (GH / "LICENSE").read_bytes())
+    (root / "etc/hexodus-host/system.json").unlink(missing_ok=True)
+    write("usr/lib/hexodus-host/gh", (GH / "gh").read_bytes(), 0o755)
+    write("usr/lib/hexodus-host/gh.LICENSE", (GH / "LICENSE").read_bytes())
     for tree in ("files", "updates") if updated_by_its_maker(board) else ("files",):
         for source in sorted((HERE / tree).rglob("*")):
             if source.is_file():
@@ -154,30 +156,30 @@ def install(root: Path, board: str, robot: str, power: str, owner: str) -> None:
                 place = str(source.relative_to(HERE / tree))
                 write(place, source.read_text(), mode, replace=source.name != "release-page")
 
-    write("etc/udev/rules.d/71-rospider.rules", device_rules(robot_file, board_file))
+    write("etc/udev/rules.d/71-hexodus.rules", device_rules(robot_file, board_file))
     units = root / "etc/systemd/system"
-    for old in units.glob("rospider-*.d/50-board.conf"):
+    for old in units.glob("hexodus-*.d/50-board.conf"):
         old.unlink()
     for unit, text in limits(board_file, board_folder).items():
         write(f"etc/systemd/system/{unit}.d/50-board.conf", text)
     watchdog = board_file.get("watchdog", {})
     if watchdog.get("hardware"):
         text = f"# A computer that hangs starts again.\n[Manager]\nRuntimeWatchdogSec={watchdog.get('seconds', 16)}\n"
-        write("etc/systemd/system.conf.d/50-rospider.conf", text)
+        write("etc/systemd/system.conf.d/50-hexodus.conf", text)
     services = sorted(file.name for file in board_folder.glob("card/mkosi.extra/etc/systemd/system/*.service"))
     card = not updated_by_its_maker(board)  # then the setup file lies on a partition of its own, and nowhere else
     about = {"board": board, "card": card, "owner": owner, "wifi": "wlan0", "services": services}
-    write("etc/rospider-host/host.json", json.dumps(about) + "\n")
-    joins = "".join(f"m {owner} {group}\n" for group in ("rospider-ros", "rospider-sensors"))
-    write("etc/sysusers.d/rospider-owner.conf", f"# For ROS on a laptop, through SSH.\n{joins}")
+    write("etc/hexodus-host/host.json", json.dumps(about) + "\n")
+    joins = "".join(f"m {owner} {group}\n" for group in ("hexodus-ros", "hexodus-sensors"))
+    write("etc/sysusers.d/hexodus-owner.conf", f"# For ROS on a laptop, through SSH.\n{joins}")
     settings = f'format = 1\nrobot = "{robot}"\nboard = "{board}"\npower = "{power}"\n'
-    write("etc/rospider/robot.toml", settings, replace=False)
-    (root / "etc/rospider-host/setup").mkdir(mode=0o700, parents=True, exist_ok=True)
-    write("etc/rospider-host/setup/setup.toml", (HERE / "setup.toml").read_text(), 0o600, replace=False)
+    write("etc/hexodus/robot.toml", settings, replace=False)
+    (root / "etc/hexodus-host/setup").mkdir(mode=0o700, parents=True, exist_ok=True)
+    write("etc/hexodus-host/setup/setup.toml", (HERE / "setup.toml").read_text(), 0o600, replace=False)
     # From now on only this file counts. Whoever could log in with a key until now still can.
     keys = root / "home" / owner / ".ssh/authorized_keys"
     if keys.is_file():
-        write(f"etc/ssh/rospider/{owner}", keys.read_text(), replace=False)
+        write(f"etc/ssh/hexodus/{owner}", keys.read_text(), replace=False)
 
     subprocess.run(["systemctl", f"--root={root}", "enable", "--quiet", *ENABLED], check=True)
 
@@ -186,8 +188,8 @@ def add_release(root: Path, file: Path, unsigned_by: str) -> None:
     """Puts a release on the system. The first one is the good one, and starts with the computer."""
     sys.path.insert(0, str(HERE))
     sys.dont_write_bytecode = True
-    from rospider_host.files import Failed, Place
-    from rospider_host.releases import Releases
+    from hexodus_host.files import Failed, Place
+    from hexodus_host.releases import Releases
 
     releases = Releases(Place(root))
     try:
@@ -203,9 +205,9 @@ def add_release(root: Path, file: Path, unsigned_by: str) -> None:
 def take_effect() -> None:
     """On the running computer. The programs of the robot keep running until its next start."""
     for command in (
-        ["systemd-sysusers", "rospider.conf", "rospider-owner.conf"],
+        ["systemd-sysusers", "hexodus.conf", "hexodus-owner.conf"],
         ["systemctl", "daemon-reload"],
-        ["systemd-tmpfiles", "--create", "rospider.conf"],
+        ["systemd-tmpfiles", "--create", "hexodus.conf"],
         ["udevadm", "control", "--reload"],
         ["udevadm", "trigger", "--subsystem-match=tty", "--subsystem-match=usb"],
         ["sshd", "-t"],
@@ -233,6 +235,14 @@ def main() -> int:
         parser.error("--owner is not the name of an account")
     if root == Path("/") and os.geteuid() != 0:
         parser.error("needs the administrator; or give --root")
+    if (root / BEFORE.removeprefix("was:")).is_dir():
+        print(
+            f"/{BEFORE.removeprefix('was:')} is of a system from before the project was renamed, and only a whole new "
+            "system replaces that one: boards/jetson-nano/card/put-on-spare takes the owner's files along. "
+            "Nothing was changed.",
+            file=sys.stderr,
+        )
+        return 1
     if packages := missing(root, given.board):
         print(f"These packages are missing: apt install {' '.join(packages)}", file=sys.stderr)
         return 1
@@ -241,7 +251,7 @@ def main() -> int:
         return 1
     if root == Path("/") and not any(
         file.is_file() and file.stat().st_size
-        for file in (root / "home" / given.owner / ".ssh/authorized_keys", root / "etc/ssh/rospider" / given.owner)
+        for file in (root / "home" / given.owner / ".ssh/authorized_keys", root / "etc/ssh/hexodus" / given.owner)
     ):
         print(f"{given.owner} has no SSH key here, and SSH with a password ends now. Add a key first.", file=sys.stderr)
         return 1

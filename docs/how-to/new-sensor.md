@@ -22,9 +22,9 @@ import math
 import struct
 
 from hexodus.wire import clock
-from rospider_os import paths
+from hexodus_robot import paths
 from hexodus.wire.messages.sensors import Column, Form, Part
-from rospider_os.transport import SensorServer, notify
+from hexodus_robot.transport import SensorServer, notify
 
 
 def measure() -> float:
@@ -76,7 +76,7 @@ In the folder of this repository. git ignores `tmp/`.
 ```console
 $ mkdir -p tmp
 $ cp -r robots/rospider tmp/air-robot         # then add the lines above to tmp/air-robot/robot.toml
-$ ~/hexodus/bin/python -m rospider_os.sim --robot tmp/air-robot/robot.toml
+$ ~/hexodus/bin/python -m hexodus_robot.sim --robot tmp/air-robot/robot.toml
 ```
 
 In a second terminal, paste the three `export` lines, and start the program with `~/hexodus/bin/python air.py`. The page now has an entry **Room air** at the side.
@@ -98,12 +98,12 @@ These are changes in this repository, followed by a [new release](own-release.md
 
 | File | Change |
 |---|---|
-| `src/rospider_os/air/__main__.py` | the program |
-| `robots/<robot>/robot.toml` | the entry of step 2; then `python -m rospider_os.robotfile compile robots/<robot>/robot.toml` |
-| `deploy/units/rospider-air.service` | a copy of `rospider-lidar.service` with the three names in it changed |
-| `deploy/units/rospider.target` | the new service in the list `Wants=` |
-| `host/files/usr/lib/sysusers.d/rospider.conf` | an account `rospider-air` for the program |
-| `host/files/usr/lib/tmpfiles.d/rospider.conf` | its folder, `/run/rospider/sensors/air` |
+| `src/hexodus_robot/air/__main__.py` | the program |
+| `robots/<robot>/robot.toml` | the entry of step 2; then `python -m hexodus_robot.robotfile compile robots/<robot>/robot.toml` |
+| `deploy/units/hexodus-air.service` | a copy of `hexodus-lidar.service` with the three names in it changed |
+| `deploy/units/hexodus.target` | the new service in the list `Wants=` |
+| `host/files/usr/lib/sysusers.d/hexodus.conf` | an account `hexodus-air` for the program |
+| `host/files/usr/lib/tmpfiles.d/hexodus.conf` | its folder, `/run/hexodus/sensors/air` |
 | `host/install` | the service in `OTHERS`, which gives it memory and processor cores; and in `DEVICE_OWNER` which account may open its serial port, if it has one |
 | `boards/<board>/board.toml` | how much memory it may use |
 

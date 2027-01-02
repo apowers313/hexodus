@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Moves every joint of a robot on a stand and says whether all are good. For before a new version goes on the floor.
 
-    python3 joint_check.py [--all] [--port /dev/rospider/board] [--robot robots/rospider/robot.json] [--out FOLDER]
+    python3 joint_check.py [--all] [--port /dev/hexodus/board] [--robot robots/rospider/robot.json] [--out FOLDER]
 
 The body lies on a stand, all feet in the air, the gripper is empty. The robot's software is stopped first:
-    systemctl stop rospider-guard
+    systemctl stop hexodus-guard
 
 Four parts, about 6 minutes: all servos are read; each joint moves alone by 6 degrees and back; each leg goes, one joint
 at a time, through all angles of standing up and lying down; all legs together take the standing pose and hold it.
@@ -383,7 +383,7 @@ def goodbye(still: list[str], log: Path) -> None:
     if still:
         print(f"MOTORS MAY STILL HOLD: {', '.join(still)}. Support the arm before you switch the robot off.")
     print(f"Everything sent and received is in {log}")
-    print("The robot's programs are still stopped. Start them with: systemctl start rospider.target")
+    print("The robot's programs are still stopped. Start them with: systemctl start hexodus.target")
     print("If motors hold then, it plays a few notes and lies down by itself after a minute. Keep hands away.")
 
 
@@ -391,7 +391,7 @@ def main() -> int:
     here = Path(__file__).resolve().parents
     parser = argparse.ArgumentParser(description="Moves every joint of a robot on a stand and says whether it is good.")
     parser.add_argument("--all", action="store_true", help='does all parts without asking for the word "go"')
-    parser.add_argument("--port", default="/dev/rospider/board")
+    parser.add_argument("--port", default="/dev/hexodus/board")
     parser.add_argument("--robot", type=Path, default=here[2] / "robots/rospider/robot.json" if len(here) > 2 else None)
     parser.add_argument("--out", type=Path, default=Path("joint-check"), help="folder for the files (joint-check)")
     given = parser.parse_args()

@@ -33,10 +33,10 @@ from hexodus import (
 from hexodus.link import _program  # pyright: ignore[reportPrivateUsage]
 from hexodus.wire import clock
 from hexodus.wire.lines import Lines
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
+from hexodus_robot.transport import LineServer
 from patience import HANG, happens, meanwhile, until
-from rospider_os import paths
-from rospider_os.sim import Simulation
-from rospider_os.transport import LineServer
 
 
 def _built() -> bool:
@@ -350,7 +350,7 @@ def test_nobody_there_and_no_permission(no_key: None, tmp_path: Path, monkeypatc
     monkeypatch.setenv("HEXODUS_RUN", str(tmp_path))
     (tmp_path / "guard").mkdir()
     (tmp_path / "guard").chmod(0)
-    with pytest.raises(ConnectionLost, match="rospider-ros and rospider-sensors"):
+    with pytest.raises(ConnectionLost, match="hexodus-ros and hexodus-sensors"):
         Robot()
     (tmp_path / "guard").chmod(0o700)
 

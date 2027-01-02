@@ -1,10 +1,10 @@
-#!/opt/rospider/venv/bin/python
-"""Copies the description of the robot in use to /run/rospider/settings/robot.json, for the programs that take a file.
+#!/opt/hexodus/venv/bin/python
+"""Copies the description of the robot in use to /run/hexodus/settings/robot.json, for the programs that take a file.
 
 Runs right after the settings were joined, because the settings name the robot.
 """
 
-from rospider_os import paths, settings
+from hexodus_robot import paths, settings
 
 
 def main() -> None:

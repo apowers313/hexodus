@@ -5,8 +5,8 @@ from typing import Any
 
 import numpy as np
 
-from rospider_os import robotfile
-from rospider_os.sim.engine import mujoco
+from hexodus_robot import robotfile
+from hexodus_robot.sim.engine import mujoco
 
 ARM = ("limb", "gripper", "camera")
 FAR = 1.0  # meters

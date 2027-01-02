@@ -4,7 +4,7 @@ from typing import Any
 
 import numpy as np
 
-from rospider_os.sim.world import World
+from hexodus_robot.sim.world import World
 
 
 def hand_over(world: World) -> None:

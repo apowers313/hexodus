@@ -1,7 +1,7 @@
 """An own gait, for all joints: the third way to move the robot.
 
-On the robot this file is /etc/rospider/gaits/mine/__init__.py, chosen with motion.program = "mine" in the settings.
-Try it first in the simulator: python -m rospider_os.sim --gait DIR. Started by itself, it runs the test every gait
+On the robot this file is /etc/hexodus/gaits/mine/__init__.py, chosen with motion.program = "mine" in the settings.
+Try it first in the simulator: python -m hexodus_robot.sim --gait DIR. Started by itself, it runs the test every gait
 must pass, for the robot of the settings or for the one named: python own_gait.py rospider.
 
 This one keeps the legs where they are and moves only limb and gripper, so all the test has to say against it is that it
@@ -13,7 +13,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from rospider_os.motion import (
+from hexodus_robot.motion import (
     JointVector,
     Limb,
     MotionSettings,

@@ -1,4 +1,4 @@
-"""rospider-camera itself, asked over its socket."""
+"""hexodus-camera itself, asked over its socket."""
 
 import asyncio
 import io
@@ -25,11 +25,11 @@ from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import LibraryFacts, SensorRequest
 from hexodus.wire.sensors import SensorReader
+from hexodus_robot.compute import FEATURE
+from hexodus_robot.paths import TREE, guard_program
 from patience import HANG, happens, until
-from rospider_os.compute import FEATURE
-from rospider_os.paths import TREE, guard_program
 
-BUILT = Path(os.environ.get("HEXODUS_CAMERA", TREE / "build/dev/camera/rospider-camera"))
+BUILT = Path(os.environ.get("HEXODUS_CAMERA", TREE / "build/dev/camera/hexodus-camera"))
 pytestmark = pytest.mark.skipif(
     "HEXODUS_CAMERA" not in os.environ and not BUILT.is_file(), reason="not built; run: tools/check cpp"
 )
@@ -293,7 +293,7 @@ async def test_a_library_folder_that_may_not_be_read(start: Start, tmp_path: Pat
     camera = start("aurora930", "--path", str(locked / "camera"))
     reader = await camera.reader()
     try:
-        with pytest.raises(Refusal, match=r"librospider_camera_aurora930\.so.*Permission denied") as refusal:
+        with pytest.raises(Refusal, match=r"libhexodus_camera_aurora930\.so.*Permission denied") as refusal:
             await reader.ask(ask({"gray": "raw"}))
         assert refusal.value.code == "not_installed"
     finally:
@@ -425,7 +425,7 @@ async def test_a_graphics_processor_that_hangs(start: Start, recording: Path) ->
 
 
 async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> None:
-    """The lines and bytes of src/rospider_os/sim/README.md, in pieces of any size."""
+    """The lines and bytes of src/hexodus_robot/sim/README.md, in pieces of any size."""
     camera = start("simulated", "--path", str(tmp_path))
     reader = await camera.reader()
     assert await refused(reader, ask({"color": "raw"})) == "sensor_missing"
@@ -468,7 +468,7 @@ async def test_the_simulator_sends_pictures(start: Start, tmp_path: Path) -> Non
 @pytest.mark.slow
 async def test_a_recording_of_the_robot_can_be_played(start: Start, tmp_path: Path) -> None:
     """The whole way: simulated robot, this program, web, Python client, example program, and this program again."""
-    from rospider_os.sim import Simulation
+    from hexodus_robot.sim import Simulation
 
     try:
         guard_program()
@@ -478,7 +478,7 @@ async def test_a_recording_of_the_robot_can_be_played(start: Start, tmp_path: Pa
         example = [sys.executable, str(TREE / "client/examples/record_pictures.py")]
         environment = os.environ | robot.env
         await asyncio.to_thread(subprocess.run, example, cwd=tmp_path, env=environment, check=True, timeout=HANG)
-        assert "rospider-camera" in (robot.logs / "camera.log").read_text()  # not its stand-in
+        assert "hexodus-camera" in (robot.logs / "camera.log").read_text()  # not its stand-in
     folder = tmp_path / "recording"
     stored = {(folder / f"{number:06}.depth").read_bytes() for number in range(50)}
     reader = await start("recorded", "--path", str(folder)).reader()

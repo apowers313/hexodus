@@ -3,7 +3,7 @@
 THREE LEVELS, one lease, one set of limits, one Stop.
   1 WAIT    stand, lie_down, walk, pose, move_joints, follow, gripper: return when done. The package does the timing.
   2 STREAM  drive: one wish for the whole robot. Valid 0.5 s. Call it 5 to 30 times a second. Limb and gripper joints, not legs.
-  3 INSIDE  an own gait (package rospider_os.motion, on the robot or in the simulator): called once in every round, all joints.
+  3 INSIDE  an own gait (package hexodus_robot.motion, on the robot or in the simulator): called once in every round, all joints.
 Meters, radians, seconds. x forward, y left, z up. `taken` is seconds on the robot's never-jumping clock.
 """
 from collections.abc import Iterator, Mapping, Sequence

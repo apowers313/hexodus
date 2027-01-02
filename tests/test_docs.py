@@ -13,10 +13,10 @@ import numpy as np
 import pytest
 
 from hexodus.codes import REASONS, WARNINGS
+from hexodus_host import setupfile
+from hexodus_robot.paths import TREE
+from hexodus_robot.sim.run import Simulation
 from patience import HANG, until
-from rospider_host import setupfile
-from rospider_os.paths import TREE
-from rospider_os.sim.run import Simulation
 
 BLOCK = re.compile(r"^```\w+ (\S+)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
@@ -56,11 +56,11 @@ def test_own_gait(tmp_path: Path) -> None:
     for folder in (lean, hasty):
         folder.mkdir()
     (lean / "__init__.py").write_text(code["lean/__init__.py"])
-    ours = (TREE / "src/rospider_os/motion/legged.py").read_text(encoding="utf-8")
+    ours = (TREE / "src/hexodus_robot/motion/legged.py").read_text(encoding="utf-8")
     changed, times = re.subn(r"^SHARES = .*$", code["shares"].strip(), ours, flags=re.MULTILINE)
     assert times == 1
     (hasty / "__init__.py").write_text(changed)
-    check = ("-m", "rospider_os.motion.check")
+    check = ("-m", "hexodus_robot.motion.check")
     good, bad = (run(tmp_path, {}, *check, name, "--robot", "rospider") for name in ("lean", "hasty"))
     assert good.stdout.startswith("This gait may move a robot.\n"), good.stderr
     assert bad.returncode == 1 and "does not walk that way" in bad.stderr

@@ -15,9 +15,9 @@ import pytest
 from hexodus.wire import clock
 from hexodus.wire.lines import BlockingLines
 from hexodus.wire.messages import parse
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
 from patience import HANG, passed, until
-from rospider_os import paths
-from rospider_os.sim import Simulation
 
 
 def _guard() -> Path | None:
@@ -144,7 +144,7 @@ def test_walk_stop_clear_lie_down() -> None:
 
 LATE_AT_THE_START = """
 import time
-from rospider_os.motion import legged
+from hexodus_robot.motion import legged
 
 class Body(legged.Body):
     walked = False

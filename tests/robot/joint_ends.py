@@ -8,7 +8,7 @@ joint ends 14 degrees early or late. Like joints of the six legs are compared wi
 
 The robot lies on its belly with the main power on, the arm folded, the legs as after lying down, and 25 cm free all
 round. Somebody stands by with a hand on the power switch. The robot's software is stopped first:
-    systemctl stop rospider-guard
+    systemctl stop hexodus-guard
 
 On the floor a knee has only its outer end: on the way to the inner one the foot would press on the floor and lift the
 body. With the body on a box, no wider than the body, give its height in mm: --box 60. Both ends are then measured.
@@ -406,7 +406,7 @@ def main() -> int:
     parser.add_argument("--knees", action="store_true", help="all six")
     parser.add_argument("--hips", action="store_true", help="all six")
     parser.add_argument("--box", type=float, default=0.0, metavar="MM", help="height of the box under the belly")
-    parser.add_argument("--port", default="/dev/rospider/board")
+    parser.add_argument("--port", default="/dev/hexodus/board")
     parser.add_argument("--robot", type=Path, default=here[2] / "robots/rospider/robot.json" if len(here) > 2 else None)
     parser.add_argument("--out", type=Path, default=Path("joint-ends"), help="folder for the files (joint-ends)")
     given = parser.parse_args()

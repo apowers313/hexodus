@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
+from hexodus_host.files import Place
+from hexodus_host.update import Service
+from hexodus_robot.web import updates
+from hexodus_robot.web.refused import Refused
 from patience import HANG
-from rospider_host.files import Place
-from rospider_host.update import Service
-from rospider_os.web import updates
-from rospider_os.web.refused import Refused
 
-LOG = b"2026-01-01T00:00:00+0000 robot rospider-guard: started\n" * 5000
+LOG = b"2026-01-01T00:00:00+0000 robot hexodus-guard: started\n" * 5000
 
 
 @pytest.fixture

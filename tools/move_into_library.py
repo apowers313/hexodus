@@ -1,4 +1,4 @@
-"""Moves what programs and library share out of rospider_os into the library hexodus, and rewrites every use of it.
+"""Moves what programs and library share out of hexodus_robot into the library hexodus, and rewrites every use of it.
 
     tools/dev python tools/move_into_library.py [FOLDER]
 
@@ -16,7 +16,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-OURS, LIBRARY = "src/rospider_os", "client/src/hexodus"
+OURS, LIBRARY = "src/hexodus_robot", "client/src/hexodus"
 MESSAGES = ("channels", "common", "guard", "live", "sensors")
 MOVES = {
     f"{OURS}/errors.py": f"{LIBRARY}/codes.py",
@@ -25,7 +25,7 @@ MOVES = {
     **{f"{OURS}/transport/{name}.py": f"{LIBRARY}/wire/{name}.py" for name in ("lines", "sensors")},
 }
 LINES, READER = ("BlockingLines", "LineTooLong", "Lines", "Rate"), ("Answer", "SensorReader")
-# What rospider_os.messages goes on offering: only that knows every channel.
+# What hexodus_robot.messages goes on offering: only that knows every channel.
 STAYS = ("CHANNELS", "HTTP", "__main__", "http", "media", "network", "update")
 
 WIRE = '''"""How programs talk to those of the robot: messages, lines over local sockets, sensor items, the clock.
@@ -72,12 +72,12 @@ OUR_MESSAGES = '''"""The messages that only our own programs use, and HTTP. The 
 
 Importing this package, or any part of it, teaches `parse` of the library these channels as well.
 
-`python -m rospider_os.messages` writes the JSON Schemas and the table of hexodus.codes to contracts/.
+`python -m hexodus_robot.messages` writes the JSON Schemas and the table of hexodus.codes to contracts/.
 """
 
 from hexodus.wire.messages import Message, guard
 from hexodus.wire.messages.channels import CHANNELS
-from rospider_os.messages import http, media, network, update
+from hexodus_robot.messages import http, media, network, update
 
 CHANNELS.update(
     {
@@ -99,8 +99,8 @@ __all__ = ["CHANNELS", "HTTP"]
 '''
 OUR_TRANSPORT = '''"""The listening ends of our sockets, and systemd. The other ends are in hexodus.wire."""
 
-from rospider_os.transport.notify import alive, notify
-from rospider_os.transport.servers import LineServer, SensorServer
+from hexodus_robot.transport.notify import alive, notify
+from hexodus_robot.transport.servers import LineServer, SensorServer
 
 __all__ = ["LineServer", "SensorServer", "alive", "notify"]
 '''
@@ -113,24 +113,24 @@ WRITTEN = {
 }
 
 # A comment that the move makes untrue.
-NOTE = re.compile(r"^# ponytail: still files of rospider_os, so this module needs it installed\..*\n", re.MULTILINE)
-IMPORT = re.compile(r"^([ \t]*)from (rospider_os(?:\.[\w.]+)?) import (\([^)]*\)|[^\n(]+)$", re.MULTILINE)
+NOTE = re.compile(r"^# ponytail: still files of hexodus_robot, so this module needs it installed\..*\n", re.MULTILINE)
+IMPORT = re.compile(r"^([ \t]*)from (hexodus_robot(?:\.[\w.]+)?) import (\([^)]*\)|[^\n(]+)$", re.MULTILINE)
 CODES = re.compile(r"\berrors\.([A-Z]\w*)")
 
 
 def target(module: str, name: str) -> tuple[str, str]:
     """Where a name is after the move: module and name."""
-    path = f"{OURS}/{module.removeprefix('rospider_os').removeprefix('.').replace('.', '/')}".rstrip("/")
+    path = f"{OURS}/{module.removeprefix('hexodus_robot').removeprefix('.').replace('.', '/')}".rstrip("/")
     if found := MOVES.get(f"{path}.py"):
         return dotted(found), name
     if found := MOVES.get(f"{path}/{name}.py"):
         package, _, last = dotted(found).rpartition(".")
         return package, last
-    if (module, name) == ("rospider_os", "messages"):
+    if (module, name) == ("hexodus_robot", "messages"):
         return "hexodus.wire", name
-    if module == "rospider_os.messages" and name not in STAYS:
+    if module == "hexodus_robot.messages" and name not in STAYS:
         return "hexodus.wire.messages", name
-    if module == "rospider_os.transport" and name in LINES + READER:
+    if module == "hexodus_robot.transport" and name in LINES + READER:
         return f"hexodus.wire.{'lines' if name in LINES else 'sensors'}", name
     return module, name
 
@@ -150,7 +150,7 @@ def moved_imports(text: str) -> str:
         wanted: dict[str, list[str]] = {}
         for entry in filter(None, (part.strip() for part in names.strip("()").split(","))):
             name, *rest = entry.split(" as ")
-            if (module, entry) == ("rospider_os", "errors"):  # errors.ERRORS becomes ERRORS
+            if (module, entry) == ("hexodus_robot", "errors"):  # errors.ERRORS becomes ERRORS
                 tables = True
                 wanted.setdefault("hexodus.codes", []).extend(used)
                 continue
@@ -213,7 +213,7 @@ def main() -> int:
     if python := [name for name in changed if name.endswith(".py")]:
         run("tools/dev", "ruff", "check", "-q", "--select", "I", "--fix", *python)
         run("tools/dev", "ruff", "format", "-q", *python)
-    run("tools/dev", "python", "-m", "rospider_os.messages")
+    run("tools/dev", "python", "-m", "hexodus_robot.messages")
     run("tools/dev", "python", "tools/reference.py")
     print(f"{len(changed)} source files changed. Now run tools/check contracts python cpp docs, and ros.")
     return 0

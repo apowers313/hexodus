@@ -9,14 +9,14 @@ from typing import NamedTuple, Protocol
 
 import numpy as np
 
-from rospider_os import robotfile
-from rospider_os.lidar.turns import Scan, Turns
-from rospider_os.motion import JointVector, LastPlan, Observation, Plan, Wish
-from rospider_os.motion.scans import Seen, Way
-from rospider_os.motion.trial import robot_for
-from rospider_os.motion.way import EVERY, Fix
-from rospider_os.sim import lidar as sim_lidar
-from rospider_os.sim.world import World
+from hexodus_robot import robotfile
+from hexodus_robot.lidar.turns import Scan, Turns
+from hexodus_robot.motion import JointVector, LastPlan, Observation, Plan, Wish
+from hexodus_robot.motion.scans import Seen, Way
+from hexodus_robot.motion.trial import robot_for
+from hexodus_robot.motion.way import EVERY, Fix
+from hexodus_robot.sim import lidar as sim_lidar
+from hexodus_robot.sim.world import World
 
 ROBOT, _, STANDING = robot_for("rospider")
 FILE, URDF = robotfile.load_robot("rospider"), robotfile.urdf_text("rospider")

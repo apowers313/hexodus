@@ -17,11 +17,11 @@ from pathlib import Path
 
 from hexodus.wire.lines import BlockingLines
 from hexodus.wire.messages import parse
-from rospider_host.files import Place, write_json
-from rospider_host.update import Service
-from rospider_os.sim import Simulation
-from rospider_os.sim.__main__ import obey
-from rospider_os.sim.world import World
+from hexodus_host.files import Place, write_json
+from hexodus_host.update import Service
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.__main__ import obey
+from hexodus_robot.sim.world import World
 
 RELEASE = "0.4.1"
 PAGE = Path(__file__).resolve().parent.parent
@@ -65,7 +65,7 @@ def home(robot: Simulation) -> None:
 def restart(robot: Simulation) -> int:
     """What systemd does for the update service: the programs join the settings and the calibration as they start."""
     subprocess.run(
-        [sys.executable, "-m", "rospider_os.settings", "join"], env=robot.env, check=True, stdout=subprocess.DEVNULL
+        [sys.executable, "-m", "hexodus_robot.settings", "join"], env=robot.env, check=True, stdout=subprocess.DEVNULL
     )
     for name in robot.programs:
         robot.kill(name)

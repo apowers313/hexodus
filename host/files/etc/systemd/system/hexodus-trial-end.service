@@ -1,0 +1,7 @@
+[Unit]
+Description=Robot: bring to an end what a killed judge or update service left
+
+[Service]
+Type=oneshot
+Environment=PYTHONPATH=/usr/lib/hexodus-host PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m hexodus_host end-trial

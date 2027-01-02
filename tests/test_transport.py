@@ -15,8 +15,8 @@ from hexodus.wire.lines import BlockingLines, Lines, LineTooLong, Rate
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import Form, Lens, Part, SensorRequest
 from hexodus.wire.sensors import SensorReader
+from hexodus_robot.transport import LineServer, SensorServer, notify
 from patience import HANG, happens, meanwhile
-from rospider_os.transport import LineServer, SensorServer, notify
 
 
 async def _echo(lines: Lines) -> None:
@@ -264,7 +264,7 @@ async def test_a_sensor_program_that_hangs_or_sends_nonsense_counts_as_gone(
 def test_notify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
     assert not notify("READY=1")
-    for address, bound in ((str(tmp_path / "n"), str(tmp_path / "n")), (f"@rospider-{os.getpid()}", None)):
+    for address, bound in ((str(tmp_path / "n"), str(tmp_path / "n")), (f"@hexodus-{os.getpid()}", None)):
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as listener:
             listener.bind(bound or "\0" + address[1:])
             monkeypatch.setenv("NOTIFY_SOCKET", address)

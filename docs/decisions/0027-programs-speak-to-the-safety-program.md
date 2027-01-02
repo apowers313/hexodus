@@ -8,7 +8,7 @@ The Python library went through the web server also on the robot. So an owner's 
 
 ## Decision
 
-Without an address, `Robot()` opens the robot's own sockets: `ros.sock`, which already allowed what a program may do, and those of camera and lidar. What the robot is, it reads from `about.json`. Two groups of the system give the right, `rospider-ros` and `rospider-sensors`; only an administrator puts an account into them. In `hello` the program says that it is one, so that the page does not take it for ROS, and at most 12 of the 16 places are for programs.
+Without an address, `Robot()` opens the robot's own sockets: `ros.sock`, which already allowed what a program may do, and those of camera and lidar. What the robot is, it reads from `about.json`. Two groups of the system give the right, `hexodus-ros` and `hexodus-sensors`; only an administrator puts an account into them. In `hello` the program says that it is one, so that the page does not take it for ROS, and at most 12 of the 16 places are for programs.
 
 With an address, and always for the assistant, the way leads through the web server as before: the assistant's permission is a question on the owner's pages, which only the web server can ask. Programs on another computer stay; their way is the one the assistant needs anyway.
 

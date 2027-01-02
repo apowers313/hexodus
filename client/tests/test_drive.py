@@ -9,7 +9,7 @@ import pytest
 from hexodus.moving import FRESH, REPEAT, Driver, Movement, Outcome, Tolerance, Walk
 from hexodus.path import JointPath
 from hexodus.wire.messages.guard import Keep, Pose, Result, State, Wish
-from rospider_os import robotfile
+from hexodus_robot import robotfile
 
 ROUND = 1 / 30
 ROBOT = robotfile.describe(robotfile.load_robot("rospider"), "")

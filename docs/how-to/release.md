@@ -36,7 +36,7 @@ Nobody can have a signature of GitHub for a test. So GitHub signs once what is n
    cp tmp/trial/release-system/*.list tmp/trial/release-system-signatures/*.list.sigstore.json tests/host/trial/ours/
    ```
 
-4. The same from a copy, to see that robots refuse it. Make a new **public** repository, such as `hexodus-copy-trial`; for a private one GitHub signs with another service. Push the same commit to it as `trial-signature` and as its main branch, and start the workflow there. When the job `sign` has ended you can cancel the rest. Put `rospider-os-jetson-nano.list` and its signature into `tests/host/trial/copy/`, as in step 3. Then delete this repository.
+4. The same from a copy, to see that robots refuse it. Make a new **public** repository, such as `hexodus-copy-trial`; for a private one GitHub signs with another service. Push the same commit to it as `trial-signature` and as its main branch, and start the workflow there. When the job `sign` has ended you can cancel the rest. Put `hexodus-robot-jetson-nano.list` and its signature into `tests/host/trial/copy/`, as in step 3. Then delete this repository.
 5. Run the tests. None about the trial may be skipped any more:
 
    ```text
@@ -109,5 +109,5 @@ Somebody published a release that is not yours, or that harms.
 
 A deleted repository can be restored at GitHub for 90 days, but not while forks of it exist. A new one has another number, also under the old name, and robots refuse what it signs. Then:
 
-1. Make the new repository under the same name, so that the address stays right, and put its number into `host/files/usr/lib/rospider-host/trusted-build.json`.
+1. Make the new repository under the same name, so that the address stays right, and put its number into `host/files/usr/lib/hexodus-host/trusted-build.json`.
 2. Say so in public. Each owner runs [the new `host/install`](own-release.md#a-release-that-needs-a-newer-host) over SSH, or writes a new card.

@@ -3,4 +3,4 @@
 # then uses the GPU from its next start. To be repeated when compute/ changes. "hexodus-compute-check --cuda" tests it.
 set -eu
 tree=$(cd "$(dirname "$0")/../../.." && pwd)
-NVCC=/opt/cuda/bin/nvcc CXX=g++-14 ARCH=53 "$tree/compute/cuda/build" /opt/rospider/compute
+NVCC=/opt/cuda/bin/nvcc CXX=g++-14 ARCH=53 "$tree/compute/cuda/build" /opt/hexodus/compute

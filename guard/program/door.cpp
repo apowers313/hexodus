@@ -78,7 +78,7 @@ void Doors::open(const std::filesystem::path& folder, const char* name, Door doo
   const int bound = ::bind(file, reinterpret_cast<const sockaddr*>(&address), sizeof address);
   ::umask(before);
   if (bound != 0 || ::listen(file, 16) != 0) throw std::runtime_error(path.string() + ": " + std::strerror(errno));
-  const std::string group_name = std::string("rospider-") + name;
+  const std::string group_name = std::string("hexodus-") + name;
   if (const group* found = ::getgrnam(group_name.c_str());  // NOLINT(concurrency-mt-unsafe): there is one thread
       found != nullptr &&
       (::chown(path.c_str(), static_cast<uid_t>(-1), found->gr_gid) != 0 || ::chmod(path.c_str(), 0660) != 0))

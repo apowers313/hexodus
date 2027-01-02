@@ -31,13 +31,13 @@ On the robot, as administrator. The example has the name `my-program`.
 ```ini my-program.service
 [Unit]
 Description=My robot program
-After=rospider-guard.service
+After=hexodus-guard.service
 
 [Service]
 ExecStart=/bin/sh -c 'HEXODUS_KEY=$$(cat %d/key) exec /srv/my-program/venv/bin/python /srv/my-program/program.py'
 LoadCredential=key:/srv/my-program/key
 DynamicUser=yes
-SupplementaryGroups=rospider-ros rospider-sensors
+SupplementaryGroups=hexodus-ros hexodus-sensors
 Restart=no
 MemoryMax=300M
 
@@ -57,11 +57,11 @@ Right after a start the robot may not be ready; catch `ConnectionLost` and try a
 
 ## A ROS program
 
-Put your program into `/etc/rospider/ros/`, for example as `follow`. A Python program needs `#!/usr/bin/env python3` as its first line. Then:
+Put your program into `/etc/hexodus/ros/`, for example as `follow`. A Python program needs `#!/usr/bin/env python3` as its first line. Then:
 
 ```console
-$ sudo chmod 755 /etc/rospider/ros/follow
-$ sudo systemctl start rospider-ros@follow
+$ sudo chmod 755 /etc/hexodus/ros/follow
+$ sudo systemctl start hexodus-ros@follow
 ```
 
 It runs inside the release with ROS 2, beside the bridge, on a network that no other computer can reach. It may use 300 MB.
@@ -72,11 +72,11 @@ To start it with the robot, give it a unit that starts this one, `/etc/systemd/s
 ```ini my-follow.service
 [Unit]
 Description=Starts the ROS program follow
-After=rospider-setup.service rospider-ros-bridge.service
+After=hexodus-setup.service hexodus-ros-bridge.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/systemctl start --no-block rospider-ros@follow.service
+ExecStart=/usr/bin/systemctl start --no-block hexodus-ros@follow.service
 
 [Install]
 WantedBy=multi-user.target
@@ -90,17 +90,17 @@ Two hints:
 ## A changed file of ours
 
 To try a change in one of the robot's own Python programs without building a release, lay your folder over the one in the release. For the
-walking program, with a copy of this repository in `/srv/hexodus`, `sudo systemctl edit rospider-motion` and write:
+walking program, with a copy of this repository in `/srv/hexodus`, `sudo systemctl edit hexodus-motion` and write:
 
 ```ini override.conf
 [Service]
-BindReadOnlyPaths=/srv/hexodus/src/rospider_os/motion:/opt/rospider/venv/lib/python3.14/site-packages/rospider_os/motion
+BindReadOnlyPaths=/srv/hexodus/src/hexodus_robot/motion:/opt/hexodus/venv/lib/python3.14/site-packages/hexodus_robot/motion
 ```
 
-Then press **Restart programs** on the website, under **Settings**, **System**. Your copy must be of the same version as the release. `sudo systemctl revert rospider-motion`
+Then press **Restart programs** on the website, under **Settings**, **System**. Your copy must be of the same version as the release. `sudo systemctl revert hexodus-motion`
 takes it away again.
 
-For the web program, use `rospider-web` and `web` in place of `motion`, and add the line `Environment=HEXODUS_OWN_BUILD=1`. Page and log
+For the web program, use `hexodus-web` and `web` in place of `motion`, and add the line `Environment=HEXODUS_OWN_BUILD=1`. Page and log
 then say "own build".
 
 Do not do this with the safety program; build a [release](own-release.md). For a changed gait there is

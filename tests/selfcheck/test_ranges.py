@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from rospider_os import robotfile
-from rospider_os.selfcheck.ranges import DEGREE, Ended, Finding, Known, Pair, drawn, judge
+from hexodus_robot import robotfile
+from hexodus_robot.selfcheck.ranges import DEGREE, Ended, Finding, Known, Pair, drawn, judge
 
 ROBOT = robotfile.load_robot("rospider")
 JOINTS = {joint.name: joint for joint in ROBOT.joint}

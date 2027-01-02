@@ -9,7 +9,7 @@
 
 namespace {
 constexpr auto kUsage =
-    "rospider-guard --robot FILE --settings FILE --run FOLDER --port DEVICE\n"
+    "hexodus-guard --robot FILE --settings FILE --run FOLDER --port DEVICE\n"
     "  --robot     robot.json: the robot, made from robot.toml\n"
     "  --settings  settings.json: the checked settings and calibration\n"
     "  --run       folder for the sockets and for what a restarted guard must know. Beside it the host makes on-trial\n"
@@ -37,6 +37,6 @@ int main(int argc, char** argv) try {
   hexodus::guard::run_guard({given["--robot"], given["--settings"], given["--run"], given["--port"]});
   return 0;
 } catch (const std::exception& problem) {
-  std::cerr << "rospider-guard: " << problem.what() << "\n";
+  std::cerr << "hexodus-guard: " << problem.what() << "\n";
   return 1;
 }

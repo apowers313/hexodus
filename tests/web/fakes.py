@@ -11,10 +11,10 @@ from hexodus.wire import clock
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import MAX_TO_GUARD, parse
 from hexodus.wire.messages.guard import GuardHello, RoundOnly, State, WebHello
+from hexodus_robot import paths
+from hexodus_robot.transport import LineServer, SensorServer
+from hexodus_robot.web.app import Web
 from patience import HANG, happens
-from rospider_os import paths
-from rospider_os.transport import LineServer, SensorServer
-from rospider_os.web.app import Web
 
 PASSWORD = "a long password for tests"
 KEY = "program-key-of-the-tests"

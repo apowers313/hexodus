@@ -6,7 +6,7 @@ The bridge is a client like any other: it can be late, crash or be stopped witho
 
 | To | Run |
 |---|---|
-| start the bridge on the robot | nothing: `rospider-ros-bridge.service` does it |
+| start the bridge on the robot | nothing: `hexodus-ros-bridge.service` does it |
 | try it beside the simulator | `tools/sandbox/ros ros2 launch hexodus_bridge robot.launch.py`, see [the tutorial](../docs/tutorials/ros.md) |
 | work from a laptop, through SSH | `ros2 launch hexodus_bridge laptop.launch.py robot:=NAME` |
 | look at everything | `rviz2 -d $(ros2 pkg prefix --share hexodus_bridge)/config/robot.rviz` |
@@ -50,12 +50,12 @@ The sandbox holds the ROS packages of the release, of the day that `deploy/pins.
 ## From a laptop
 
 `laptop.launch.py` forwards the robot's sockets through SSH. The account that SSH opens on the robot must be in the
-groups `rospider-ros` and `rospider-sensors`; `host/install` puts the owner into both. Otherwise the bridge writes "No
+groups `hexodus-ros` and `hexodus-sensors`; `host/install` puts the owner into both. Otherwise the bridge writes "No
 connection to the safety program" every few seconds.
 
 With `ros.transport = "zenoh"` in the robot's settings, every program on the laptop that talks to the bridge needs
 `export RMW_IMPLEMENTATION=rmw_zenoh_cpp` first: RViz, `ros2 service call` and the examples too. On the robot
-`rospider-ros@NAME` sets it.
+`hexodus-ros@NAME` sets it.
 
-The laptop needs this repository's Python packages `rospider_os` and `hexodus` beside ROS, of the same version as
+The laptop needs this repository's Python packages `hexodus_robot` and `hexodus` beside ROS, of the same version as
 the robot.

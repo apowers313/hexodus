@@ -14,7 +14,7 @@ file, and the display of the robot names the line and the reason. `result.txt` a
 - **With the card:** switch the robot off, put its card into a computer, open the drive `ROBOT-SETUP`.
 - **Over SSH:** `sudo mkdir -p /mnt/setup && sudo mount /dev/disk/by-label/ROBOT-SETUP /mnt/setup`, then `sudo nano /mnt/setup/setup.toml`, then
   `sudo umount /mnt/setup`, which also brings the change to the card. Not tried on a robot.
-- **On a board without such a partition**, any but the Jetson Nano: the file is `/etc/rospider-host/setup/setup.toml`, and everything that this page
+- **On a board without such a partition**, any but the Jetson Nano: the file is `/etc/hexodus-host/setup/setup.toml`, and everything that this page
   calls "beside the setup file" lies in that folder. Only the administrator can read it. Run `sync` after you have saved it.
 
 **Keep nothing else on this drive.** At each start the robot deletes every file and folder there but `setup.toml` and what it writes itself: `result.txt` and the two certificates. A copy
@@ -100,8 +100,8 @@ It then has an icon and a window of its own, and says so when the robot is switc
 
 ## Programs on another computer
 
-1. On the website: **Settings**, **Security**, **Create key**. Give the key the name of the program or computer. It is shown once. Save it on your computer as `~/.config/rospider/key` (`mkdir -p ~/.config/rospider` makes the folder), and let nobody else read that file: `chmod 600 ~/.config/rospider/key`.
-2. Copy `certificate.pem`, which lies beside the setup file, to `~/.config/rospider/certificate.pem`.
+1. On the website: **Settings**, **Security**, **Create key**. Give the key the name of the program or computer. It is shown once. Save it on your computer as `~/.config/hexodus/key` (`mkdir -p ~/.config/hexodus` makes the folder), and let nobody else read that file: `chmod 600 ~/.config/hexodus/key`.
+2. Copy `certificate.pem`, which lies beside the setup file, to `~/.config/hexodus/certificate.pem`.
 3. In the program: `Robot("https://robot-7f3a.local")`.
 
 ## Forgotten password

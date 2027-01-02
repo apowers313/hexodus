@@ -22,7 +22,7 @@ from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from conftest import Launched, Program, Repeated, speed
-from rospider_os import paths, settings
+from hexodus_robot import paths, settings
 
 pytestmark = pytest.mark.skipif("HEXODUS_SIMULATED" not in os.environ, reason="needs ros/simulated.py")
 

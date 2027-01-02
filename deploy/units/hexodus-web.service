@@ -1,0 +1,30 @@
+[Unit]
+Description=Robot: page and web interface
+PartOf=hexodus.target
+After=hexodus-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/hexodus/venv/bin/python -m hexodus_robot.web
+User=hexodus-web
+Group=hexodus-web
+SupplementaryGroups=hexodus-sensors
+Restart=always
+RestartSec=1
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindPaths=/run/hexodus/web
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindPaths=/etc/hexodus
+BindReadOnlyPaths=/var/lib/hexodus
+BindPaths=/var/lib/hexodus/web
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/hexodus/web /var/lib/hexodus/web /etc/hexodus/secrets/web
+NoNewPrivileges=yes
+WatchdogSec=30
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

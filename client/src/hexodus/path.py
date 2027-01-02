@@ -18,7 +18,7 @@ WITHIN = 0.1  # seconds: the default of a wish
 
 
 class JointLimits(Protocol):
-    """Joint of this package, and that of rospider_os.robotfile."""
+    """Joint of this package, and that of hexodus_robot.robotfile."""
 
     @property
     def limits(self) -> tuple[float, float]: ...
@@ -37,7 +37,7 @@ def check_joints(targets: Mapping[str, float], joints: Mapping[str, JointLimits]
         if not joint.direct:
             raise Refused(
                 f"{name} is moved by the gait only. To move legs yourself, write a gait: a class Body for "
-                "rospider_os.motion, tried with python -m rospider_os.sim --gait DIR.",
+                "hexodus_robot.motion, tried with python -m hexodus_robot.sim --gait DIR.",
                 "not_supported",
             )
         if not math.isfinite(target):

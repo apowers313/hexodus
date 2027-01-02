@@ -103,7 +103,7 @@ class _Loop:
 class Robot:
     """address: the argument, else HEXODUS_ADDRESS. Without one: the robot of this computer, through its own sockets,
     with the web server running or not.
-    key: the argument, else HEXODUS_KEY, else the file ~/.config/rospider/key. Needed with an address, and for what only
+    key: the argument, else HEXODUS_KEY, else the file ~/.config/hexodus/key. Needed with an address, and for what only
     the web server has: meters, computer, display, pictures and videos on the robot.
     Reading needs no control. Several threads may read at once."""
 

@@ -19,12 +19,12 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from hexodus.codes import ERRORS
 from hexodus.wire.messages import parse
+from hexodus_robot import settings
+from hexodus_robot.robotfile import load_robot, urdf_text
+from hexodus_robot.settings import CalibrationFile
+from hexodus_robot.settings.about import about
+from hexodus_robot.settings.model import OwnerFile
 from patience import HANG, until
-from rospider_os import settings
-from rospider_os.robotfile import load_robot, urdf_text
-from rospider_os.settings import CalibrationFile
-from rospider_os.settings.about import about
-from rospider_os.settings.model import OwnerFile
 
 KEY = "program-key-of-the-script"
 ROUND = 1 / 30

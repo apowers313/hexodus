@@ -39,7 +39,7 @@ Then on an arm64 computer with Ubuntu 26.04 and mkosi 26 (the robot will do), wi
 
 ```sh
 deploy/build-release --board jetson-nano     # the programs of the robot; 8 GB, on the robot 22 minutes
-sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/release/rospider-os-jetson-nano.list --unsigned
+sudo boards/jetson-nano/card/build-system --power lipo-3s --release build/release/hexodus-robot-jetson-nano.list --unsigned
 ```
 
 `deploy/build-release --quick` keeps what comes from outside, so that the next build makes only our own programs. Without `--release` the system starts, but has no page and no programs, and nothing can be installed from a page. [docs/how-to/own-release.md](../../docs/how-to/own-release.md) adds a release later, over SSH.

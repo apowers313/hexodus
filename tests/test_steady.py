@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
 MEASURED = "measures the robot itself, and runs only there"
 RHYTHM = "plays or asks something again and again; how late it does decides nothing"

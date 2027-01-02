@@ -19,14 +19,14 @@ from hexodus.wire import clock
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import parse
 from hexodus.wire.messages.sensors import Part
+from hexodus_robot import settings
+from hexodus_robot.paths import TREE
+from hexodus_robot.recorder import viewer
+from hexodus_robot.recorder.__main__ import TAIL, Recorder
+from hexodus_robot.recorder.store import Item, Store
+from hexodus_robot.transport import LineServer, SensorServer
 from patience import HANG
 from patience import happens as until
-from rospider_os import settings
-from rospider_os.paths import TREE
-from rospider_os.recorder import viewer
-from rospider_os.recorder.__main__ import TAIL, Recorder
-from rospider_os.recorder.store import Item, Store
-from rospider_os.transport import LineServer, SensorServer
 
 EXAMPLES: dict[str, dict[str, Any]] = {
     e["name"]: e["message"]
@@ -93,7 +93,7 @@ async def lidar(path: Path) -> AsyncGenerator[list[float]]:
 
 async def record(enough: asyncio.Event) -> None:
     """Starts the recorder, ends it in good order when there was enough to record."""
-    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "rospider_os.recorder")
+    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "hexodus_robot.recorder")
     try:
         await asyncio.wait_for(enough.wait(), HANG)
         process.send_signal(signal.SIGTERM)
@@ -245,7 +245,7 @@ def test_what_a_fault_is(event: dict[str, Any], fault: bool) -> None:
 
 
 def test_the_stored_contract_is_the_one_in_force() -> None:
-    """If this fails: tools/dev python -m rospider_os.recorder.viewer"""
+    """If this fails: tools/dev python -m hexodus_robot.recorder.viewer"""
     assert (TREE / "contracts/recording.json").read_text(encoding="ascii") == viewer.contract()
 
 

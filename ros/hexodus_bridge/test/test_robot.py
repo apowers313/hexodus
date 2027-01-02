@@ -44,7 +44,7 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from conftest import Launched, Program, Repeated, wait_until
 from hexodus.path import WITHIN
-from rospider_os.sim.board import Gamepad
+from hexodus_robot.sim.board import Gamepad
 from simulated import HEIGHT, WIDTH, SimulatedRobot
 
 FOLLOW = "limb_controller/follow_joint_trajectory"

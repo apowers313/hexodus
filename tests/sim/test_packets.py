@@ -2,7 +2,7 @@
 
 import pytest
 
-from rospider_os.sim.packets import Function, Parser, Sub, lidar_packet, packet
+from hexodus_robot.sim.packets import Function, Parser, Sub, lidar_packet, packet
 
 
 @pytest.mark.parametrize(

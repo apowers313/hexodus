@@ -14,8 +14,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from rospider_os import paths
-from rospider_os.sim.run import Simulation
+from hexodus_robot import paths
+from hexodus_robot.sim.run import Simulation
 
 sys.path.append(str(paths.TREE / "tests/robots"))
 from parts import without

@@ -1,6 +1,6 @@
 # Recorded pictures
 
-`rospider-camera --source recorded --path FOLDER` plays sets of pictures from a folder, again and again, as if a camera
+`hexodus-camera --source recorded --path FOLDER` plays sets of pictures from a folder, again and again, as if a camera
 sent them. `client/examples/record_pictures.py` writes such a folder with the Python client.
 
 ```text

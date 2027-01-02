@@ -25,7 +25,7 @@ The gait that comes with the project is named `legged`. You can build on it. Mak
 import math
 from dataclasses import replace
 
-from rospider_os.motion import Observation, Plan, Wish, legged
+from hexodus_robot.motion import Observation, Plan, Wish, legged
 
 
 class Body(legged.Body):
@@ -42,7 +42,7 @@ class Body(legged.Body):
 ## 2. Check it
 
 ```console
-$ ~/hexodus/bin/python -m rospider_os.motion.check lean --robot rospider
+$ ~/hexodus/bin/python -m hexodus_robot.motion.check lean --robot rospider
 This gait may move a robot.
 On this computer 99 of 100 plans take less than 1.9 ms. Half a round is the time there is, 16 ms at 30 rounds a second.
 ```
@@ -53,7 +53,7 @@ speeds, feet that do not slip, a robot that does not fall over, an ending that e
 ## 3. Walk with it
 
 ```console
-$ ~/hexodus/bin/python -m rospider_os.sim --gait lean
+$ ~/hexodus/bin/python -m hexodus_robot.sim --gait lean
 ```
 
 Open the page, let the robot stand up, and hold W and Q together on **Home**. **Tilt** on the website is no longer 0 in the curve.
@@ -63,7 +63,7 @@ Open the page, let the robot stand up, and hold W and Q together on **Home**. **
 Copy the whole gait, to change how it steps:
 
 ```sh
-cp "$(~/hexodus/bin/python -c 'import rospider_os.motion.legged as gait; print(gait.__file__)')" steps.py
+cp "$(~/hexodus/bin/python -c 'import hexodus_robot.motion.legged as gait; print(gait.__file__)')" steps.py
 mkdir hasty
 mv steps.py hasty/__init__.py
 ```
@@ -77,7 +77,7 @@ SHARES = (0.15, 0.15)
 These are the shares of a step in which a foot is in the air, and with this the robot steps too little to keep up:
 
 ```console
-$ ~/hexodus/bin/python -m rospider_os.motion.check hasty --robot rospider
+$ ~/hexodus/bin/python -m hexodus_robot.motion.check hasty --robot rospider
 Asked to walk with (0.15, 0.0, 0.0), the robot does not walk that way: ...
 ```
 
@@ -85,8 +85,8 @@ Asked to walk with (0.15, 0.0, 0.0), the robot does not walk that way: ...
 
 Nobody has walked a real robot yet, with any gait. When you do, put it on a stand first, with the feet in the air.
 
-1. Copy the folder to `/etc/rospider/gaits/lean/` on the robot. Only the administrator can write there.
-2. In `/etc/rospider/robot.toml` write:
+1. Copy the folder to `/etc/hexodus/gaits/lean/` on the robot. Only the administrator can write there.
+2. In `/etc/hexodus/robot.toml` write:
 
    ```toml
    [motion]
@@ -102,5 +102,5 @@ is missing. The robot then still stands up and lies down.
 ## Go on
 
 - [own_gait.py](../../client/examples/own_gait.py) is the empty frame for a gait from nothing.
-- [Every type a gait sees](../interfaces/rospider_motion/__init__.pyi).
+- [Every type a gait sees](../interfaces/hexodus_motion/__init__.pyi).
 - [Section 11.5 of the architecture](../../ARCHITECTURE.md#115-motion) tells what the guard checks.

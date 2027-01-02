@@ -18,11 +18,11 @@ from tests.system.driving import WALK, Cable, Joints, Live, Ros, Talk, WallClock
 
 from hexodus import ControlLost, Robot, RobotError
 from hexodus.wire import clock
+from hexodus_robot import paths
+from hexodus_robot.settings.chimes import SITUATIONS, parse
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.world import World
 from patience import ROUND, meanwhile, pause
-from rospider_os import paths
-from rospider_os.settings.chimes import SITUATIONS, parse
-from rospider_os.sim import Simulation
-from rospider_os.sim.world import World
 
 
 def _built() -> bool:

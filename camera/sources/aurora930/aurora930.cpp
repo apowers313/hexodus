@@ -15,15 +15,20 @@
 namespace hexodus::camera {
 namespace {
 
-using Error = std::array<char, ROSPIDER_CAMERA_ERROR_SIZE>;
+using Error = std::array<char, HEXODUS_CAMERA_ERROR_SIZE>;
 
 struct Adapter {
-  const rospider_camera_adapter& functions;
-  decltype(&rospider_camera_facts_v1) facts;  // null in one that was compiled before there were any
+  const hexodus_camera_adapter& functions;
+  decltype(&hexodus_camera_facts_v1) facts;  // null in one that was compiled before there were any
 };
 
+void* find(void* library, const std::string& name) {
+  void* const found = dlsym(library, ("hexodus_" + name).c_str());
+  return found != nullptr ? found : dlsym(library, ("rospider_" + name).c_str());  // compiled before the rename
+}
+
 Adapter load(const std::string& folder) {
-  const std::string path = folder + "/librospider_camera_aurora930.so";
+  const std::string path = folder + "/libhexodus_camera_aurora930.so";
   // RTLD_LOCAL: its private copies of JPEG and USB libraries stay out of the way of ours. Never unloaded.
   void* const library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (library == nullptr) {
@@ -31,17 +36,16 @@ Adapter load(const std::string& folder) {
     throw SourceError(error::not_installed,
                       "Camera library not installed: " + (reason != nullptr ? std::string(reason) : path));
   }
-  const auto get =
-      reinterpret_cast<decltype(&rospider_camera_adapter_v1)>(dlsym(library, "rospider_camera_adapter_v1"));
-  const rospider_camera_adapter* const adapter = get != nullptr ? get() : nullptr;
-  if (adapter == nullptr || adapter->abi_version != ROSPIDER_CAMERA_ABI_VERSION) {
+  const auto get = reinterpret_cast<decltype(&hexodus_camera_adapter_v1)>(find(library, "camera_adapter_v1"));
+  const hexodus_camera_adapter* const adapter = get != nullptr ? get() : nullptr;
+  if (adapter == nullptr || adapter->abi_version != HEXODUS_CAMERA_ABI_VERSION) {
     throw SourceError(error::not_installed, path + " was compiled for another version of this program");
   }
-  return {*adapter, reinterpret_cast<decltype(&rospider_camera_facts_v1)>(dlsym(library, "rospider_camera_facts_v1"))};
+  return {*adapter, reinterpret_cast<decltype(&hexodus_camera_facts_v1)>(find(library, "camera_facts_v1"))};
 }
 
-void check(rospider_camera_result result, const Error& text) {
-  if (result != ROSPIDER_CAMERA_OK) throw SourceError(error::sensor_missing, text.data());
+void check(hexodus_camera_result result, const Error& text) {
+  if (result != HEXODUS_CAMERA_OK) throw SourceError(error::sensor_missing, text.data());
 }
 
 // Bus and number of the camera, as the kernel lists it; empty without one. Each time it is plugged in the number is
@@ -68,12 +72,12 @@ class Adapted : public Source {
         usb_devices_(std::move(usb_devices)),
         place_(plugged_in(usb_devices_)) {
     Error text{};
-    rospider_camera_lens lens{};
+    hexodus_camera_lens lens{};
     check(adapter_.open(&camera_, &lens, text.data()), text);
     lens_ = {lens.fx, lens.fy, lens.cx, lens.cy, {}};
     std::copy(std::begin(lens.distortion), std::end(lens.distortion), lens_.distortion.begin());
     const auto started = adapter_.start(camera_, text.data());
-    if (started != ROSPIDER_CAMERA_OK) adapter_.close(camera_);
+    if (started != HEXODUS_CAMERA_OK) adapter_.close(camera_);
     check(started, text);
   }
   ~Adapted() override {
@@ -83,9 +87,9 @@ class Adapted : public Source {
 
   Set next(double seconds) override {
     Error text{};
-    rospider_camera_set got{};
+    hexodus_camera_set got{};
     const auto result = adapter_.next_set(camera_, static_cast<int32_t>(seconds * 1000), &got, text.data());
-    if (result == ROSPIDER_CAMERA_NOTHING_YET) {
+    if (result == HEXODUS_CAMERA_NOTHING_YET) {
       // The library waits in silence for a device that is no more. The kernel knows.
       if (!place_.empty() && plugged_in(usb_devices_) != place_)
         throw SourceError(error::sensor_missing, "The camera was unplugged");
@@ -97,7 +101,7 @@ class Adapted : public Source {
     set->width = got.width;
     set->height = got.height;
     set->lens = lens_;
-    if (rospider_camera_facts facts{}; facts_ != nullptr && facts_(camera_, &facts) != 0) {
+    if (hexodus_camera_facts facts{}; facts_ != nullptr && facts_(camera_, &facts) != 0) {
       set->facts = LibraryFacts{facts.rgb_exposure, facts.capture_timestamp};
     }
     if (got.width > 0 && got.height > 0 && got.width <= kMaxSide && got.height <= kMaxSide) {
@@ -110,10 +114,10 @@ class Adapted : public Source {
   }
 
  private:
-  const rospider_camera_adapter& adapter_;
-  decltype(&rospider_camera_facts_v1) facts_;
+  const hexodus_camera_adapter& adapter_;
+  decltype(&hexodus_camera_facts_v1) facts_;
   std::string usb_devices_, place_;
-  rospider_camera* camera_ = nullptr;
+  hexodus_camera* camera_ = nullptr;
   Lens lens_;
 };
 

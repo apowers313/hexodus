@@ -1091,7 +1091,7 @@ wheels = [
 ]
 
 [[package]]
-name = "rospider-os"
+name = "hexodus-robot"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
@@ -1136,7 +1136,7 @@ requires-dist = [
     { name = "mujoco", marker = "extra == 'sim'" },
     { name = "numpy" },
     { name = "pydantic", specifier = ">=2.11" },
-    { name = "rospider-os", extras = ["mcp"], marker = "extra == 'sim'" },
+    { name = "hexodus-robot", extras = ["mcp"], marker = "extra == 'sim'" },
     { name = "uvicorn" },
     { name = "websockets" },
 ]

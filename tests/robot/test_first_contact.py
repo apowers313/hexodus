@@ -17,12 +17,12 @@ from typing import Any
 
 import pytest
 
+from hexodus_robot import robotfile, settings
+from hexodus_robot.settings import CalibrationFile, OwnerFile
+from hexodus_robot.sim.board import NO_ANSWER
+from hexodus_robot.sim.hardware import Hardware
+from hexodus_robot.tomlfile import TomlFile
 from patience import HANG, until
-from rospider_os import robotfile, settings
-from rospider_os.settings import CalibrationFile, OwnerFile
-from rospider_os.sim.board import NO_ANSWER
-from rospider_os.sim.hardware import Hardware
-from rospider_os.tomlfile import TomlFile
 
 SCRIPT = Path(__file__).with_name("first_contact.py")
 ROBOT = robotfile.load_robot("rospider")

@@ -69,9 +69,9 @@ from hexodus.wire.messages.guard import (
 )
 from hexodus_bridge import convert
 from hexodus_bridge.sensors import Stream, Topic, heard
-from rospider_os import __version__, paths, settings
-from rospider_os.messages.about import About
-from rospider_os.meters import Reader as MeterReader
+from hexodus_robot import __version__, paths, settings
+from hexodus_robot.messages.about import About
+from hexodus_robot.meters import Reader as MeterReader
 
 # A command with a time stamp older than FRESH_SECONDS is dropped. For cmd_vel it is less: until then there must be time
 # left for some rounds, or it would be obeyed now and then.
@@ -376,7 +376,7 @@ class Bridge:
             else:
                 self._hint(
                     f"No connection to the safety program. {why or 'It closed the connection'}. Does it run, and is "
-                    "this account in the groups rospider-ros and rospider-sensors? From a laptop, the account on the "
+                    "this account in the groups hexodus-ros and hexodus-sensors? From a laptop, the account on the "
                     "robot counts."
                 )
             self._driver.disconnected()

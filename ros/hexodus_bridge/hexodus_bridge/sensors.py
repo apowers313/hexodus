@@ -10,7 +10,7 @@ from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import Form, Lens, Part, SensorRequest
 from hexodus.wire.sensors import SensorReader
 from hexodus_bridge import convert
-from rospider_os.messages.http import SensorInfo
+from hexodus_robot.messages.http import SensorInfo
 
 LOOK_EVERY = 0.2  # seconds between two looks whether somebody listens
 TRY_EVERY = 1.0  # seconds after a sensor refused

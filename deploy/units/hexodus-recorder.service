@@ -1,0 +1,33 @@
+[Unit]
+Description=Robot: recorder
+PartOf=hexodus.target
+After=hexodus-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/hexodus/venv/bin/python -m hexodus_robot.recorder
+User=hexodus-recorder
+Group=hexodus-recorder
+SupplementaryGroups=hexodus-watch hexodus-sensors
+Restart=always
+RestartSec=5
+# Fed once a second. Nothing waits for this program in a hurry, so it gets as long as the camera's and the page's.
+WatchdogSec=30
+RuntimeDirectory=hexodus/recorder
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindPaths=/run/hexodus/recorder
+BindPaths=/var/lib/hexodus/recordings
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/hexodus/recorder /var/lib/hexodus/recordings
+PrivateNetwork=yes
+NoNewPrivileges=yes
+Nice=10
+IOSchedulingClass=idle
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

@@ -21,9 +21,9 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformListener
 
+from hexodus_robot import settings
 from patience import HANG
 from patience import until as wait_until
-from rospider_os import settings
 from simulated import SimulatedRobot
 
 TREE = Path(__file__).parents[3]
@@ -32,7 +32,7 @@ SMALL = TREE / "tests/robots/small/robot.toml"
 
 
 def make_run_folder(folder: Path, more: str = "") -> Path:
-    """Joined settings as `python -m rospider_os.settings join` writes them, for a robot that does not run."""
+    """Joined settings as `python -m hexodus_robot.settings join` writes them, for a robot that does not run."""
     for name in ("run", "etc", "var"):
         (folder / name).mkdir()
         os.environ[f"HEXODUS_{name.upper()}"] = str(folder / name)

@@ -13,16 +13,16 @@ from tests.motion.test_program import Guard, folders, listener
 from tests.system.driving import Live, until, watched
 from tests.system.units import UNITS, Computer, computer, read_unit
 
+from hexodus_robot import paths, settings
+from hexodus_robot.sim import Simulation
 from patience import HANG
-from rospider_os import paths, settings
-from rospider_os.sim import Simulation
 
 __all__ = ["computer", "folders", "listener"]  # the fixtures
 
 FED = [unit.name for unit in sorted(UNITS.glob("*.service")) if "WatchdogSec" in read_unit(unit)]
 HANGING = """
 import pathlib, time
-from rospider_os.motion import legged
+from hexodus_robot.motion import legged
 
 class Body(legged.Body):
     def plan(self, now, wish, end_by):
@@ -45,7 +45,7 @@ def test_every_unit_with_a_watchdog_starts_a_program_that_feeds_it(computer: Com
     """Alone: a program that waits for another one lives, too."""
     computer.set_up()
     computer.board()
-    computer.once("rospider-settings.service")
+    computer.once("hexodus-settings.service")
     computer.start(unit)
     begun = computer.fed
     until(lambda: computer.fed >= begun + 3)
@@ -67,7 +67,7 @@ def test_a_gait_that_hangs_is_heard_no_more(folders: Path, listener: socket.sock
         'format = 1\nrobot = "rospider"\nboard = "laptop"\npower = "lipo-3s"\n[motion]\nprogram = "own"\n'
     )
     assert not settings.join_and_store().refused
-    command = [sys.executable, "-m", "rospider_os.motion"]
+    command = [sys.executable, "-m", "hexodus_robot.motion"]
     with subprocess.Popen(command, env=os.environ | {"NOTIFY_SOCKET": str(folders / "notify")}) as process:
         try:
             assert systemd.recv(100) == b"READY=1"

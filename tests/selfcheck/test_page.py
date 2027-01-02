@@ -15,13 +15,13 @@ from tests.system.driving import Live, by_hand
 import patience
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages.guard import WebHello
+from hexodus_robot import settings
+from hexodus_robot.selfcheck import Check
+from hexodus_robot.selfcheck import check as check_module
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.board import Sub
+from hexodus_robot.sim.body import COUNT, TOOTH
 from patience import HANG
-from rospider_os import settings
-from rospider_os.selfcheck import Check
-from rospider_os.selfcheck import check as check_module
-from rospider_os.sim import Simulation
-from rospider_os.sim.board import Sub
-from rospider_os.sim.body import COUNT, TOOTH
 
 until = partial(patience.until, every=0.1)  # most ask the web program, for minutes of the robot
 

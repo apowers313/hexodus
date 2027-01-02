@@ -91,36 +91,36 @@ END
   rm /etc/apt/apt.conf.d/91before-certificates
 }
 
-put() { cp "$1" /out/opt/rospider/bin/ && chmod 755 "/out/opt/rospider/bin/$(basename "$1")"; }
+put() { cp "$1" /out/opt/hexodus/bin/ && chmod 755 "/out/opt/hexodus/bin/$(basename "$1")"; }
 
 tools() { install $BUILD; }
 
 programs() {
-  python=/out/opt/rospider/python
-  mkdir -p /out/opt/rospider/bin /out/usr/lib/rospider "$python"
+  python=/out/opt/hexodus/python
+  mkdir -p /out/opt/hexodus/bin /out/usr/lib/hexodus "$python"
 
   # GCC 15 warns of a value in an empty std::optional that is never read (guard/core/player.cpp). It stays a warning here.
   export CXXFLAGS=-Wno-error=maybe-uninitialized
   cmake -S /src -B /tmp/cpp -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
-  cmake --build /tmp/cpp -j "${JOBS:-$(nproc)}" -t rospider-guard rospider-camera hexodus-video \
+  cmake --build /tmp/cpp -j "${JOBS:-$(nproc)}" -t hexodus-guard hexodus-camera hexodus-video \
     hexodus_compute hexodus-compute-check
-  for part in camera compute; do cmake --install /tmp/cpp --prefix /out/opt/rospider --strip --component $part; done
+  for part in camera compute; do cmake --install /tmp/cpp --prefix /out/opt/hexodus --strip --component $part; done
   cmake --install /tmp/cpp --prefix /tmp/guard --strip --component guard
-  put /tmp/guard/rospider_os/bin/rospider-guard
+  put /tmp/guard/hexodus_robot/bin/hexodus-guard
   put /src/deploy/bin/ros
   put /src/deploy/bin/show-robot
 
   cp -r /src/page /src/contracts /tmp/ # the page reads the texts of the errors from there
   (cd /tmp/page && npm ci --no-audit --no-fund && npm run build)
 
-  cp -r /src/src/rospider_os /src/client/src/hexodus "$python/"
-  cp -r /src/robots "$python/rospider_os/robots"
+  cp -r /src/src/hexodus_robot /src/client/src/hexodus "$python/"
+  cp -r /src/robots "$python/hexodus_robot/robots"
   for board in /src/boards/*/board.toml; do
-    folder=$python/rospider_os/boards/$(basename "$(dirname "$board")")
+    folder=$python/hexodus_robot/boards/$(basename "$(dirname "$board")")
     mkdir -p "$folder"
     cp "$board" "$folder/"
   done
-  cp -r /tmp/page/dist "$python/rospider_os/page"
+  cp -r /tmp/page/dist "$python/hexodus_robot/page"
 
   # The result knows the place it is built for.
   (
@@ -128,15 +128,15 @@ programs() {
     . /opt/ros/lyrical/setup.sh
     cd /tmp
     CMAKE_GENERATOR=Ninja colcon --log-base /tmp/ros-log build --merge-install --base-paths /src/ros \
-      --build-base /tmp/ros-build --install-base /opt/rospider/ros --cmake-args -DBUILD_TESTING=OFF
+      --build-base /tmp/ros-build --install-base /opt/hexodus/ros --cmake-args -DBUILD_TESTING=OFF
   )
   # Nothing is compiled inside the release, and two of ROS's generators write the same header in no fixed order.
-  rm -r /opt/rospider/ros/include
-  cp -r /opt/rospider/ros /out/opt/rospider/ros
-  cp -r /src/deploy/units /out/usr/lib/rospider/units
-  cp /src/LICENSE /out/opt/rospider/
+  rm -r /opt/hexodus/ros/include
+  cp -r /opt/hexodus/ros /out/opt/hexodus/ros
+  cp -r /src/deploy/units /out/usr/lib/hexodus/units
+  cp /src/LICENSE /out/opt/hexodus/
   for part in libvpx libturbojpeg0; do # linked into our programs; their licenses ask for this
-    cp "/usr/share/doc/$part-dev/copyright" "/out/opt/rospider/LICENSE.$part"
+    cp "/usr/share/doc/$part-dev/copyright" "/out/opt/hexodus/LICENSE.$part"
   done
 }
 
@@ -147,15 +147,15 @@ compiled() { # folder...: some packages carry files for other versions of Python
 
 needs() {
   install $RUN
-  python3 -m venv --system-site-packages /opt/rospider/venv
-  /opt/rospider/venv/bin/python -m pip install -q --no-cache-dir --no-compile --disable-pip-version-check \
+  python3 -m venv --system-site-packages /opt/hexodus/venv
+  /opt/hexodus/venv/bin/python -m pip install -q --no-cache-dir --no-compile --disable-pip-version-check \
     --require-hashes --only-binary :all: -r /src/deploy/requirements.txt
 
   # Where the host shows its own things.
-  mkdir -p /etc/rospider /var/lib/rospider/recordings /opt/rospider/gpu /opt/rospider/camera /opt/rospider/compute
+  mkdir -p /etc/hexodus /var/lib/hexodus/recordings /opt/hexodus/gpu /opt/hexodus/camera /opt/hexodus/compute
   : > /etc/machine-id
   # The accounts of the host, with the same numbers.
-  python3 - /src/host/files/usr/lib/sysusers.d/rospider.conf <<'END'
+  python3 - /src/host/files/usr/lib/sysusers.d/hexodus.conf <<'END'
 import sys
 from pathlib import Path
 
@@ -173,21 +173,21 @@ for file, lines in (("/etc/passwd", users), ("/etc/group", groups)):
 END
 
   # What is in it, for deploy/build-release.
-  mkdir -p /usr/lib/rospider
+  mkdir -p /usr/lib/hexodus
   {
     echo "# Packages of Ubuntu $UBUNTU_DATE and ROS $ROS_DATE"
     dpkg-query -W -f '${Package} ${Version} ${Architecture}\n'
     echo "# Python packages"
-    /opt/rospider/venv/bin/python -m pip list --local --format freeze --disable-pip-version-check
-  } > /usr/lib/rospider/contents.txt
+    /opt/hexodus/venv/bin/python -m pip list --local --format freeze --disable-pip-version-check
+  } > /usr/lib/hexodus/contents.txt
   compiled /usr/lib/python3 /usr/lib/python3.* /opt/ros
 }
 
 contents() {
   cp -r /out/. /
-  mv /opt/rospider/python/* /opt/rospider/venv/lib/python3*/site-packages/
-  rmdir /opt/rospider/python
-  compiled /opt/rospider
+  mv /opt/hexodus/python/* /opt/hexodus/venv/lib/python3*/site-packages/
+  rmdir /opt/hexodus/python
+  compiled /opt/hexodus
 }
 
 sandbox() { install $(cat /src/tools/sandbox/packages.txt); }

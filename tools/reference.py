@@ -1,6 +1,6 @@
 """Writes the reference pages in docs/reference/ from the code:  tools/dev python tools/reference.py [--check]
 
---check writes nothing and says which page is not current. docs/reference/settings.md is made by rospider_os.settings.
+--check writes nothing and says which page is not current. docs/reference/settings.md is made by hexodus_robot.settings.
 """
 
 import asyncio
@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from hexodus.codes import ERRORS, EVENTS, PLAN_CHECKS, REASONS, WARNINGS
+from hexodus_robot.mcp.tools import make_server
 from mcp import Client
-from rospider_os.mcp.tools import make_server
 
 ROOT = Path(__file__).parents[1]
 FOLDER = ROOT / "docs/reference"
@@ -88,7 +88,7 @@ async def _tools() -> list[Any]:
 
 def tools() -> list[str]:
     lines = head(
-        "src/rospider_os/mcp/tools.py",
+        "src/hexodus_robot/mcp/tools.py",
         "Tools of the assistant",
         "What an AI assistant finds when it is connected through MCP. How to connect one: "
         "[connect an assistant](../how-to/assistant.md). "
@@ -111,7 +111,7 @@ def _default(field: dict[str, Any]) -> str:
 def web() -> list[str]:
     interface = contract("openapi.json")
     lines = head(
-        "src/rospider_os/web/app.py, src/rospider_os/messages/ and client/src/hexodus/wire/messages/",
+        "src/hexodus_robot/web/app.py, src/hexodus_robot/messages/ and client/src/hexodus/wire/messages/",
         "Web interface",
         "The page, the Python package and the assistant all use this. Programs in another language can too. "
         f"The rules stand in [section 12.3 of the architecture]({ARCHITECTURE}#123-web-interface). For programs: "

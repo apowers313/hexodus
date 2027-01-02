@@ -11,10 +11,10 @@ from launch.events.process import ProcessExited
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-from rospider_os import settings
+from hexodus_robot import settings
 
 TRANSPORTS = {"fastdds": "rmw_fastrtps_cpp", "zenoh": "rmw_zenoh_cpp"}
-THERE = "/run/rospider"
+THERE = "/run/hexodus"
 # A dead connection is noticed after 3 s. The robot does not wait for that: silence stops it after half a second.
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=1", "-o", "ServerAliveCountMax=3"]
 # `ros2 launch` that is told to end by SIGTERM leaves its programs behind. The kernel ends them with it.

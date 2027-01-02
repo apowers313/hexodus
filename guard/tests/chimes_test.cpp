@@ -10,8 +10,7 @@ using namespace hexodus::guard;
 namespace {
 
 struct Folder {
-  explicit Folder(const std::string& name)
-      : path(std::filesystem::temp_directory_path() / ("rospider-chimes-" + name)) {
+  explicit Folder(const std::string& name) : path(std::filesystem::temp_directory_path() / ("hexodus-chimes-" + name)) {
     std::filesystem::remove_all(path);
     std::filesystem::create_directories(path);
   }

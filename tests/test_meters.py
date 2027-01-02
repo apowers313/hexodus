@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os import meters
-from rospider_os.messages.http import Meters
-from rospider_os.meters import Reader
+from hexodus_robot import meters
+from hexodus_robot.messages.http import Meters
+from hexodus_robot.meters import Reader
 
 GIB = 1024**3
 TICK = os.sysconf("SC_CLK_TCK")
@@ -21,7 +21,7 @@ def put(root: Path, files: dict[str, object]) -> None:
 
 GPU = "sys/devices/platform/57000000.gpu"
 WLAN = "sys/devices/pci0/wlan0"
-GUARD = "sys/fs/cgroup/system.slice/rospider-guard.service"
+GUARD = "sys/fs/cgroup/system.slice/hexodus-guard.service"
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def nano(tmp_path: Path) -> Path:
         "proc/stat": "cpu 100 0 0 300 0 0 0 0 0 0\ncpu0 50 0 0 150 0 0 0 0 0 0\ncpu1 50 0 0 150 0 0 0 0 0 0\nintr 1",
         "proc/uptime": "1000.00 3000.00",
         "proc/meminfo": "MemTotal: 4000 kB\nMemFree: 100 kB\nMemAvailable: 3000 kB",
-        "proc/self/cgroup": "0::/system.slice/rospider-web.service",
+        "proc/self/cgroup": "0::/system.slice/hexodus-web.service",
         "sys/class/thermal/thermal_zone0/type": "cpu-thermal",
         "sys/class/thermal/thermal_zone0/temp": 61500,
         "sys/class/thermal/thermal_zone0/trip_point_0_type": "critical",
@@ -79,9 +79,9 @@ def nano(tmp_path: Path) -> Path:
         f"{GUARD}/memory.stat": "anon 8000000\nfile 90000000",
         f"{GUARD}/memory.max": "max",
         f"{GUARD}/cgroup.procs": "688",
-        "proc/688/stat": f"688 (rospider (x) guard) S {' '.join(['0'] * 18)} {100 * TICK} 0 0",
-        "sys/fs/cgroup/system.slice/rospider-motion.service/cgroup.procs": "",
-        "sys/fs/cgroup/system.slice/rospider-setup.service/cgroup.procs": "",
+        "proc/688/stat": f"688 (hexodus (x) guard) S {' '.join(['0'] * 18)} {100 * TICK} 0 0",
+        "sys/fs/cgroup/system.slice/hexodus-motion.service/cgroup.procs": "",
+        "sys/fs/cgroup/system.slice/hexodus-setup.service/cgroup.procs": "",
     })  # fmt: skip
     links = {
         "sys/class/devfreq/57000000.gpu/device": GPU,
@@ -183,7 +183,7 @@ def test_starts_of_a_program_are_counted(nano: Path) -> None:
     reader.see_programs()
     put(nano, {
         f"{GUARD}/cgroup.procs": "900",
-        "proc/900/stat": f"900 (rospider-guard) S {' '.join(['0'] * 18)} {900 * TICK} 0 0",
+        "proc/900/stat": f"900 (hexodus-guard) S {' '.join(['0'] * 18)} {900 * TICK} 0 0",
     })  # fmt: skip
     reader.see_programs()
     assert reader.read().programs["guard"].restarts == 1

@@ -1557,7 +1557,7 @@ TEST_CASE("a servo that answers again and still holds is let go, whichever of it
   }
 }
 
-// The simulated board refuses the same: src/rospider_os/sim/judge.py.
+// The simulated board refuses the same: src/hexodus_robot/sim/judge.py.
 TEST_CASE("one answer that a limp servo leaves open while arming reads all: no target before it was read again") {
   const Walking standing;  // only for the number of joints
   for (JointIndex joint = 0; joint < standing.robot.joints.size(); ++joint)

@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
+from hexodus_robot.sim import camera
 from patience import HANG, until
-from rospider_os.sim import camera
 
 
 def test_without_graphics_a_reader_is_sent_away(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

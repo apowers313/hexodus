@@ -21,7 +21,7 @@ from tf2_msgs.msg import TFMessage
 
 from conftest import HANG, SMALL, Launched, Program, make_run_folder, simulated, wait_until
 from hexodus.wire import clock
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 from simulated import SimulatedRobot
 
 # Plays the part of ssh: `cat` on the robot, and -L for Unix sockets. Everything else it is asked is written down.
@@ -31,7 +31,7 @@ run, words = {run!r}, sys.argv[1:]
 with open({log!r}, "a") as log:
     print(json.dumps(words), file=log)
 if words[-1].startswith("cat "):
-    sys.stdout.write(open(words[-1].removeprefix("cat ").replace("/run/rospider", run)).read())
+    sys.stdout.write(open(words[-1].removeprefix("cat ").replace("/run/hexodus", run)).read())
     sys.exit()
 
 def copy(a, b):
@@ -53,7 +53,7 @@ def serve(here, there):
 for i, word in enumerate(words):
     if word == "-L":
         here, there = words[i + 1].split(":")
-        threading.Thread(target=serve, args=(here, there.replace("/run/rospider", run)), daemon=True).start()
+        threading.Thread(target=serve, args=(here, there.replace("/run/hexodus", run)), daemon=True).start()
 threading.Event().wait()
 """
 
@@ -84,7 +84,7 @@ def test_from_a_laptop_with_a_prefix(
     assert code == 0
     words = [json.loads(line) for line in log.read_text().splitlines()]
     assert all("BatchMode=yes" in line and "robot-7f3a.local" in line for line in words)
-    assert not list(tmp_path.glob("rospider-*")), "the copied settings are gone"
+    assert not list(tmp_path.glob("hexodus-*")), "the copied settings are gone"
 
 
 def test_a_laptop_that_cannot_reach_the_robot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,7 +205,7 @@ def test_a_door_that_stays_shut(tmp_path: Path) -> None:
     threading.Thread(target=turn_away, daemon=True).start()
     launched = Launched(tmp_path / "log", "robot.launch.py")
     try:
-        wait_until(lambda: "It closed the connection." in launched.log and "groups rospider-ros" in launched.log)
+        wait_until(lambda: "It closed the connection." in launched.log and "groups hexodus-ros" in launched.log)
     finally:
         assert launched.close() == 0
         door.close()
@@ -216,10 +216,10 @@ def test_programs_of_the_owner_use_the_same_transport(tmp_path: Path, transport:
     """deploy/bin/ros starts them, and the bridge, inside the release."""
     run = make_run_folder(tmp_path, more=f'[ros]\ntransport = "{transport}"\n')
     text = (TREE / "deploy/bin/ros").read_text(encoding="utf-8")
-    for there in ("/opt/ros/lyrical/setup.sh", "/opt/rospider/ros/setup.sh"):
+    for there in ("/opt/ros/lyrical/setup.sh", "/opt/hexodus/ros/setup.sh"):
         assert there in text
         text = text.replace(there, "/dev/null")
-    (tmp_path / "ros").write_text(text.replace("/run/rospider", str(run)), encoding="utf-8")
+    (tmp_path / "ros").write_text(text.replace("/run/hexodus", str(run)), encoding="utf-8")
 
     def ask(**more: str) -> str:
         environment = {k: v for k, v in os.environ.items() if k != "RMW_IMPLEMENTATION"} | more

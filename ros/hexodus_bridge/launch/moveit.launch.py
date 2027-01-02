@@ -18,8 +18,8 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from rospider_os import settings
-from rospider_os.messages.about import About
+from hexodus_robot import settings
+from hexodus_robot.messages.about import About
 
 ACCELERATION = 4.0  # rad/s2; the robot file knows no limit, and a gentle start keeps the body still
 

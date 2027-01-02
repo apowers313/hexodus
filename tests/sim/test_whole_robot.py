@@ -11,10 +11,10 @@ import pytest
 from tests.robots.block import block_in_hand, hand_over, let_go
 
 from hexodus import Control, ControlLost, Refused, Robot, Stopped
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.world import World
 from patience import HANG, pause, until
-from rospider_os import paths
-from rospider_os.sim import Simulation
-from rospider_os.sim.world import World
 
 
 def _world(robot: Simulation) -> World:
@@ -170,7 +170,7 @@ def _drive(process: subprocess.Popen[str]) -> None:
 
 
 def test_the_command() -> None:
-    command = [sys.executable, "-m", "rospider_os.sim", "--no-physics", "--fault", "packets-lost@0"]
+    command = [sys.executable, "-m", "hexodus_robot.sim", "--no-physics", "--fault", "packets-lost@0"]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
         try:
             _drive(process)
@@ -186,7 +186,7 @@ def test_the_command_refuses_mistakes() -> None:
         (["--gait", "/nowhere"], "is not a gait"),
         (["--robot", "/nowhere/robot.toml"], "/nowhere/robot.toml"),
     ):
-        done = subprocess.run([sys.executable, "-m", "rospider_os.sim", *arguments], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, "-m", "hexodus_robot.sim", *arguments], capture_output=True, text=True)
         assert done.returncode != 0
         assert text in done.stderr
         assert "Traceback" not in done.stderr

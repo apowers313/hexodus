@@ -4,7 +4,7 @@ Description=Switch the GPU on once, so that its firmware is loaded and the power
 # inside open(), the kernel refuses that (error -40), and the driver crashes. So GPU programs start after this.
 After=systemd-modules-load.service local-fs.target
 # The programs of the release start with this one.
-Before=rospider-setup.service
+Before=hexodus-setup.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes

@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
 BUILD = TREE / "camera/sources/aurora930/build"
 LIBRARY = "libdeptrum_stream_aurora900.so"
-ADAPTER = "librospider_camera_aurora930.so"
+ADAPTER = "libhexodus_camera_aurora930.so"
 
 
 @pytest.fixture

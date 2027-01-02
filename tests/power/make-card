@@ -27,29 +27,29 @@ page=$system/power/page
 mkdir -p "$page"
 for version in 1.0.0 1.1.0; do
   release=$work/release-$version
-  mkdir -p "$release"/{bin,proc,sys,dev,run,tmp,etc/rospider,var/lib/rospider,opt/rospider/venv/bin,usr/lib/rospider/units}
+  mkdir -p "$release"/{bin,proc,sys,dev,run,tmp,etc/hexodus,var/lib/hexodus,opt/hexodus/venv/bin,usr/lib/hexodus/units}
   cp "$system/usr/bin/busybox" "$release/bin/"
-  cp -r "$here/release/units/." "$release/usr/lib/rospider/units/"
-  cp "$here/release/answer.py" "$release/opt/rospider/"
-  echo "$version" > "$release/opt/rospider/version"
-  printf '#!/bin/busybox sh\nexit 0\n' > "$release/opt/rospider/venv/bin/python" # the settings are right
-  chmod 755 "$release/opt/rospider/venv/bin/python"
-  head -c 8M /dev/urandom > "$release/opt/rospider/filler"
+  cp -r "$here/release/units/." "$release/usr/lib/hexodus/units/"
+  cp "$here/release/answer.py" "$release/opt/hexodus/"
+  echo "$version" > "$release/opt/hexodus/version"
+  printf '#!/bin/busybox sh\nexit 0\n' > "$release/opt/hexodus/venv/bin/python" # the settings are right
+  chmod 755 "$release/opt/hexodus/venv/bin/python"
+  head -c 8M /dev/urandom > "$release/opt/hexodus/filler"
   to=$page/download/v$version
   mkdir -p "$to"
-  mksquashfs "$release" "$to/rospider-os-$version-jetson-nano.squashfs" -quiet -no-progress
-  python3 /src/deploy/make_list.py jetson-nano "$to/rospider-os-$version-jetson-nano.squashfs" apowers313/hexodus |
-    sed "s/\"version\": .*/\"version\": \"$version\",/" > "$to/rospider-os-jetson-nano.list"
+  mksquashfs "$release" "$to/hexodus-robot-$version-jetson-nano.squashfs" -quiet -no-progress
+  python3 /src/deploy/make_list.py jetson-nano "$to/hexodus-robot-$version-jetson-nano.squashfs" apowers313/hexodus |
+    sed "s/\"version\": .*/\"version\": \"$version\",/" > "$to/hexodus-robot-jetson-nano.list"
 done
-/src/tests/host/gh sign "$page/download/v1.1.0/rospider-os-jetson-nano.list"
+/src/tests/host/gh sign "$page/download/v1.1.0/hexodus-robot-jetson-nano.list"
 mkdir "$work/by-hand"
 mv "$page"/download/v1.0.0/* "$work/by-hand/"
-mkdir -p "$system/etc/rospider-host"
-echo http://127.0.0.1:9080 > "$system/etc/rospider-host/release-page"
+mkdir -p "$system/etc/hexodus-host"
+echo http://127.0.0.1:9080 > "$system/etc/hexodus-host/release-page"
 
 /src/host/install --root "$system" --board jetson-nano --robot rospider --power lipo-3s --owner ubuntu \
-  --release "$work/by-hand/rospider-os-jetson-nano.list" --unsigned
-cp /src/tests/host/gh "$system/usr/lib/rospider-host/gh" # nobody can have a signature of GitHub for 1.1.0
+  --release "$work/by-hand/hexodus-robot-jetson-nano.list" --unsigned
+cp /src/tests/host/gh "$system/usr/lib/hexodus-host/gh" # nobody can have a signature of GitHub for 1.1.0
 
 # What the tests bring along: the program that writes and looks, our packages, and theirs.
 mkdir -p "$system/power/lib" "$system/power/boards"

@@ -21,7 +21,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from hexodus.wire.lines import Lines, LineTooLong
-from rospider_os import robotfile
+from hexodus_robot import robotfile
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "client/tests"))
 from patience import HANG

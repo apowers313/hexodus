@@ -1,4 +1,4 @@
-"""python -m rospider_os.sim, as a person uses it. Needs the compiled guard (tools/check cpp)."""
+"""python -m hexodus_robot.sim, as a person uses it. Needs the compiled guard (tools/check cpp)."""
 
 import os
 import signal
@@ -10,15 +10,15 @@ import pytest
 
 from hexodus import Refused, Robot
 from hexodus.robot import AssistantRobot
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.__main__ import obey
 from patience import HANG, until
-from rospider_os.sim import Simulation
-from rospider_os.sim.__main__ import obey
 
 
 def _start(*arguments: str, **env: str) -> subprocess.Popen[str]:
     """Started, and read up to "Ready."."""
     process = subprocess.Popen(
-        [sys.executable, "-m", "rospider_os.sim", *arguments],
+        [sys.executable, "-m", "hexodus_robot.sim", *arguments],
         env=os.environ | env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,

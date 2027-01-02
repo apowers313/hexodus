@@ -30,7 +30,7 @@ make -s olddefconfig
 lost=$(grep '^CONFIG_' "$here/kernel/config" | grep -vxFf .config || true)
 [ -z "$lost" ] || { echo "Settings that Linux $KERNEL does not take over (change kernel/config):" >&2; echo "$lost" >&2; exit 1; }
 
-export KBUILD_BUILD_TIMESTAMP="$KERNEL_DATE 00:00:00 UTC" KBUILD_BUILD_USER=rospider-os KBUILD_BUILD_HOST=build
+export KBUILD_BUILD_TIMESTAMP="$KERNEL_DATE 00:00:00 UTC" KBUILD_BUILD_USER=hexodus KBUILD_BUILD_HOST=build
 make -s -j "$jobs" DTC_FLAGS=-@ Image modules "nvidia/$board.dtb"
 [ "$(make -s kernelrelease)" = "$name" ]
 

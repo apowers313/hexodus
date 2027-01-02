@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from tests.host.test_releases import make_release
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
 SSH = """#!/bin/sh
 echo ssh >> "$HOME/calls"
@@ -15,7 +15,7 @@ cd "$HOME" && exec sh -c "$3"
 """
 SUDO = """#!/bin/sh
 echo "$*" >> "$HOME/calls"
-ls .cache/rospider-side-load >> "$HOME/calls"
+ls .cache/hexodus-side-load >> "$HOME/calls"
 case "$*" in *" add "*) [ ! -e "$HOME/refuses" ] ;; esac
 """
 
@@ -38,9 +38,9 @@ def test_what_was_copied_goes_whatever_the_robot_says(tmp_path: Path, refuses: b
 
     assert load().returncode == refuses
     calls = (home / "calls").read_text()
-    assert "rospider-os-1.3.0-test-board.squashfs" in calls  # it was there
+    assert "hexodus-robot-1.3.0-test-board.squashfs" in calls  # it was there
     assert (" use " in calls) is not refuses
-    assert not (home / ".cache/rospider-side-load").exists()
+    assert not (home / ".cache/hexodus-side-load").exists()
 
     listed.with_name(listed.name + ".sigstore.json").unlink()
     (home / "calls").unlink()

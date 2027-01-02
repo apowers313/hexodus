@@ -11,9 +11,9 @@ from typing import Any
 
 import numpy as np
 
-from rospider_os.motion import legged
-from rospider_os.motion.trial import Trial, robot_for
-from rospider_os.paths import TREE
+from hexodus_robot.motion import legged
+from hexodus_robot.motion.trial import Trial, robot_for
+from hexodus_robot.paths import TREE
 
 FILE = TREE / "tests/walks.json"
 EVERY = 4  # rounds

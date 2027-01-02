@@ -31,3 +31,4 @@ Each file states one decision, what was rejected, and when to look at it again. 
 - [27. A program on the robot speaks to the safety program itself, without web server and key](0027-programs-speak-to-the-safety-program.md)
 - [28. The robot measures its joints at their own ends, and stores what two ends prove](0028-the-robot-measures-its-joints-and-stores-what-two-ends-prove.md)
 - [29. One library stands between all programs and the robot, and our own programs use it too](0029-one-library-in-the-middle.md)
+- [30. The names on the robot are Hexodus too](0030-the-name-hexodus-on-the-robot.md)

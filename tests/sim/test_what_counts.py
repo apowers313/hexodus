@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rospider_os.sim import Simulation, SimulationFailed
-from rospider_os.sim.run import Program
-from rospider_os.tomlfile import FileRefused
+from hexodus_robot.sim import Simulation, SimulationFailed
+from hexodus_robot.sim.run import Program
+from hexodus_robot.tomlfile import FileRefused
 
 SMALL = Path(__file__).parents[1] / "robots/small/robot.toml"
 

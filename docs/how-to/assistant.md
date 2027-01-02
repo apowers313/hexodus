@@ -20,7 +20,7 @@ assistant tries.
      "mcpServers": {
        "robot": {
          "command": "/home/me/hexodus/bin/python",
-         "args": ["-m", "rospider_os.mcp"],
+         "args": ["-m", "hexodus_robot.mcp"],
          "env": {"HEXODUS_ADDRESS": "http://127.0.0.1:9412", "HEXODUS_KEY": "..."}
        }
      }
@@ -46,14 +46,14 @@ The assistant comes in over SSH, with a key of its own that opens these tools an
      "mcpServers": {
        "robot": {
          "command": "ssh",
-         "args": ["-i", "/home/me/.ssh/robot-assistant", "-o", "IdentitiesOnly=yes", "rospider-assistant@robot-7f3a.local"]
+         "args": ["-i", "/home/me/.ssh/robot-assistant", "-o", "IdentitiesOnly=yes", "hexodus-assistant@robot-7f3a.local"]
        }
      }
    }
    ```
 
 4. Connect once by hand, so that your computer knows the robot:
-   `ssh -i ~/.ssh/robot-assistant -o IdentitiesOnly=yes rospider-assistant@robot-7f3a.local`. When it waits without a word, it
+   `ssh -i ~/.ssh/robot-assistant -o IdentitiesOnly=yes hexodus-assistant@robot-7f3a.local`. When it waits without a word, it
    works. End it with Ctrl-C.
 
 To take the access away, write `assistant_key = ""` and start the robot again.

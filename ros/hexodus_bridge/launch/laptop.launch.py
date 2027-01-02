@@ -22,13 +22,13 @@ from launch.actions import (
 from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
 
-from rospider_os import paths, settings
+from hexodus_robot import paths, settings
 
 
 def _start(context: LaunchContext) -> list[Action]:
     robot = LaunchConfiguration("robot").perform(context)
     found = [(path.name, read_there(robot, path)) for path in (settings.joined_path(), settings.about_path())]
-    here = Path(tempfile.mkdtemp(prefix="rospider-"))  # readable by this account only
+    here = Path(tempfile.mkdtemp(prefix="hexodus-"))  # readable by this account only
     os.environ["HEXODUS_RUN"] = str(here)
     settings.joined_path().parent.mkdir()
     for name, text in found:

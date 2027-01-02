@@ -7,8 +7,8 @@ from collections.abc import Callable, Generator
 import pytest
 from tests.system.driving import Live, Ros, Talk, until
 
-from rospider_os import paths
-from rospider_os.sim import Simulation
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
 
 
 @contextlib.contextmanager

@@ -16,8 +16,8 @@ from tests.web.fakes import KEY, PASSWORD
 
 from hexodus.wire import clock
 from hexodus.wire.messages import Refusal
-from rospider_os.web import access as module
-from rospider_os.web.access import COOKIE, Access, hash_password, password_fits
+from hexodus_robot.web import access as module
+from hexodus_robot.web.access import COOKIE, Access, hash_password, password_fits
 
 
 def _asks(**headers: str) -> HTTPConnection:

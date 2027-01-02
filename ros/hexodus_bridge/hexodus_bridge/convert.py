@@ -29,8 +29,8 @@ from hexodus.model import NOT_FOR_PROGRAMS
 from hexodus.wire.clock import Offset
 from hexodus.wire.messages.guard import Pose, State
 from hexodus.wire.messages.sensors import Lens, Part
-from rospider_os.messages.http import Meters
-from rospider_os.meters import flat
+from hexodus_robot.messages.http import Meters
+from hexodus_robot.meters import flat
 
 # How wrong the estimate of the walked distance may be, as a part of the distance. Walking slips. # not measured
 SLIP = 0.1  # meters a meter, and radians a radian

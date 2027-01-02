@@ -1,11 +1,11 @@
 #!/bin/sh
 # ros COMMAND...: runs a command with ROS 2, our ROS packages and our Python packages.
 . /opt/ros/lyrical/setup.sh
-. /opt/rospider/ros/setup.sh
-for folder in /opt/rospider/venv/lib/python3*/site-packages; do export PYTHONPATH="$folder:$PYTHONPATH"; done
+. /opt/hexodus/ros/setup.sh
+for folder in /opt/hexodus/venv/lib/python3*/site-packages; do export PYTHONPATH="$folder:$PYTHONPATH"; done
 # How ROS programs reach each other is a setting, and the bridge and every other program must use the same.
 if [ -z "$RMW_IMPLEMENTATION" ]; then
-  how='import json; print(json.load(open("/run/rospider/settings/settings.json"))["owner"]["ros"]["transport"])'
+  how='import json; print(json.load(open("/run/hexodus/settings/settings.json"))["owner"]["ros"]["transport"])'
   case $(python3 -c "$how") in
     zenoh) export RMW_IMPLEMENTATION=rmw_zenoh_cpp ;;
     *) export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ;;

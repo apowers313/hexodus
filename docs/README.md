@@ -40,15 +40,15 @@ New here? Begin with the first tutorial. None of the four needs a robot.
 
 | | |
 |---|---|
-| Python | [`hexodus`](interfaces/hexodus/__init__.pyi) for programs, [`hexodus.aio`](interfaces/hexodus/aio.pyi) for those with an event loop, [`rospider_os.motion`](interfaces/rospider_motion/__init__.pyi) for gaits, [15 examples](../client/examples) |
+| Python | [`hexodus`](interfaces/hexodus/__init__.pyi) for programs, [`hexodus.aio`](interfaces/hexodus/aio.pyi) for those with an event loop, [`hexodus_robot.motion`](interfaces/hexodus_motion/__init__.pyi) for gaits, [15 examples](../client/examples) |
 | [ROS 2](reference/ros.md) | topics, services, actions |
 | [Sensors, display, lights, buttons](reference/sensors.md) | what the robot has, and where to read it |
 | [Web interface](reference/web.md) | for programs in other languages |
 | [Tools of the assistant](reference/assistant-tools.md) | |
-| [Settings](reference/settings.md) | what `/etc/rospider/robot.toml` may hold |
+| [Settings](reference/settings.md) | what `/etc/hexodus/robot.toml` may hold |
 | [Setup file](reference/setup-file.md) | what `setup.toml` on the memory card may hold |
 | [Codes](reference/codes.md) | errors, reasons, warnings, events |
-| [The simulator](../src/rospider_os/sim/README.md) | options, faults, use in tests |
+| [The simulator](../src/hexodus_robot/sim/README.md) | options, faults, use in tests |
 
 ## Understand
 

@@ -53,7 +53,7 @@ def library_alone(python: Path) -> None:
 
 def try_it(python: Path, folder: Path) -> None:
     os.chdir(folder)  # nothing may come from the source tree
-    command = [python, "-W", "error::DeprecationWarning", "-m", "rospider_os.sim"]
+    command = [python, "-W", "error::DeprecationWarning", "-m", "hexodus_robot.sim"]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
         assert process.stdout
         said = ""
@@ -70,19 +70,19 @@ def try_it(python: Path, folder: Path) -> None:
             with urllib.request.urlopen(env["HEXODUS_ADDRESS"] + script[1], timeout=HANG) as answer:
                 assert len(answer.read()) > 50_000
             run(python, ROOT / "client/examples/first_ten_lines.py", **env)
-            run(python, "-m", "rospider_os.mcp", **env)  # nobody speaks to it, so it ends at once
+            run(python, "-m", "hexodus_robot.mcp", **env)  # nobody speaks to it, so it ends at once
         finally:
             process.send_signal(signal.SIGINT)
         rest = process.stdout.read()
         assert process.wait(HANG) == 0, rest
-    assert "gait may move a robot" in run(python, "-m", "rospider_os.motion.check", "--robot", "rospider")
+    assert "gait may move a robot" in run(python, "-m", "hexodus_robot.motion.check", "--robot", "rospider")
 
 
 def main() -> int:
     if len(sys.argv) > 1:  # below the clock
         try_it(*map(Path, sys.argv[1:]))
         return 0
-    robot, client = (next((ROOT / "dist").glob(f"{name}-*.whl"), None) for name in ("rospider_os", "hexodus"))
+    robot, client = (next((ROOT / "dist").glob(f"{name}-*.whl"), None) for name in ("hexodus_robot", "hexodus"))
     if not robot or not client:
         raise SystemExit("There are no packages in dist/; tools/wheels makes them.")
     os.environ.pop("PYTHONPATH", None)  # the source tree, from tools/dev: it would hide what the packages lack

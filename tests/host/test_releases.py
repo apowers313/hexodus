@@ -26,12 +26,12 @@ import pytest
 from tests.host.conftest import STAND_IN, Computer
 
 from hexodus.wire.messages import Refusal, parse
+from hexodus_host import HOST, origin, releases, trial, update
+from hexodus_host.__main__ import main as command
+from hexodus_host.releases import UNITS, Failed, Notes, Releases
+from hexodus_robot.messages.update import UpdateResult, UpdateStatus
+from hexodus_robot.paths import TREE
 from patience import HANG
-from rospider_host import HOST, origin, releases, trial, update
-from rospider_host.__main__ import main as command
-from rospider_host.releases import UNITS, Failed, Notes, Releases
-from rospider_os.messages.update import UpdateResult, UpdateStatus
-from rospider_os.paths import TREE
 
 EXAMPLES: list[dict[str, Any]] = json.loads((TREE / "contracts/examples/update.sock.in.json").read_text())["examples"]
 
@@ -43,15 +43,15 @@ def sign(listed: Path, *fields: str) -> None:
 def make_release(folder: Path, version: str, **other: object) -> Path:
     """A release as GitHub leaves it, but a tar file inside. Returns the list; its signature lies beside it."""
     folder.mkdir(exist_ok=True)
-    file = folder / f"rospider-os-{version}-test-board.squashfs"
+    file = folder / f"hexodus-robot-{version}-test-board.squashfs"
     with tarfile.open(file, "w") as tar:
-        for unit in ("rospider.target", "rospider-guard.service", "rospider-mcp@.service", "strange.service"):
+        for unit in ("hexodus.target", "hexodus-guard.service", "hexodus-mcp@.service", "strange.service"):
             info = tarfile.TarInfo(f"{UNITS}/{unit}")
             info.size = len(version)
             tar.addfile(info, BytesIO(version.encode()))
     data = file.read_bytes()
     found: dict[str, object] = {
-        "name": "rospider-os",
+        "name": "hexodus-robot",
         "version": version,
         "board": "test-board",
         "host": HOST,
@@ -61,7 +61,7 @@ def make_release(folder: Path, version: str, **other: object) -> Path:
         "notes": f"What is new in {version}",
         "repository": "apowers313/hexodus",
     }
-    listed = folder / f"rospider-os-{version}.list"
+    listed = folder / f"hexodus-robot-{version}.list"
     listed.write_text(json.dumps(found | other))
     sign(listed)
     return listed
@@ -101,9 +101,9 @@ def test_boot_links_the_units_of_the_release_and_starts_them(computer: Computer)
     found.add(make_release(computer.root / "made", "1.2.0"))
     found.use("1.2.0")
     assert found.notes() == Notes(good="1.2.0")
-    assert linked(computer).keys() == {"rospider.target", "rospider-guard.service", "rospider-mcp@.service"}
-    assert linked(computer)["rospider-guard.service"].read_text() == "1.2.0"
-    assert computer.calls()[-2:] == ["systemctl daemon-reload", "systemctl start --no-block rospider.target"]
+    assert linked(computer).keys() == {"hexodus.target", "hexodus-guard.service", "hexodus-mcp@.service"}
+    assert linked(computer)["hexodus-guard.service"].read_text() == "1.2.0"
+    assert computer.calls()[-2:] == ["systemctl daemon-reload", "systemctl start --no-block hexodus.target"]
     assert found.running() == "1.2.0"
     assert not found.on_trial()
     calls = computer.calls()
@@ -115,7 +115,7 @@ def test_stop_waits_for_every_program_and_takes_the_units_away(computer: Compute
     found = add(computer, "1.2.0")
     found.stop()
     stop = next(call for call in computer.calls() if call.startswith("systemctl stop"))
-    assert stop == "systemctl stop rospider.target rospider-guard.service rospider-mcp@*.service"
+    assert stop == "systemctl stop hexodus.target hexodus-guard.service hexodus-mcp@*.service"
     assert not linked(computer)
     assert found.running() == ""
 
@@ -164,10 +164,10 @@ def test_another_build_under_a_number_in_use_is_refused(computer: Computer) -> N
     found = add(computer, "1.2.0", "1.2.1")
     other, before = computer.root / "other", {v: found.file(v).read_bytes() for v in ("1.2.0", "1.2.1")}
     for version in ("1.2.0", "1.2.1"):
-        same = computer.root / f"made/rospider-os-{version}.list"
+        same = computer.root / f"made/hexodus-robot-{version}.list"
         assert found.add(same) == version  # the very same: nothing changes, so host/install may run again
         listed = make_release(other, version)
-        file = other / f"rospider-os-{version}-test-board.squashfs"
+        file = other / f"hexodus-robot-{version}-test-board.squashfs"
         file.write_bytes(file.read_bytes() + bytes(512))
         about = json.loads(listed.read_text()) | {"size": file.stat().st_size}
         listed.write_text(json.dumps(about | {"sha256": hashlib.sha256(file.read_bytes()).hexdigest()}))
@@ -187,7 +187,7 @@ def test_a_trial_that_passes_becomes_the_good_one(computer: Computer) -> None:
     assert found.notes() == Notes(good="1.2.0", previous="1.1.0", tried="1.3.0")
     assert found.on_trial()
     assert found.running() == "1.3.0"
-    assert computer.calls()[-1] == "systemctl start --no-block rospider-trial.service"
+    assert computer.calls()[-1] == "systemctl start --no-block hexodus-trial.service"
     found.accept()
     assert found.notes() == Notes(good="1.3.0", previous="1.2.0")
     assert not found.on_trial()
@@ -547,7 +547,7 @@ def shop(computer: Computer, tmp_path: Path) -> Iterator[Callable[..., None]]:
         """`signed`: fields of the signature that differ from the right ones. None: there is no signature."""
         folder = root / f"download/v{version}"
         folder.parent.mkdir(exist_ok=True)
-        made = folder / "rospider-os-test-board.list"
+        made = folder / "hexodus-robot-test-board.list"
         make_release(folder, version, **other).rename(made)
         if signed is not None:
             sign(made, *signed)
@@ -585,8 +585,8 @@ def test_check_and_install(computer: Computer, shop: Callable[..., None]) -> Non
     assert (now.running, now.good, now.trial, now.doing, now.step) == ("1.3.0", "1.2.0", "1.3.0", "install", "on_trial")
     assert not list(computer.place.fetched.iterdir())
     checked = next(call for call in computer.calls() if call.startswith("systemd-run"))
-    assert "User=rospider-settings" in checked
-    assert checked.endswith("-m rospider_os.settings check")
+    assert "User=hexodus-settings" in checked
+    assert checked.endswith("-m hexodus_robot.settings check")
     assert result(computer, {"t": "restart"}).error == "busy"
     found.accept()
     now = status(computer)
@@ -916,7 +916,7 @@ def test_without_notes_the_highest_signed_release_is_the_limit(computer: Compute
     assert (found.running(), found.notes(), found.highest()) == ("1.3.0", Notes("1.3.0", own), "1.3.0")
 
 
-ROOT: dict[str, Any] = json.loads((TREE / "host/files/usr/lib/rospider-host/trusted-root.jsonl").read_text())
+ROOT: dict[str, Any] = json.loads((TREE / "host/files/usr/lib/hexodus-host/trusted-root.jsonl").read_text())
 NO_LOG: dict[str, Any] = {**ROOT, "tlogs": []}
 OTHER: dict[str, Any] = {**ROOT, "certificateAuthorities": [{"uri": "fulcio.githubapp.com"}]}  # writes no public log
 
@@ -1020,7 +1020,7 @@ def test_the_downloading_account_needs_no_way_into_the_folder_of_the_releases(
         with service._incoming() as folder:  # pyright: ignore[reportPrivateUsage]
             computer.place.host_var.chmod(0)
             try:
-                what = "latest/download/rospider-os-test-board.list"
+                what = "latest/download/hexodus-robot-test-board.list"
                 assert service._fetch(what, folder, 65536).stat().st_size  # pyright: ignore[reportPrivateUsage]
             finally:
                 computer.place.host_var.chmod(0o700)
@@ -1043,8 +1043,8 @@ def test_the_connection_closes_with_the_answer_and_the_work_goes_on(computer: Co
     """Started as systemd does it: the connection is standard input."""
     add(computer, "1.2.0")
     program = f"""from pathlib import Path
-from rospider_host.__main__ import main
-from rospider_host.files import Place
+from hexodus_host.__main__ import main
+from hexodus_host.files import Place
 main(["serve"], Place(Path({str(computer.root)!r})))"""
     environment = os.environ | {"PYTHONPATH": str(TREE / "host")}
     ours, theirs = socket.socketpair()
@@ -1071,17 +1071,17 @@ def test_the_log_has_the_services_of_the_board_too(computer: Computer) -> None:
     with ours, theirs:
         ours.sendall(b'{"t":"logs"}\n')
         update.Service(computer.place, theirs).serve()
-    assert "-u rospider* -u watcher.service " in computer.calls()[-1]
+    assert "-u hexodus* -u watcher.service " in computer.calls()[-1]
 
 
 ENTRIES = [
-    {"__REALTIME_TIMESTAMP": "1798674752000009", "_SYSTEMD_UNIT": "init.scope", "UNIT": "rospider-camera.service",
-     "MESSAGE": "Started rospider-camera.service"},
-    {"__REALTIME_TIMESTAMP": "1798674752000008", "_SYSTEMD_UNIT": "rospider-lidar.service",
+    {"__REALTIME_TIMESTAMP": "1798674752000009", "_SYSTEMD_UNIT": "init.scope", "UNIT": "hexodus-camera.service",
+     "MESSAGE": "Started hexodus-camera.service"},
+    {"__REALTIME_TIMESTAMP": "1798674752000008", "_SYSTEMD_UNIT": "hexodus-lidar.service",
      "MESSAGE": [27, 91, 51, 49, 109, 114, 101, 100, 255, 10]},
-    {"__REALTIME_TIMESTAMP": "1798674752000007", "_SYSTEMD_UNIT": "rospider-ros@mine.service", "MESSAGE": None},
+    {"__REALTIME_TIMESTAMP": "1798674752000007", "_SYSTEMD_UNIT": "hexodus-ros@mine.service", "MESSAGE": None},
     {"__REALTIME_TIMESTAMP": "1798674752000006", "_SYSTEMD_UNIT": "watcher.service", "MESSAGE": "x" * 4000},
-    {"__REALTIME_TIMESTAMP": "1798674752000005", "_SYSTEMD_UNIT": "rospider-network.service", "MESSAGE": "open"},
+    {"__REALTIME_TIMESTAMP": "1798674752000005", "_SYSTEMD_UNIT": "hexodus-network.service", "MESSAGE": "open"},
 ]  # fmt: skip
 
 
@@ -1145,14 +1145,14 @@ def test_some_lines_of_the_log_each_with_its_part(computer: Computer) -> None:
     assert lines[1]["text"] == "[31mred\ufffd"  # no sign that a screen would obey
     assert lines[2]["text"] and len(lines[3]["text"]) == 1000
     assert " -r " in call and " -n 5 " in call and "--until" not in call
-    assert "-u rospider* -u watcher.service" in call
+    assert "-u hexodus* -u watcher.service" in call
 
 
 def test_the_log_before_a_time_and_of_one_part(computer: Computer) -> None:
     _, call = log_lines(computer, lines="200", before="1798674752000000", part="camera")
-    assert call.endswith(" -u rospider-camera.service -n 200 --since -7d --until @1798674751.999999")
+    assert call.endswith(" -u hexodus-camera.service -n 200 --since -7d --until @1798674751.999999")
     _, call = log_lines(computer, lines="200", part="system")
-    assert "-u watcher.service" in call and "-u rospider*" not in call and "-u rospider-camera" not in call
+    assert "-u watcher.service" in call and "-u hexodus*" not in call and "-u hexodus-camera" not in call
 
 
 def test_logs(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:

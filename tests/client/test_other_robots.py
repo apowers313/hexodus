@@ -8,9 +8,9 @@ from mcp_types import TextContent
 from parts import without
 
 from hexodus import Refused, Robot
+from hexodus_robot.mcp.tools import make_server
+from hexodus_robot.sim import Simulation
 from mcp import Client
-from rospider_os.mcp.tools import make_server
-from rospider_os.sim import Simulation
 
 pytestmark = pytest.mark.slow
 

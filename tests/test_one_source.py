@@ -10,11 +10,11 @@ import pytest
 from hexodus import codes
 from hexodus.wire.messages import guard
 from hexodus.wire.messages.common import Kind
-from rospider_os.messages.http import LEAST_FREE
-from rospider_os.paths import TREE
+from hexodus_robot.messages.http import LEAST_FREE
+from hexodus_robot.paths import TREE
 
 OWN_WORDS = {  # tables beside the one in codes.py, and why
-    "src/rospider_os/selfcheck/check.py": "to somebody who stands beside the robot and has just pressed Check servos",
+    "src/hexodus_robot/selfcheck/check.py": "to somebody who stands beside the robot and has just pressed Check servos",
 }
 CODES = codes.ERRORS.keys() | codes.REASONS.keys() | codes.WARNINGS.keys()
 TABLE = TREE / "client/src/hexodus/codes.py"

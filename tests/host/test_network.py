@@ -19,10 +19,10 @@ import pytest
 from tests.host.conftest import Computer
 from tests.host.test_setup import PowerCut, cut_before_step, everything
 
+from hexodus_host import network, setup
+from hexodus_host.network import Network, Told, understand_scan
+from hexodus_robot.paths import TREE
 from patience import HANG, until
-from rospider_host import network, setup
-from rospider_host.network import Network, Told, understand_scan
-from rospider_os.paths import TREE
 
 PASSWORD, WIFI = "correct horse battery", "wifi # secret"
 HOME = {"home": {"password": WIFI, "address": "192.0.2.7"}}
@@ -43,7 +43,7 @@ rm -f "$AIR/home.pid" "$AIR/joined" "$ROOT/run/wpa_supplicant/wlan0"
 POINTS=$("$PYTHON" - <<'X'
 import json, os, pathlib
 root = pathlib.Path(os.environ["ROOT"])
-files = [root / at / "60-rospider-wifi.yaml" for at in ("run/netplan", "etc/netplan")]
+files = [root / at / "60-hexodus-wifi.yaml" for at in ("run/netplan", "etc/netplan")]
 found = next((f for f in files if f.exists()), None)
 print(json.dumps(json.loads(found.read_text())["network"]["wifis"]["wlan0"]["access-points"] if found else {}))
 X
@@ -285,7 +285,7 @@ def test_the_own_wifi_opens_alone_and_closes_for_a_cable(robot: Robot) -> None:
     until(lambda: "networkctl reload" in " ".join(robot.computer.calls()).rpartition("own_wifi_port;")[2])
     assert not list((robot.computer.root / "run/systemd/network").glob("*"))
     last = [call for call in robot.computer.calls() if call.startswith("nft")][-1]
-    assert last.endswith("delete chain inet rospider own_wifi_port;")
+    assert last.endswith("delete chain inet hexodus own_wifi_port;")
 
 
 def test_the_own_wifi_gives_an_address_and_one_page_and_nothing_else() -> None:
@@ -328,7 +328,7 @@ def test_set_up_over_the_own_wifi(robot: Robot, monkeypatch: pytest.MonkeyPatch)
     assert robot.ask(t="keep")["ok"]
     assert setup.networks(robot.place) == {"home": {"password": WIFI, "hidden": True}}
     assert robot.told == Told()
-    assert not (robot.computer.root / "run/netplan/60-rospider-wifi.yaml").exists()
+    assert not (robot.computer.root / "run/netplan/60-hexodus-wifi.yaml").exists()
     robot.off()
     robot.on()
     until(lambda: robot.address == "192.0.2.7")
@@ -443,7 +443,7 @@ def test_a_start_that_takes_the_last_wifi_away_still_starts_the_network_service(
         text = systemctl.read_text().replace("case ", '[ "$1" != stop ] || exit 5\ncase ', 1)
         systemctl.write_text(text)
     assert setup.main(robot.place) == 0
-    assert robot.computer.calls()[-1] == "systemctl restart --no-block rospider-network.service"
+    assert robot.computer.calls()[-1] == "systemctl restart --no-block hexodus-network.service"
     systemctl = robot.computer.root / "tools/systemctl"
     systemctl.write_text(SYSTEMCTL)  # the end of this test stops what it has started
 
@@ -588,7 +588,7 @@ def test_a_wifi_that_is_tried_is_kept_once_a_page_came_through_it(at_home: Robot
         "guests": {"password": "guests only", "hidden": True},
     }
     assert robot.told == Told() and robot.address == "198.51.100.5"
-    assert not (robot.computer.root / "run/netplan/60-rospider-wifi.yaml").exists()
+    assert not (robot.computer.root / "run/netplan/60-hexodus-wifi.yaml").exists()
 
 
 def test_after_a_failed_try_nothing_of_the_one_before_is_kept(at_home: Robot) -> None:
@@ -675,7 +675,7 @@ def test_a_power_cut_leaves_the_old_state_or_the_new_one(robot: Robot) -> None:
     """The switch is turned before every single thing that is written, from the first try to the last line."""
     wifi, number, ends = setup.Wifi("home", WIFI, ""), 0, set[bool]()
     while True:
-        for part in ("etc/rospider", "etc/netplan"):
+        for part in ("etc/hexodus", "etc/netplan"):
             if (robot.computer.root / part).exists():
                 (robot.computer.root / part).rename(robot.computer.root / f"old-{number}-{part.replace('/', '-')}")
         cut = False

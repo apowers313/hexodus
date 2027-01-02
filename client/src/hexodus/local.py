@@ -27,14 +27,14 @@ CONNECTING = 5.0  # seconds
 
 
 def run_dir() -> Path:
-    return Path(os.environ.get("HEXODUS_RUN") or "/run/rospider")
+    return Path(os.environ.get("HEXODUS_RUN") or "/run/hexodus")
 
 
 def _no_way(path: Path, error: OSError) -> ConnectionLost:
     if isinstance(error, PermissionError):
         return ConnectionLost(
-            f"This account may not open {path}. An administrator of the robot can put it into the groups rospider-ros "
-            "and rospider-sensors; that counts from its next sign-in on."
+            f"This account may not open {path}. An administrator of the robot can put it into the groups hexodus-ros "
+            "and hexodus-sensors; that counts from its next sign-in on."
         )
     if error.errno in (errno.EAGAIN, errno.ENOTCONN):  # its queue of new connections is full
         return ConnectionLost("The robot does not answer. It may still be moving")

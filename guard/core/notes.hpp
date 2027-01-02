@@ -1,4 +1,4 @@
-// What a restarted guard must know (9.6, 10.3): kept in memory in /run/rospider/guard, gone after a restart of the
+// What a restarted guard must know (9.6, 10.3): kept in memory in /run/hexodus/guard, gone after a restart of the
 // computer.
 #pragma once
 

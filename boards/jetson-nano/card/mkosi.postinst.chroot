@@ -20,7 +20,7 @@ PARTLABEL=rescue /mnt/rescue ext4 noauto 0 2
 PARTLABEL=robot-data /data ext4 nofail,x-systemd.before=local-fs.target,x-systemd.device-timeout=30s 0 2
 /data/home /home none bind,nofail,x-systemd.before=local-fs.target 0 0
 /data/srv /srv none bind,nofail,x-systemd.before=local-fs.target 0 0
-/data/recordings /var/lib/rospider/recordings none bind,nofail,x-systemd.before=local-fs.target 0 0
+/data/recordings /var/lib/hexodus/recordings none bind,nofail,x-systemd.before=local-fs.target 0 0
 END
 # The 30 s are for a partition that is missing. They begin when the devices are looked for. Without this they would begin with
 # the start, and a longer check of the running system would use them up: then the owner's data stayed away.
@@ -31,7 +31,7 @@ for kernel in /usr/lib/modules/*; do depmod "${kernel##*/}"; done
 ldconfig
 systemctl enable ssh.socket sshd-keygen.service systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon \
   nano-power wake-gpu starter-watchdog-off mark-good
-# Ubuntu's own firewall service is empty, and would wipe ours (rospider-firewall) if it ran after it.
+# Ubuntu's own firewall service is empty, and would wipe ours (hexodus-firewall) if it ran after it.
 systemctl disable nftables.service
 # A start-up step that waits for the network or the clock alone took 34 s.
 systemctl mask systemd-networkd-wait-online.service systemd-time-wait-sync.service apt-daily.timer apt-daily-upgrade.timer

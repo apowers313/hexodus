@@ -1,4 +1,4 @@
-# rospider-camera. Both libraries are linked into the program, so that the camera maker's library, which brings copies
+# hexodus-camera. Both libraries are linked into the program, so that the camera maker's library, which brings copies
 # of its own, never meets them. The adapter for that library is compiled on the robot: sources/aurora930/README.md.
 set(jpeg_hint ${PROJECT_SOURCE_DIR}/.tools/turbojpeg)
 find_path(TURBOJPEG_INCLUDE turbojpeg.h HINTS ${jpeg_hint}/include)
@@ -13,17 +13,17 @@ if(NOT ZLIB_INCLUDE OR NOT ZLIB_LIBRARY)
 endif()
 find_package(Threads REQUIRED)
 
-add_library(rospider_camera STATIC capture.cpp picture.cpp render.cpp request.cpp server.cpp watch.cpp
+add_library(hexodus_camera STATIC capture.cpp picture.cpp render.cpp request.cpp server.cpp watch.cpp
   sources/aurora930/aurora930.cpp sources/recorded/recorded.cpp sources/simulated/simulated.cpp)
-target_include_directories(rospider_camera PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(rospider_camera SYSTEM PRIVATE ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
-target_link_libraries(rospider_camera PUBLIC hexodus_common hexodus_json hexodus_compute Threads::Threads
+target_include_directories(hexodus_camera PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(hexodus_camera SYSTEM PRIVATE ${TURBOJPEG_INCLUDE} ${ZLIB_INCLUDE})
+target_link_libraries(hexodus_camera PUBLIC hexodus_common hexodus_json hexodus_compute Threads::Threads
   PRIVATE ${TURBOJPEG_LIBRARY} ${ZLIB_LIBRARY} ${CMAKE_DL_LIBS})
 
-add_executable(rospider-camera main.cpp)
-target_link_libraries(rospider-camera PRIVATE rospider_camera)
-set_target_properties(rospider-camera PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
-install(TARGETS rospider-camera RUNTIME DESTINATION bin COMPONENT camera)
+add_executable(hexodus-camera main.cpp)
+target_link_libraries(hexodus-camera PRIVATE hexodus_camera)
+set_target_properties(hexodus-camera PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+install(TARGETS hexodus-camera RUNTIME DESTINATION bin COMPONENT camera)
 
 # hexodus-video: a program of its own, started by the recorder for each video.
 set(vpx_hint ${PROJECT_SOURCE_DIR}/.tools/vpx)
@@ -41,13 +41,14 @@ install(TARGETS hexodus-video RUNTIME DESTINATION bin COMPONENT camera)
 # Takes the place of the adapter that is compiled on the robot.
 add_library(camera_adapter_stand_in MODULE tests/adapter_stand_in.cpp)
 target_link_libraries(camera_adapter_stand_in PRIVATE hexodus_common)
-set_target_properties(camera_adapter_stand_in PROPERTIES OUTPUT_NAME rospider_camera_aurora930
+set_target_properties(camera_adapter_stand_in PROPERTIES OUTPUT_NAME hexodus_camera_aurora930
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/adapter)
-# One that was compiled before there were facts of the library.
+# One that was compiled before there were facts of the library, and before the rename.
 add_library(camera_adapter_before_facts MODULE tests/adapter_stand_in.cpp)
 target_link_libraries(camera_adapter_before_facts PRIVATE hexodus_common)
-target_compile_definitions(camera_adapter_before_facts PRIVATE BEFORE_FACTS)
-set_target_properties(camera_adapter_before_facts PROPERTIES OUTPUT_NAME rospider_camera_aurora930
+target_compile_definitions(camera_adapter_before_facts PRIVATE BEFORE_FACTS
+  hexodus_camera_adapter_v1=rospider_camera_adapter_v1)
+set_target_properties(camera_adapter_before_facts PROPERTIES OUTPUT_NAME hexodus_camera_aurora930
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/adapter-before-facts)
 
 # Takes the place of the compute library.
@@ -58,7 +59,7 @@ set_target_properties(camera_compute_stand_in PROPERTIES OUTPUT_NAME hexodus_com
   LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/compute-fails-once)
 
 add_executable(camera_test tests/camera_test.cpp)
-target_link_libraries(camera_test PRIVATE rospider_camera hexodus_doctest)
+target_link_libraries(camera_test PRIVATE hexodus_camera hexodus_doctest)
 target_compile_definitions(camera_test PRIVATE CAMERA_ADAPTER_STAND_IN="${CMAKE_CURRENT_BINARY_DIR}/adapter")
 add_dependencies(camera_test camera_adapter_stand_in camera_adapter_before_facts)
 add_test(NAME camera COMMAND camera_test)
@@ -69,5 +70,5 @@ if(PYTEST AND HEXODUS_SANITIZE)
   add_test(NAME camera_program COMMAND ${PYTEST} -m "not slow" tests/camera WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
   # In real time: a sanitizer must be the first library itself, and it halts the whole program to look for leaks.
   set_tests_properties(camera_program PROPERTIES ENVIRONMENT
-    "HEXODUS_CAMERA=$<TARGET_FILE:rospider-camera>;SIMULATED_TIME=no")
+    "HEXODUS_CAMERA=$<TARGET_FILE:hexodus-camera>;SIMULATED_TIME=no")
 endif()

@@ -27,7 +27,7 @@ tools/dev COMMAND          # runs a command with these tools
 
 `tools/check python cpp page docs ros` runs only those named. `tools/check power`, on x86-64 only, [cuts the power](ARCHITECTURE.md#171-cutting-the-power) of an emulated computer; run it after a change of what is written to the card. Everything lies in this folder; to take it away, delete the folder.
 
-`tools/dev python -m rospider_os.sim` starts the simulator from the source. It needs the compiled programs, which `tools/check python` makes.
+`tools/dev python -m hexodus_robot.sim` starts the simulator from the source. It needs the compiled programs, which `tools/check python` makes.
 
 ## Tests do not measure the computer
 

@@ -5,7 +5,7 @@
   <description>Presents a robot that runs hexodus as ordinary ROS 2 topics, services and actions</description>
   <maintainer email="nobody@example.org">The hexodus project</maintainer>
   <license>Apache-2.0</license>
-  <!-- Also needed, from this repository and not from ROS: the Python packages rospider_os and hexodus. -->
+  <!-- Also needed, from this repository and not from ROS: the Python packages hexodus_robot and hexodus. -->
   <exec_depend>builtin_interfaces</exec_depend>
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>diagnostic_msgs</exec_depend>

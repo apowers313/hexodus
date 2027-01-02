@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import pytest
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
 # What programs of others read and write; the other channels stay inside a release.
 SCHEMAS = ("http", "live.in", "live.out", "sensors.in", "sensors.out", "ros.sock.in", "ros.sock.out", "about")
@@ -75,7 +75,7 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
     for topic, schema in recording["topics"].items():
         found |= {name.replace(f"{topic} {topic}", topic): text for name, text in _schema(topic, schema).items()}
     for kind, file in (("robot file", "robotfile/model.py"), ("board file", "settings/model.py")):
-        types = _python(read(f"src/rospider_os/{file}"))
+        types = _python(read(f"src/hexodus_robot/{file}"))
         found |= {f"{kind} {name}": text for name, text in types.items() if not text.startswith(("def ", "@"))}
     web = json.loads(read("contracts/openapi.json"))
     for path, methods in web["paths"].items():
@@ -83,9 +83,9 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
             if one.get("security") == [{"page": []}]:
                 continue  # for a signed-in page only, which comes from the same release (15.3)
             found[f"{method.upper()} {path}"] = json.dumps(_plain(one), sort_keys=True)
-    for package in ("hexodus", "rospider_motion"):
+    for package in ("hexodus", "hexodus_motion"):
         names = _python(read(f"docs/interfaces/{package}/__init__.pyi"))
-        found |= {f"{package.replace('_motion', '_os.motion')}.{name}": text for name, text in names.items()}
+        found |= {f"{package.replace('_motion', '_robot.motion')}.{name}": text for name, text in names.items()}
     found |= {f"hexodus.aio.{name}": text for name, text in _python(read("docs/interfaces/hexodus/aio.pyi")).items()}
     for kind, names in json.loads(read("contracts/ros.json")).items():
         found |= {name: f"{kind} {text}" for name, text in names.items()}
@@ -97,8 +97,8 @@ def public(read: Callable[[str], str]) -> dict[str, str]:
     for name, columns in re.findall(r"^\| `([\w.<>-]+)` \|(.*)\|[^|]*\|$", read("docs/reference/settings.md"), re.M):
         found[name] = columns.strip()
     header = re.sub(r"/\*.*?\*/", "", read("compute/hexodus_compute.h"), flags=re.S)
-    for text in re.findall(r"^[\w ]+[ *]rc_\w+\([^;]*;|^typedef [^;{]*\{[^}]*\}[^;]*;", header, re.M):
-        name = re.search(r"(rc_\w+)\(", text) or re.search(r"(rc_\w+);", text)
+    for text in re.findall(r"^[\w ]+[ *]hexodus_compute_\w+\([^;]*;|^typedef [^;{]*\{[^}]*\}[^;]*;", header, re.M):
+        name = re.search(r"(hexodus_compute_\w+)\(", text) or re.search(r"(hexodus_compute_\w+);", text)
         assert name, text
         found[name[1]] = " ".join(text.split())
     return found
@@ -181,21 +181,21 @@ def test_a_change_must_be_named() -> None:
         ("contracts/errors.json", '"stood_up"', '"stands"', "events stood_up"),
         ("contracts/recording.json", '"measured"', '"angles"', "/state.measured"),
         ("contracts/recording.json", '"/scan"', '"/lidar"', "/scan"),
-        ("src/rospider_os/robotfile/model.py", "keep_within:", "within:", "robot file Joint.keep_within"),
-        ("src/rospider_os/settings/model.py", "    watchdog:", "    dog:", "board file BoardFile.watchdog"),
+        ("src/hexodus_robot/robotfile/model.py", "keep_within:", "within:", "robot file Joint.keep_within"),
+        ("src/hexodus_robot/settings/model.py", "    watchdog:", "    dog:", "board file BoardFile.watchdog"),
         ("contracts/schemas/live.in.json", '"seen"', '"known"', "live.in Arm.seen"),
         ("contracts/schemas/ros.sock.in.json", '"kind"', '"sort"', "ros.sock.in RosHello.kind"),
         ("contracts/schemas/about.json", '"sockets"', '"files"', "about about.sockets"),
         ("contracts/openapi.json", '"/api/v1/robot"', '"/api/v1/body"', "GET /api/v1/robot"),
         ("docs/interfaces/hexodus/__init__.pyi", "def stand(", "def rise(", "hexodus.Control.stand"),
         ("docs/interfaces/hexodus/aio.pyi", "def stand(", "def rise(", "hexodus.aio.Control.stand"),
-        ("docs/interfaces/rospider_motion/__init__.pyi", "    urdf:", "    form:",
-         "rospider_os.motion.RobotDescription.urdf"),
+        ("docs/interfaces/hexodus_motion/__init__.pyi", "    urdf:", "    form:",
+         "hexodus_robot.motion.RobotDescription.urdf"),
         ("contracts/ros.json", '"cmd_vel"', '"velocity"', "cmd_vel"),
         ("ros/hexodus_msgs/msg/ControlState.msg", "string posture", "string stance", "ControlState.posture"),
         ("contracts/tools.json", '"seconds"', '"time"', "move"),
         ("docs/reference/settings.md", "`limits.walk_speed`", "`limits.speed`", "limits.walk_speed"),
-        ("compute/hexodus_compute.h", "float threshold", "double threshold", "rc_features_options"),
+        ("compute/hexodus_compute.h", "float threshold", "double threshold", "hexodus_compute_features_options"),
     ],
 )  # fmt: skip
 def test_every_kind_of_interface_is_seen(file: str, old: str, new: str, name: str) -> None:

@@ -17,13 +17,13 @@ from pathlib import Path
 import pytest
 
 from hexodus.wire import clock
+from hexodus_robot import robotfile, settings
+from hexodus_robot.settings import CalibrationFile, OwnerFile
+from hexodus_robot.sim.body import Body
+from hexodus_robot.sim.camera import SOCKET
+from hexodus_robot.sim.hardware import FAULTS, Hardware
+from hexodus_robot.sim.packets import Function, Parser, Sub, packet
 from patience import HANG, until
-from rospider_os import robotfile, settings
-from rospider_os.settings import CalibrationFile, OwnerFile
-from rospider_os.sim.body import Body
-from rospider_os.sim.camera import SOCKET
-from rospider_os.sim.hardware import FAULTS, Hardware
-from rospider_os.sim.packets import Function, Parser, Sub, packet
 
 ROBOT = robotfile.load_robot("rospider")
 URDF = robotfile.urdf_text("rospider")

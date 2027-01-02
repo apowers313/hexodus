@@ -10,8 +10,8 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 from urllib.parse import parse_qs
 
-from rospider_os.web import __main__ as program
-from rospider_os.web.app import Web, create_app
+from hexodus_robot.web import __main__ as program
+from hexodus_robot.web.app import Web, create_app
 
 type Message = MutableMapping[str, Any]
 type Receive = Callable[[], Awaitable[Message]]

@@ -18,13 +18,13 @@ from hexodus.codes import ERRORS, RENAMED
 from hexodus.wire import clock
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import SensorItem
+from hexodus_robot import paths, settings
+from hexodus_robot.messages import HTTP, http
+from hexodus_robot.web import __main__, access, openapi, sensors
+from hexodus_robot.web.__main__ import show_address, spare_the_battery
+from hexodus_robot.web.app import Web, create_app
+from hexodus_robot.web.guard import STOP_EVERY
 from patience import HANG
-from rospider_os import paths, settings
-from rospider_os.messages import HTTP, http
-from rospider_os.web import __main__, access, openapi, sensors
-from rospider_os.web.__main__ import show_address, spare_the_battery
-from rospider_os.web.app import Web, create_app
-from rospider_os.web.guard import STOP_EVERY
 
 NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
@@ -589,20 +589,20 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
 async def test_log_lines(robot: Robot) -> None:
     page = await robot.page()
     robot.updates.lines = [
-        (1798674752123456, "camera", "rospider-camera 0.1.3: aurora930, waiting for readers"),
-        (1798674752000003, "website", "WARNING rospider_os.web.stops: Stopped by page Mac: stop_button "),
+        (1798674752123456, "camera", "hexodus-camera 0.1.3: aurora930, waiting for readers"),
+        (1798674752000003, "website", "WARNING hexodus_robot.web.stops: Stopped by page Mac: stop_button "),
         (1798674752000002, "website", "WRONG       Lidar: The sensor is not connected. Check its cable."),
         (1798674752000002, "website", "not checked Servos: Unknown without servo power."),
         (1798674752000002, "website", "ok          Camera: 0.1 s old."),
         (1798674752000002, "website", "INFO __main__: System check:"),
-        (1798674752000001, "website", "INFO __main__: Ready: /run/rospider/web/api.sock"),
+        (1798674752000001, "website", "INFO __main__: Ready: /run/hexodus/web/api.sock"),
     ]
     answer = (await page.get("logs/lines")).json()
     assert robot.updates.got[-1] == {"t": "logs", "lines": "200"}
     assert answer == {
         "lines": [
             {"time": "2026-12-30T23:52:32.123456Z", "part": "camera",
-             "text": "rospider-camera 0.1.3: aurora930, waiting for readers"},
+             "text": "hexodus-camera 0.1.3: aurora930, waiting for readers"},
             {"time": "2026-12-30T23:52:32.000003Z", "part": "website",
              "text": "Warning: Stopped by page Mac: stop_button "},
             {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "wrong",
@@ -610,7 +610,7 @@ async def test_log_lines(robot: Robot) -> None:
             {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "not_checked",
              "text": "Servos: Unknown without servo power."},
             {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "ok", "text": "Camera: 0.1 s old."},
-            {"time": "2026-12-30T23:52:32.000001Z", "part": "website", "text": "Ready: /run/rospider/web/api.sock"},
+            {"time": "2026-12-30T23:52:32.000001Z", "part": "website", "text": "Ready: /run/hexodus/web/api.sock"},
         ]
     }  # fmt: skip
     # the system check is found under System, and nothing else of the web program
@@ -724,7 +724,7 @@ async def test_the_page_is_served(robot: Robot, monkeypatch: pytest.MonkeyPatch,
 
 
 async def test_openapi_file_is_current(folders: Path) -> None:
-    """If this fails: tools/dev python -m rospider_os.web.openapi"""
+    """If this fails: tools/dev python -m hexodus_robot.web.openapi"""
     text = openapi.text()
     assert (paths.TREE / "contracts/openapi.json").read_text(encoding="ascii") == text
     schemas = json.loads(text)["components"]["schemas"]

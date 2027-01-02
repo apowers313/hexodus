@@ -6,8 +6,8 @@ import socket
 import pytest
 from tests.web.fakes import KEY, Robot, hear, say, until
 
-from rospider_os.web import __main__ as program
-from rospider_os.web import door
+from hexodus_robot.web import __main__ as program
+from hexodus_robot.web import door
 
 
 async def _silent(robot: Robot, count: int) -> list[socket.socket]:

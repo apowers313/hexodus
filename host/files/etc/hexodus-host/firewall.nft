@@ -1,0 +1,18 @@
+# Lets in SSH and answers to what this computer asked. The setup service opens the page's port when the page is on.
+table inet hexodus
+delete table inet hexodus
+table inet hexodus {
+  # Filled by the network service while the robot's own Wi-Fi is open: that one lets in much less.
+  chain own_wifi {
+  }
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif lo accept
+    jump own_wifi
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+    udp dport { 68, 546 } accept
+    tcp dport 22 accept
+  }
+}

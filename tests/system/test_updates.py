@@ -33,9 +33,9 @@ from tests.host.test_releases import (
 )
 from tests.system.units import HOST_UNITS, read_unit
 
+from hexodus_host.releases import Notes, Releases
+from hexodus_robot.paths import TREE
 from patience import HANG
-from rospider_host.releases import Notes, Releases
-from rospider_os.paths import TREE
 
 __all__ = ["computer", "shop"]
 
@@ -43,7 +43,7 @@ SYSTEMCTL = """#!/bin/sh
 echo "systemctl $*" >> "$CALLS"
 case "$1 $*" in
   is-active*) exit 3 ;;
-  start*rospider.target) [ -e "$CALLS.programs" ] || cat "$UNITS_FOLDER/rospider-guard.service" > "$CALLS.programs" ;;
+  start*hexodus.target) [ -e "$CALLS.programs" ] || cat "$UNITS_FOLDER/hexodus-guard.service" > "$CALLS.programs" ;;
   stop*) rm -f "$CALLS.programs" ;;
 esac
 """
@@ -51,7 +51,7 @@ esac
 KILLED = """
 import os, signal, sys
 from pathlib import Path
-from rospider_host import __main__, files, trial
+from hexodus_host import __main__, files, trial
 trial.WITHIN, trial.STEADY, trial.EVERY = 0.3, 0.05, 0.01
 left = int(os.environ["KILLED_AT"])
 changes = {"os.rename", "os.remove", "os.symlink", "os.mkdir", "os.rmdir", "subprocess.Popen"}
@@ -68,9 +68,9 @@ OLD = Notes(good="1.2.0", previous="1.1.0")
 
 
 def command_of(unit: str) -> list[str]:
-    """What the unit gives to `python3 -m rospider_host`."""
+    """What the unit gives to `python3 -m hexodus_host`."""
     words = shlex.split(read_unit(HOST_UNITS / unit)["ExecStart"][-1])
-    assert words[:3] == ["/usr/bin/python3", "-m", "rospider_host"]
+    assert words[:3] == ["/usr/bin/python3", "-m", "hexodus_host"]
     return words[3:]
 
 
@@ -114,17 +114,17 @@ class Case:
 
 def _install(case: Case, number: int) -> bool:
     guard_locks(case.computer)
-    return case.run(number, command_of("rospider-update@.service"), {"t": "install", "version": "1.3.0"})
+    return case.run(number, command_of("hexodus-update@.service"), {"t": "install", "version": "1.3.0"})
 
 
 def _go_back(case: Case, number: int) -> bool:
     guard_locks(case.computer)
-    return case.run(number, command_of("rospider-update@.service"), {"t": "go_back"})
+    return case.run(number, command_of("hexodus-update@.service"), {"t": "go_back"})
 
 
 def _restart(case: Case, number: int) -> bool:
     guard_locks(case.computer)
-    return case.run(number, command_of("rospider-update@.service"), {"t": "restart"})
+    return case.run(number, command_of("hexodus-update@.service"), {"t": "restart"})
 
 
 def _install_a_damaged_one(case: Case, number: int) -> bool:
@@ -138,7 +138,7 @@ def _judge(case: Case, number: int, version: str) -> bool:
     case.found.try_out("1.3.0")
     guard_says(case.computer, version)
     web_answers(case.computer, "200 OK")
-    return case.run(number, command_of("rospider-trial.service"))
+    return case.run(number, command_of("hexodus-trial.service"))
 
 
 def _judge_well(case: Case, number: int) -> bool:
@@ -154,7 +154,7 @@ def _start_with_a_trial(case: Case, number: int) -> bool:
     case.add()
     case.found.note(Notes(good="1.2.0", previous="1.1.0", trial="1.3.0"))
     off(case)
-    return case.run(number, command_of("rospider-setup.service"))
+    return case.run(number, command_of("hexodus-setup.service"))
 
 
 def off(case: Case) -> None:
@@ -211,9 +211,9 @@ def test_cut_off_at_every_step(
         trying = before.trial or before.tried
         if cut == "power":
             off(case)
-            assert case.run(-1, command_of("rospider-setup.service")), at
+            assert case.run(-1, command_of("hexodus-setup.service")), at
         else:
-            assert case.run(-1, command_of("rospider-trial-end.service")), at
+            assert case.run(-1, command_of("hexodus-trial-end.service")), at
         after, running = case.found.notes(), case.found.running()
         assert case.programs() == running != "", at + case.programs()
         if case.found.on_trial():  # only the start after a power cut may try it, and once
@@ -237,15 +237,15 @@ def test_cut_off_at_every_step(
         with case.found.working():  # the next request is not refused
             pass
         calls = case.computer.calls()
-        assert case.run(-1, command_of("rospider-trial-end.service")), at
+        assert case.run(-1, command_of("hexodus-trial-end.service")), at
         assert case.computer.calls() == calls, at + "a second time does something"
         number += 1
     assert number > 5
 
 
 def test_a_killed_update_service_and_judge_are_followed_by_the_way_back() -> None:
-    for unit in ("rospider-update@.service", "rospider-trial.service"):
-        assert read_unit(HOST_UNITS / unit)["OnFailure"] == ["rospider-trial-end.service"]
+    for unit in ("hexodus-update@.service", "hexodus-trial.service"):
+        assert read_unit(HOST_UNITS / unit)["OnFailure"] == ["hexodus-trial-end.service"]
 
 
 def test_the_judge_at_work_is_left_alone(fresh: Callable[[], Case], computer: Computer) -> None:
@@ -254,7 +254,7 @@ def test_the_judge_at_work_is_left_alone(fresh: Callable[[], Case], computer: Co
     case.add()
     case.found.try_out("1.3.0")
     (computer.root / "tools/systemctl").write_text(SYSTEMCTL.replace("exit 3", "exit 0"))
-    assert case.run(-1, command_of("rospider-trial-end.service"))
+    assert case.run(-1, command_of("hexodus-trial-end.service"))
     assert (case.found.running(), case.found.notes().tried) == ("1.3.0", "1.3.0")
 
 
@@ -281,7 +281,7 @@ def test_a_card_that_takes_nothing_any_more_still_starts_the_good_release(
 def test_ten_updates_that_fail_keep_the_owners_files(fresh: Callable[[], Case]) -> None:
     """Q34: 10 of 10 forced failures, and nothing of the owner has changed."""
     case = fresh()
-    own = case.computer.root / "etc/rospider/robot.toml"
+    own = case.computer.root / "etc/hexodus/robot.toml"
     own.parent.mkdir(parents=True, exist_ok=True)
     own.write_text("of the owner\n")
     for number in range(10):

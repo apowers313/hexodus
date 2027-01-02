@@ -5,9 +5,9 @@ import itertools
 import numpy as np
 import pytest
 
-from rospider_os.motion.geometry import Array, Legs
-from rospider_os.motion.trial import robot_for
-from rospider_os.selfcheck.floor import TOOTH, Touch, judge
+from hexodus_robot.motion.geometry import Array, Legs
+from hexodus_robot.motion.trial import robot_for
+from hexodus_robot.selfcheck.floor import TOOTH, Touch, judge
 
 ROBOT, _, STANDING = robot_for("rospider")
 LEGS = Legs(ROBOT)

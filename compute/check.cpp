@@ -40,7 +40,7 @@ bool read_picture(const std::filesystem::path& path, Picture& picture) {
 }
 
 // One line a corner: x y score angle size descriptor
-std::string as_text(const std::vector<rc_feature>& features) {
+std::string as_text(const std::vector<hexodus_compute_feature>& features) {
   std::string text;
   for (const auto& feature : features) {
     std::array<char, 100> line{};
@@ -58,16 +58,18 @@ std::string as_text(const std::vector<rc_feature>& features) {
 }
 
 // Best of several runs, in milliseconds.
-bool compute(rc_context* context, const Picture& picture, std::vector<rc_feature>& features, double& milliseconds) {
-  const rc_gray8 gray{reinterpret_cast<const uint8_t*>(picture.data.data()), picture.width, picture.height,
-                      picture.width};
-  const rc_features_options options{kMaxCount, kThreshold};
+bool compute(hexodus_compute_context* context, const Picture& picture, std::vector<hexodus_compute_feature>& features,
+             double& milliseconds) {
+  const hexodus_compute_gray8 gray{reinterpret_cast<const uint8_t*>(picture.data.data()), picture.width, picture.height,
+                                   picture.width};
+  const hexodus_compute_features_options options{kMaxCount, kThreshold};
   milliseconds = 1e9;
   for (int i = 0; i < kRuns; ++i) {
-    features.assign(kMaxCount, rc_feature{});
+    features.assign(kMaxCount, hexodus_compute_feature{});
     int32_t count = 0;
     const auto start = std::chrono::steady_clock::now();
-    if (rc_features(context, &gray, &options, features.data(), kMaxCount, &count) != RC_OK) return false;
+    if (hexodus_compute_features(context, &gray, &options, features.data(), kMaxCount, &count) != HEXODUS_COMPUTE_OK)
+      return false;
     const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - start;
     milliseconds = std::min(milliseconds, took.count());
     features.resize(static_cast<std::size_t>(count));
@@ -76,11 +78,11 @@ bool compute(rc_context* context, const Picture& picture, std::vector<rc_feature
 }
 
 int run(const std::filesystem::path& folder, bool need_cuda, bool write) {
-  rc_context* cpu = nullptr;
-  if (rc_open(RC_CPU, &cpu) != RC_OK) return 1;
-  rc_context* cuda = nullptr;
-  if (rc_open(RC_CUDA, &cuda) != RC_OK) {
-    std::printf("Without CUDA: %s\n", rc_last_error(nullptr));
+  hexodus_compute_context* cpu = nullptr;
+  if (hexodus_compute_open(HEXODUS_COMPUTE_CPU, &cpu) != HEXODUS_COMPUTE_OK) return 1;
+  hexodus_compute_context* cuda = nullptr;
+  if (hexodus_compute_open(HEXODUS_COMPUTE_CUDA, &cuda) != HEXODUS_COMPUTE_OK) {
+    std::printf("Without CUDA: %s\n", hexodus_compute_last_error(nullptr));
     if (need_cuda) return 1;
   }
   std::vector<std::filesystem::path> paths;
@@ -93,7 +95,7 @@ int run(const std::filesystem::path& folder, bool need_cuda, bool write) {
   for (auto path : paths) {
     const std::string name = path.filename().string();
     Picture picture;
-    std::vector<rc_feature> expected;
+    std::vector<hexodus_compute_feature> expected;
     double milliseconds = 0;
     if (!read_picture(path, picture) || !compute(cpu, picture, expected, milliseconds)) {
       std::printf("%s: cannot be read or computed\n", name.c_str());
@@ -110,10 +112,10 @@ int run(const std::filesystem::path& folder, bool need_cuda, bool write) {
     std::printf("%s: %zu corners, processor %.2f ms, %s\n", name.c_str(), expected.size(), milliseconds,
                 as_stored ? "as stored" : "NOT AS STORED");
     if (cuda == nullptr) continue;
-    std::vector<rc_feature> features;
+    std::vector<hexodus_compute_feature> features;
     const bool done = compute(cuda, picture, features, milliseconds);
-    if (std::strcmp(rc_backend_name(cuda), "cuda") != 0) {
-      std::printf("%s: CUDA failed: %s\n", name.c_str(), rc_last_error(cuda));
+    if (std::strcmp(hexodus_compute_backend_name(cuda), "cuda") != 0) {
+      std::printf("%s: CUDA failed: %s\n", name.c_str(), hexodus_compute_last_error(cuda));
       good = false;
       continue;
     }
@@ -122,8 +124,8 @@ int run(const std::filesystem::path& folder, bool need_cuda, bool write) {
     good = good && same;
     std::printf("%s: CUDA %.2f ms, %s\n", name.c_str(), milliseconds, same ? "the same" : "DIFFERENT");
   }
-  rc_close(cuda);
-  rc_close(cpu);
+  hexodus_compute_close(cuda);
+  hexodus_compute_close(cpu);
   return good ? 0 : 1;
 }
 

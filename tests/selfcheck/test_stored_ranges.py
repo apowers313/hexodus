@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from tests.selfcheck.test_check import run, wrong
 
-from rospider_os import robotfile, settings
-from rospider_os.selfcheck import Check
-from rospider_os.settings import found
-from rospider_os.sim import Simulation
+from hexodus_robot import robotfile, settings
+from hexodus_robot.selfcheck import Check
+from hexodus_robot.settings import found
+from hexodus_robot.sim import Simulation
 
 pytestmark = pytest.mark.slow
 
@@ -98,7 +98,7 @@ def test_one_joint_from_a_terminal_goes_no_farther_than_it_is_told_and_stores_no
     """The first trials on a robot: so few degrees past its drawn end that it may not meet its own metal."""
     with Simulation(programs={"guard", "motion"}) as robot:
         before = (robot.folder / "var/web/calibration.toml").read_bytes()
-        command = [sys.executable, "-m", "rospider_os.selfcheck", "--touches", "1", "--past", "1", "--joints"]
+        command = [sys.executable, "-m", "hexodus_robot.selfcheck", "--touches", "1", "--past", "1", "--joints"]
         wrong = subprocess.run([*command, "knee"], env=robot.env, capture_output=True, text=True, check=False)
         assert wrong.returncode == 1
         assert "no joint knee" in wrong.stderr

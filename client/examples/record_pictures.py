@@ -1,6 +1,6 @@
 """Fifty sets of color and depth in the folder "recording". It moves nothing.
 
-`rospider-camera --source recorded --path recording` plays them again and again, as if a camera sent them."""
+`hexodus-camera --source recorded --path recording` plays them again and again, as if a camera sent them."""
 
 import json
 from pathlib import Path

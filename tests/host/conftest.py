@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from rospider_host.files import Place
+from hexodus_host.files import Place
 
 TREE = Path(__file__).parents[2]
 STAND_IN = Path(__file__).with_name("gh")
@@ -64,7 +64,7 @@ class Computer:
         own = [self.place.run / name for name in ("guard", "settings", "web", "sensors/lidar")]
         for folder in (*own, self.place.host_run, self.place.host_var, self.place.host_etc):
             folder.mkdir(parents=True)
-        shutil.copytree(TREE / "host/files/usr/lib/rospider-host", self.place.lib)
+        shutil.copytree(TREE / "host/files/usr/lib/hexodus-host", self.place.lib)
         shutil.copy(STAND_IN, self.place.lib / "gh")
         (self.place.host_etc / "host.json").write_text(json.dumps({"board": "test-board", "owner": "owner"}))
         self.listeners: list[socket.socket] = []

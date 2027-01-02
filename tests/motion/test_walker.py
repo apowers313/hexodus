@@ -9,12 +9,12 @@ import numpy as np
 import pytest
 from tests.robots.floor import DT, ROBOT, Floor, Lidar, Place, went
 
+from hexodus_robot.lidar.turns import Scan
+from hexodus_robot.motion import MotionSettings, Until, legged, way
+from hexodus_robot.motion.heading import LOST
+from hexodus_robot.motion.order import MORE, MORE_METERS, Order
+from hexodus_robot.motion.walker import Walker
 from patience import until
-from rospider_os.lidar.turns import Scan
-from rospider_os.motion import MotionSettings, Until, legged, way
-from rospider_os.motion.heading import LOST
-from rospider_os.motion.order import MORE, MORE_METERS, Order
-from rospider_os.motion.walker import Walker
 
 Velocity = tuple[float, float, float]
 REST = 20  # rounds: long enough to learn what the motion sensor shows at rest

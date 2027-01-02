@@ -13,10 +13,10 @@ import numpy as np
 import pytest
 from parts import without
 
-from rospider_os.motion import LastPlan, Observation, Plan, Wish, legged
-from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
-from rospider_os.motion.limb import Limb
-from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
+from hexodus_robot.motion import LastPlan, Observation, Plan, Wish, legged
+from hexodus_robot.motion.geometry import Legs, from_body, pose_over, tilt
+from hexodus_robot.motion.limb import Limb
+from hexodus_robot.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
 DT = ROBOT.round_seconds

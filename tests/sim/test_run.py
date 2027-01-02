@@ -16,11 +16,11 @@ from PIL import Image
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import SensorItem, SensorRequest
 from hexodus.wire.sensors import SensorReader
+from hexodus_robot.robotfile import load_robot
+from hexodus_robot.sim import Simulation, SimulationFailed
+from hexodus_robot.sim.run import Program, hold_port
+from hexodus_robot.web.door import Door, network_listener
 from patience import HANG, happens, until
-from rospider_os.robotfile import load_robot
-from rospider_os.sim import Simulation, SimulationFailed
-from rospider_os.sim.run import Program, hold_port
-from rospider_os.web.door import Door, network_listener
 
 SMALL = Path(__file__).parents[1] / "robots/small/robot.toml"
 
@@ -51,7 +51,7 @@ def _ask(socket: Path, **want: str) -> tuple[SensorItem, list[bytes]]:
 def test_sensors_arrive_through_their_programs(compiled: bool) -> None:
     robot = Simulation(programs={"lidar", "camera"})
     if not compiled:  # as in a package from pip
-        command = [sys.executable, "-m", "rospider_os.sim.pictures"]
+        command = [sys.executable, "-m", "hexodus_robot.sim.pictures"]
         robot.programs["camera"] = Program("camera", command, robot.env, robot.logs / "camera.log")
     with robot:
         item, data = _ask(robot.run / "sensors/lidar/lidar.sock", scan="raw")

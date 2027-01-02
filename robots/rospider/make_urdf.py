@@ -1,7 +1,7 @@
 """Draws robots/rospider/robot.urdf from robot.toml and from what make_model.py knows about the look of the robot.
 
     tools/dev python robots/rospider/make_urdf.py
-    tools/dev python -m rospider_os.robotfile compile robots/rospider/robot.toml  # the guard has the shapes from there
+    tools/dev python -m hexodus_robot.robotfile compile robots/rospider/robot.toml  # the guard gets its shapes there
 
 Joints, limits and leg lengths come from robot.toml. The boxes are not written down: each link of the model is cut where
 CUTS says, and round what lies between two cuts goes the smallest box. So no part sticks out of them, whatever changes
@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 
 import make_model
 
-from rospider_os.robotfile import RobotFile, load
+from hexodus_robot.robotfile import RobotFile, load
 
 HERE = Path(__file__).parent
 EFFORT = 1.5  # Nm; what the servos really give is not known

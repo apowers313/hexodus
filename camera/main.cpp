@@ -1,4 +1,4 @@
-// rospider-camera: hands out color, gray and depth pictures and what is computed from them (sections 7.4 and 11.6).
+// hexodus-camera: hands out color, gray and depth pictures and what is computed from them (sections 7.4 and 11.6).
 #include <sys/signalfd.h>
 #include <unistd.h>
 
@@ -24,9 +24,9 @@ namespace {
 using namespace hexodus::camera;
 
 constexpr const char* kUsage =
-    "Usage: rospider-camera --source aurora930|recorded|simulated --robot FILE --settings FILE --run FOLDER\n"
+    "Usage: hexodus-camera --source aurora930|recorded|simulated --robot FILE --settings FILE --run FOLDER\n"
     "                       [--path FOLDER]   the recording; the socket of the simulator; for aurora930 where the\n"
-    "                                         camera library lies (default: /opt/rospider/camera)\n";
+    "                                         camera library lies (default: /opt/hexodus/camera)\n";
 
 struct WrongUse : std::runtime_error {
   using std::runtime_error::runtime_error;
@@ -52,7 +52,7 @@ MakeSource choose_source(const std::map<std::string, std::string>& options) {
   const std::string& name = options.at("--source");
   const auto path = options.find("--path");
   if (name == "aurora930") {
-    return [folder = path != options.end() ? path->second : "/opt/rospider/camera"] { return open_aurora930(folder); };
+    return [folder = path != options.end() ? path->second : "/opt/hexodus/camera"] { return open_aurora930(folder); };
   }
   if (name != "recorded" && name != "simulated") throw WrongUse("There is no source " + name);
   if (path == options.end()) throw WrongUse("--source " + name + " needs --path");
@@ -117,7 +117,7 @@ int run(int argc, char** argv) {
   if (on) capture.emplace(make_source, watch);
   Server server(folder + "/" + camera.at("socket").get<std::string>(), camera.at("frame").get<std::string>(),
                 camera.at("kinds").get<std::vector<std::string>>(), on ? &*capture : nullptr, features);
-  (void)std::fprintf(stderr, "rospider-camera %s: %s, %s\n", HEXODUS_VERSION, options.at("--source").c_str(),
+  (void)std::fprintf(stderr, "hexodus-camera %s: %s, %s\n", HEXODUS_VERSION, options.at("--source").c_str(),
                      on ? "waiting for readers" : "switched off in the settings");
   tell_systemd("READY=1");
   server.run(end);
@@ -131,10 +131,10 @@ int main(int argc, char** argv) {
   try {
     return run(argc, argv);
   } catch (const WrongUse& error) {
-    (void)std::fprintf(stderr, "rospider-camera: %s\n%s", error.what(), kUsage);
+    (void)std::fprintf(stderr, "hexodus-camera: %s\n%s", error.what(), kUsage);
     return 2;
   } catch (const std::exception& error) {
-    (void)std::fprintf(stderr, "rospider-camera: %s\n", error.what());
+    (void)std::fprintf(stderr, "hexodus-camera: %s\n", error.what());
     return 1;
   }
 }

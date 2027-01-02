@@ -1,6 +1,6 @@
 """Reading a message by the channel it came on: those of the safety program, of `live` and of the sensors.
 
-rospider_os.messages adds the channels that only our own programs use."""
+hexodus_robot.messages adds the channels that only our own programs use."""
 
 import contextlib
 import json

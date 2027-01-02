@@ -16,9 +16,9 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from hexodus.wire import clock
 from hexodus.wire.messages import parse
+from hexodus_robot.web import __main__, live, meters
+from hexodus_robot.web.connections import Who
 from patience import HANG
-from rospider_os.web import __main__, live, meters
-from rospider_os.web.connections import Who
 
 LEASE = "7f3a91"
 

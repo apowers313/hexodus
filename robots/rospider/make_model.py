@@ -23,7 +23,7 @@ from math import atan2, cos, hypot, pi, radians, sin
 from pathlib import Path
 from typing import TypedDict
 
-from rospider_os.robotfile import RobotFile, load
+from hexodus_robot.robotfile import RobotFile, load
 
 HERE = Path(__file__).parent
 

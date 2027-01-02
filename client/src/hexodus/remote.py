@@ -28,7 +28,7 @@ from hexodus.wire.connection import Connection
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.live import LiveHello
 
-LOCAL_SOCKET = "/run/rospider/web/api.sock"
+LOCAL_SOCKET = "/run/hexodus/web/api.sock"
 API = "/api/v1/"
 INTERFACE = "1"  # the major version this package speaks (section 15.3)
 SILENCE = 5.0  # seconds without any message: the robot sends 30 a second
@@ -66,7 +66,7 @@ def _this_computer(host: str) -> bool:
 
 def _trust() -> ssl.SSLContext:
     """Trusts the robot's certificate and nothing else."""
-    file = Path(os.environ.get("HEXODUS_CERTIFICATE") or Path.home() / ".config/rospider/certificate.pem")
+    file = Path(os.environ.get("HEXODUS_CERTIFICATE") or Path.home() / ".config/hexodus/certificate.pem")
     try:
         context = ssl.create_default_context(cafile=str(file))
     except (OSError, ssl.SSLError) as error:
@@ -82,7 +82,7 @@ def _trust() -> ssl.SSLContext:
 def find_key(given: str | None) -> str:
     if key := given or os.environ.get("HEXODUS_KEY"):
         return key.strip()
-    file = Path.home() / ".config/rospider/key"
+    file = Path.home() / ".config/hexodus/key"
     try:
         if file.stat().st_mode & 0o077:
             raise NotSignedIn(f"Others can read the key in {file}. Run: chmod 600 {file}")

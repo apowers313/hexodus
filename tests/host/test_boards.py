@@ -22,8 +22,8 @@ import pytest
 from tests.host.conftest import Computer
 from tests.host.test_releases import sign
 
+from hexodus_host.releases import Failed, Releases
 from patience import HANG
-from rospider_host.releases import Failed, Releases
 
 TREE = Path(__file__).parents[2]
 NANO = TREE / "boards/jetson-nano"
@@ -94,8 +94,8 @@ def test_the_board_check_passes_on_a_right_computer_with_the_page_on_or_off(
 
 def test_the_board_check_knows_every_account() -> None:
     check = load("tests/board/check.py")
-    found = dict(check.accounts((TREE / "host/files/usr/lib/sysusers.d/rospider.conf").read_text()))
-    assert found["rospider-guard"] == 870
+    found = dict(check.accounts((TREE / "host/files/usr/lib/sysusers.d/hexodus.conf").read_text()))
+    assert found["hexodus-guard"] == 870
     assert len(found) == 11
 
 
@@ -124,7 +124,7 @@ def test_both_systems_get_the_same_room() -> None:
 def test_the_partition_of_the_owners_data_takes_what_is_left_and_cannot_keep_the_robot_from_starting() -> None:
     assert not re.search("^SizeMax", (NANO / "card/repart.d/50-data.conf").read_text(), re.MULTILINE)
     lines = [line.split() for line in owners_data()]
-    assert [line[1] for line in lines] == ["/data", "/home", "/srv", "/var/lib/rospider/recordings"]
+    assert [line[1] for line in lines] == ["/data", "/home", "/srv", "/var/lib/hexodus/recordings"]
     for _, _, _, options, *_ in lines:
         assert {"nofail", "x-systemd.before=local-fs.target"} <= {*options.split(",")}
 
@@ -166,17 +166,17 @@ def test_the_python_packages_of_the_release_are_those_of_the_lock_file() -> None
 
 
 def test_the_robot_takes_the_list_that_a_build_makes(computer: Computer, tmp_path: Path) -> None:
-    release = tmp_path / "rospider-os-0.1.0-test-board.squashfs"
+    release = tmp_path / "hexodus-robot-0.1.0-test-board.squashfs"
     release.write_bytes(b"release")
     command = [sys.executable, str(TREE / "deploy/make_list.py"), "test-board", str(release)]
     environment = os.environ | {"SOURCE_DATE_EPOCH": "1798600000"}
-    listed, robot = tmp_path / "rospider-os-test-board.list", Releases(computer.place)
+    listed, robot = tmp_path / "hexodus-robot-test-board.list", Releases(computer.place)
     own = {"signed": False, "by": "somebody"}
     for repository in ([], ["apowers313/hexodus"]):
         made = subprocess.run([*command, *repository], env=environment, capture_output=True, check=True).stdout
         listed.write_bytes(made)
         sign(listed)
-        bundle = (tmp_path / "rospider-os-test-board.list.sigstore.json").read_bytes()
+        bundle = (tmp_path / "hexodus-robot-test-board.list.sigstore.json").read_bytes()
         if repository:
             found, origin = robot.check_list(made, bundle)
             assert (found["size"], origin["repository"]) == (len(b"release"), repository[0])
@@ -349,11 +349,11 @@ def test_of_nvidia_only_what_its_license_lets_us_pass_on_is_published_and_only_w
 
 def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
     look = NANO / "card/may-be-published"
-    (tmp_path / "etc/rospider-host/setup").mkdir(parents=True)
-    (tmp_path / "etc/ssh/rospider").mkdir(parents=True)
+    (tmp_path / "etc/hexodus-host/setup").mkdir(parents=True)
+    (tmp_path / "etc/ssh/hexodus").mkdir(parents=True)
     (tmp_path / "etc/shadow").write_text("root:*:20000::::::\nubuntu:!:20000::::::\n")
     (tmp_path / "etc/machine-id").write_text("uninitialized\n")
-    shutil.copy(TREE / "host/setup.toml", tmp_path / "etc/rospider-host/setup")
+    shutil.copy(TREE / "host/setup.toml", tmp_path / "etc/hexodus-host/setup")
     licenses = {"linux-nano": "GNU GENERAL PUBLIC LICENSE\nLicense For Customer Use of NVIDIA Software\n"}
     licenses["nvgpu-nano"] = "GNU GENERAL PUBLIC LICENSE\n"
     for package, text in licenses.items():
@@ -364,16 +364,16 @@ def test_what_must_not_be_published_is_found(tmp_path: Path) -> None:
     bad = {
         "etc/shadow": "root:*:1::::::\nubuntu::1::::::\n",
         "etc/machine-id": "0123\n",
-        "etc/rospider-host/setup/setup.toml": "sign_in_password = 'it'\n",
+        "etc/hexodus-host/setup/setup.toml": "sign_in_password = 'it'\n",
         "etc/ssh/ssh_host_ed25519_key": "key",
-        "etc/ssh/rospider/ubuntu": "key",
-        "etc/rospider/secrets/web/password": "hash",
-        "etc/netplan/60-rospider-wifi.yaml": "{}",
+        "etc/ssh/hexodus/ubuntu": "key",
+        "etc/hexodus/secrets/web/password": "hash",
+        "etc/netplan/60-hexodus-wifi.yaml": "{}",
         "home/ubuntu/.ssh/authorized_keys": "key",
         "opt/cuda/bin/nvcc": "nvcc",
         "usr/lib/firmware/gm20b/fecs.bin": "firmware",  # its license is missing
         "usr/lib/nvidia-l4t/libnvidia-rmapi-tegra.so.540.4.0": "not even with one",
-        "opt/rospider/compute/librospider_compute_cuda.so": "has a part of CUDA in it",
+        "opt/hexodus/compute/libhexodus_compute_cuda.so": "has a part of CUDA in it",
         "usr/lib/firmware/nvidia/tegra210/xusb.bin": "firmware",
         "usr/share/doc/linux-nano/copyright": "GNU GENERAL PUBLIC LICENSE\n",  # the one of NVIDIA is missing
     }
@@ -608,10 +608,10 @@ def card() -> Iterator[Path]:
     (TREE / "tmp").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TREE / "tmp") as name:
         folder = Path(name)
-        for part in ("tools", "rescue", "spare", "work/system/boot", "work/system/etc/rospider-host"):
+        for part in ("tools", "rescue", "spare", "work/system/boot", "work/system/etc/hexodus-host"):
             (folder / part).mkdir(parents=True)
         (folder / "spare/old").touch()
-        for file in ("boot/Image", "boot/start.dtb", "boot/cmdline", "etc/rospider-host/host.json"):
+        for file in ("boot/Image", "boot/start.dtb", "boot/cmdline", "etc/hexodus-host/host.json"):
             (folder / "work/system" / file).write_text("new")
         for tool, text in FAKE_CARD.items():
             (folder / "tools" / tool).write_text(f"#!/bin/sh\n{text}\n")
@@ -623,14 +623,14 @@ def put_on_spare(card: Path, change: str = "", words: str = "--unsigned") -> sub
     """In the sandbox, as if on the robot. Every tool that could write to a disk is a fake."""
     script = f"""set -e
         for at in /run /etc/ssh /var/lib; do mount -t tmpfs tmpfs $at; done
-        mkdir -p /run/rospider /etc/ssh/rospider /var/lib/rospider/recordings /var/lib/rospider-host
-        echo key > /etc/ssh/rospider/owner
-        echo zero > /var/lib/rospider/calibration.toml
+        mkdir -p /run/hexodus /etc/ssh/hexodus /var/lib/hexodus/recordings /var/lib/hexodus-host
+        echo key > /etc/ssh/hexodus/owner
+        echo zero > /var/lib/hexodus/calibration.toml
         export CARD=/src/{card.relative_to(TREE)}
         export NANO_WORK=$CARD/work PATH=$CARD/tools:$PATH
         {change}
         /src/boards/jetson-nano/card/put-on-spare {words}
-        test ! -d /run/rospider || test -e /run/rospider/host-update"""
+        test ! -d /run/hexodus || test -e /run/hexodus/host-update"""
     command = [TREE / "tools/sandbox/enter", "sh", "-c", script]
     return subprocess.run(command, capture_output=True, text=True)
 
@@ -643,13 +643,13 @@ def test_a_new_system_is_written_beside_the_good_one_and_tried_once(card: Path) 
     assert (card / "rescue/try").read_text() == "system-b\n"
     assert not (card / "spare/old").exists()
     assert (card / "spare/boot/Image").read_text() == "new"
-    assert (card / "spare/etc/ssh/rospider/owner").read_text() == "key\n"
-    assert (card / "spare/var/lib/rospider/calibration.toml").read_text() == "zero\n"
-    assert not (card / "spare/var/lib/rospider/recordings").exists()
+    assert (card / "spare/etc/ssh/hexodus/owner").read_text() == "key\n"
+    assert (card / "spare/var/lib/hexodus/calibration.toml").read_text() == "zero\n"
+    assert not (card / "spare/var/lib/hexodus/recordings").exists()
 
 
 def packed(card: Path) -> None:
-    """In place of the folder a packed system, and what rospider_host says of it."""
+    """In place of the folder a packed system, and what hexodus_host says of it."""
     (card / "work/system").rename(card / "packed")
     (card / "tools/python3").write_text("""#!/bin/sh
 echo "$PYTHONPATH $*" >> "$CARD/calls"
@@ -665,10 +665,10 @@ def test_a_packed_system_is_written_after_its_signature_was_checked_by_the_runni
     packed(card)
     done = put_on_spare(card, words="good.list")
     assert done.returncode == 0, done.stderr
-    asked = "/usr/lib/rospider-host -m rospider_host check-system good.list\n"
+    asked = "/usr/lib/hexodus-host -m hexodus_host check-system good.list\n"
     assert (card / "calls").read_text() == asked + "erased\n"
     assert (card / "spare/boot/Image").read_text() == "new"
-    assert json.loads((card / "spare/etc/rospider-host/system.json").read_text()) == {"version": "1.3.0"}
+    assert json.loads((card / "spare/etc/hexodus-host/system.json").read_text()) == {"version": "1.3.0"}
     assert (card / "packed/boot/Image").exists()
 
 
@@ -684,23 +684,23 @@ def test_a_system_that_was_refused_or_not_named_changes_nothing(card: Path, word
 
 def test_a_system_from_a_folder_says_who_made_it(card: Path) -> None:
     assert put_on_spare(card, "export SUDO_USER=somebody").returncode == 0
-    told = json.loads((card / "spare/etc/rospider-host/system.json").read_text())
+    told = json.loads((card / "spare/etc/hexodus-host/system.json").read_text())
     assert told == {"origin": {"signed": False, "by": f"somebody@{socket.gethostname()}"}}
 
 
 @pytest.mark.parametrize("built, noted", [("0.2.0", "good 0.2.0\nprevious 0.1.0\n"), ("0.1.0", "good 0.1.0\n")])
 def test_a_new_system_starts_the_release_it_was_built_with(card: Path, built: str, noted: str) -> None:
     """Not the one of the running system, which stays on the card as the previous one."""
-    ours = card / "work/system/var/lib/rospider-host"
+    ours = card / "work/system/var/lib/hexodus-host"
     (ours / "releases").mkdir(parents=True)
     (ours / "release").write_text(f"good {built}\n")
     (ours / f"releases/{built}.squashfs").write_text("new")
-    running = """mkdir /var/lib/rospider-host/releases
-        printf 'good 0.1.0\\nprevious 0.0.9\\n' > /var/lib/rospider-host/release
-        echo old > /var/lib/rospider-host/releases/0.1.0.squashfs"""
+    running = """mkdir /var/lib/hexodus-host/releases
+        printf 'good 0.1.0\\nprevious 0.0.9\\n' > /var/lib/hexodus-host/release
+        echo old > /var/lib/hexodus-host/releases/0.1.0.squashfs"""
     done = put_on_spare(card, running)
     assert done.returncode == 0, done.stderr
-    there = card / "spare/var/lib/rospider-host"
+    there = card / "spare/var/lib/hexodus-host"
     assert (there / "release").read_text() == noted
     assert (there / f"releases/{built}.squashfs").read_text() == "new"
     assert (there / "releases/0.1.0.squashfs").exists()
@@ -711,29 +711,29 @@ def test_a_new_system_starts_the_release_it_was_built_with(card: Path, built: st
     [("1.10.0", "1.9.0", "1.10.0"), ("1.9.0", "1.10.0", "1.10.0"), ("1.9.0", "", "1.9.0"), ("", "1.9.0", "1.9.0")],
 )
 def test_a_new_system_does_not_forget_the_highest_release(card: Path, here: str, built: str, kept: str) -> None:
-    ours = card / "work/system/var/lib/rospider-host"
+    ours = card / "work/system/var/lib/hexodus-host"
     ours.mkdir(parents=True)
     (ours / "release").write_text("good 1.8.0-own.3f2a91c0\n" + (f"highest {built}\n" if built else ""))
     line = f"highest {here}\\n" if here else ""
-    done = put_on_spare(card, f"printf 'good 1.7.0\\n{line}' > /var/lib/rospider-host/release")
+    done = put_on_spare(card, f"printf 'good 1.7.0\\n{line}' > /var/lib/hexodus-host/release")
     assert done.returncode == 0, done.stderr
-    text = (card / "spare/var/lib/rospider-host/release").read_text()
+    text = (card / "spare/var/lib/hexodus-host/release").read_text()
     assert text == f"good 1.8.0-own.3f2a91c0\nprevious 1.7.0\nhighest {kept}\n"
 
 
 def test_a_new_system_without_a_release_keeps_the_running_one(card: Path) -> None:
-    done = put_on_spare(card, "echo good 0.1.0 > /var/lib/rospider-host/release")
+    done = put_on_spare(card, "echo good 0.1.0 > /var/lib/hexodus-host/release")
     assert done.returncode == 0, done.stderr
-    assert (card / "spare/var/lib/rospider-host/release").read_text() == "good 0.1.0\n"
+    assert (card / "spare/var/lib/hexodus-host/release").read_text() == "good 0.1.0\n"
 
 
 def test_a_system_from_before_the_host_services_can_be_replaced(card: Path) -> None:
-    done = put_on_spare(card, "rmdir /run/rospider")
+    done = put_on_spare(card, "rmdir /run/hexodus")
     assert done.returncode == 0, done.stderr
 
 
 def test_nothing_is_written_when_nobody_could_log_in(card: Path) -> None:
-    done = put_on_spare(card, ": > /etc/ssh/rospider/owner")
+    done = put_on_spare(card, ": > /etc/ssh/hexodus/owner")
     assert done.returncode == 1
     assert "Nothing was changed: there is no SSH key" in done.stderr
     assert not (card / "calls").exists()
@@ -781,18 +781,18 @@ def test_there_must_be_room_for_what_is_carried_over_too(card: Path) -> None:
     (card / "tools/blockdev").write_text("#!/bin/sh\necho 1050000000\n")
     assert put_on_spare(card).returncode == 0
     for folder in ("mine", "recordings/media"):
-        done = put_on_spare(card, f"cd /var/lib/rospider; mkdir -p {folder}; head -c 60M /dev/zero > {folder}/large")
+        done = put_on_spare(card, f"cd /var/lib/hexodus; mkdir -p {folder}; head -c 60M /dev/zero > {folder}/large")
         assert done.returncode == 1 and "is too small" in done.stderr and "under Media" in done.stderr
-    assert put_on_spare(card, "head -c 60M /dev/zero > /var/lib/rospider/recordings/large.mcap").returncode == 0
+    assert put_on_spare(card, "head -c 60M /dev/zero > /var/lib/hexodus/recordings/large.mcap").returncode == 0
 
 
 def test_pictures_and_videos_go_with_the_robot_and_recordings_stay(card: Path) -> None:
     done = put_on_spare(
         card,
-        "cd /var/lib/rospider/recordings; mkdir media; echo scan > 000001.mcap; echo picture > media/picture.jpg",
+        "cd /var/lib/hexodus/recordings; mkdir media; echo scan > 000001.mcap; echo picture > media/picture.jpg",
     )
     assert done.returncode == 0, done.stderr
-    kept = card / "spare/var/lib/rospider/recordings"
+    kept = card / "spare/var/lib/hexodus/recordings"
     assert [p.name for p in kept.iterdir()] == ["media"]
     assert (kept / "media/picture.jpg").read_text() == "picture\n"
 
@@ -808,14 +808,14 @@ def test_what_lies_on_the_partition_of_the_owner_is_left_alone(card: Path) -> No
     (card / "work/system/etc/fstab").write_text("\n".join(["/dev/root / ext4", *owners_data(), ""]))
     done = put_on_spare(card, OWNERS)
     assert done.returncode == 0, done.stderr
-    assert not (card / "spare/var/lib/rospider/recordings").exists() and not (card / "spare/srv/mine.py").exists()
+    assert not (card / "spare/var/lib/hexodus/recordings").exists() and not (card / "spare/srv/mine.py").exists()
     assert (card / "spare/etc/fstab").read_text().splitlines()[1:] == owners_data()
     assert "recordings" not in done.stdout and "mine.py" not in done.stdout
 
 
 OWNERS = """for at in /srv /usr/local; do /usr/bin/mount -t tmpfs tmpfs $at; done
-    echo robot > /srv/mine.py; echo tool > /usr/local/my-tool; mkdir /var/lib/rospider/recordings/media
-    echo scan > /var/lib/rospider/recordings/000001.mcap"""
+    echo robot > /srv/mine.py; echo tool > /usr/local/my-tool; mkdir /var/lib/hexodus/recordings/media
+    echo scan > /var/lib/hexodus/recordings/000001.mcap"""
 
 
 OWN_ETC = """/usr/bin/mount -t tmpfs tmpfs /mnt; cp -a /etc /mnt; /usr/bin/mount --bind /mnt/etc /etc
@@ -848,7 +848,7 @@ def test_before_anything_is_written_it_says_what_will_not_be_carried_over(card: 
     told, _, _ = done.stdout.partition("ERASED")
     assert "ERASED" in done.stdout
     for what in (
-        "/var/lib/rospider/recordings",
+        "/var/lib/hexodus/recordings",
         "cowsay",
         "/usr/local/my-tool",
         "/root/notes.txt",

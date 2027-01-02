@@ -18,9 +18,9 @@ from hexodus.wire import clock
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import SensorRequest
 from hexodus.wire.sensors import Answer, SensorReader
+from hexodus_robot import settings
+from hexodus_robot.lidar.turns import checksum
 from patience import HANG, happens
-from rospider_os import settings
-from rospider_os.lidar.turns import checksum
 
 SCAN = SensorRequest(want={"scan": "raw"}, wait_ms=3000)
 
@@ -36,7 +36,7 @@ def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @contextlib.asynccontextmanager
 async def program(port: Path) -> AsyncGenerator[asyncio.subprocess.Process]:
-    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "rospider_os.lidar", "--port", str(port))
+    process = await asyncio.create_subprocess_exec(sys.executable, "-m", "hexodus_robot.lidar", "--port", str(port))
     try:
         yield process
     finally:

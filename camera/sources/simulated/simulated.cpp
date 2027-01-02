@@ -1,4 +1,4 @@
-// Reads the sets of the simulator from camera-sim.sock; the format is in src/rospider_os/sim/README.md.
+// Reads the sets of the simulator from camera-sim.sock; the format is in src/hexodus_robot/sim/README.md.
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>

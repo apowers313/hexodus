@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 from test_first_contact import JOINED, ROBOT, ROBOT_JSON, Person
 
+from hexodus_robot import robotfile
+from hexodus_robot.sim.hardware import Hardware
 from patience import until
-from rospider_os import robotfile
-from rospider_os.sim.hardware import Hardware
 
 # The script with shorter waits, and with movements as short as the simulated board accepts them from the guard.
 QUICK = f"""
@@ -75,7 +75,7 @@ def test_all_good(begin: Callable[..., Person], hardware: Hardware) -> None:
     person.go()  # the arm goes limp: this is always asked
     assert person.ends() == 0
     assert "All good." in person.text
-    assert "systemctl start rospider.target" in person.text
+    assert "systemctl start hexodus.target" in person.text
     assert holding(hardware) == []
     found = results(person)
     assert found["wrong"] == []

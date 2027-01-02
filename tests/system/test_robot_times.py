@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 from hexodus import Robot
-from rospider_os import paths
-from rospider_os.sim import Simulation
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
 
 
 def _load(path: str) -> ModuleType:
@@ -95,7 +95,7 @@ def test_both_measure_the_simulated_robot(monkeypatch: pytest.MonkeyPatch) -> No
 
         def ask(*words: str) -> str:
             if "kill" in words:
-                robot.kill(words[-1].removeprefix("rospider-").removesuffix(".service"))
+                robot.kill(words[-1].removeprefix("hexodus-").removesuffix(".service"))
             return "active"
 
         monkeypatch.setattr(check, "ask", ask)

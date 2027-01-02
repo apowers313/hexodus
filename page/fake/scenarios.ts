@@ -127,7 +127,7 @@ export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
   mistake: ({ robot }) => {
     robot.mistakes = [
       {
-        file: '/etc/rospider/robot.toml',
+        file: '/etc/hexodus/robot.toml',
         line: 12,
         path: 'speed.x',
         reason: '0.3 is larger than this robot allows',

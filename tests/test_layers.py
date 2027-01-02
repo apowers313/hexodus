@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
-SOURCE = TREE / "src/rospider_os"
+SOURCE = TREE / "src/hexodus_robot"
 BASE = {"files", "messages", "meters", "paths", "robotfile", "settings", "tomlfile", "transport"}
-# What each part may import of rospider_os besides itself. Every one may use the library.
+# What each part may import of hexodus_robot besides itself. Every one may use the library.
 ALLOWED: dict[str, set[str]] = {
     "files": set(),
     "paths": set(),
@@ -57,7 +57,7 @@ FILES = sorted(p for p in SOURCE.rglob("*.py") if p != SOURCE / "__init__.py")
 @pytest.mark.parametrize("path", FILES, ids=lambda p: str(p.relative_to(SOURCE)))
 def test_imports(path: Path) -> None:
     part, imports = _part(path), _imports(path)
-    ours = {name.split(".")[1] for name in imports if name.startswith("rospider_os.")}
+    ours = {name.split(".")[1] for name in imports if name.startswith("hexodus_robot.")}
     assert ours <= ALLOWED[part] | {part, "__version__"}
     for library, homes in HOMES.items():
         if any(name.split(".")[0] == library for name in imports):
@@ -69,7 +69,7 @@ LIBRARY = sorted((TREE / "client/src/hexodus").rglob("*.py"))
 
 @pytest.mark.parametrize("path", LIBRARY, ids=lambda p: str(p.relative_to(TREE / "client/src")))
 def test_the_library_knows_nothing_of_our_programs(path: Path) -> None:
-    assert not {name for name in _imports(path) if name.split(".")[0] == "rospider_os"}
+    assert not {name for name in _imports(path) if name.split(".")[0] == "hexodus_robot"}
 
 
 @pytest.mark.parametrize("path", FILES + LIBRARY, ids=lambda p: str(p.relative_to(TREE)))
@@ -95,19 +95,19 @@ def test_includes() -> None:
 # Our programs that open a Unix socket by themselves, and whose. None but the two with a loop of their own may open one
 # of the safety program: what a client must keep to stands once, in the library's Connection.
 OPENS = {
-    "src/rospider_os/motion/__main__.py": "safety program: it must not wait for an event loop",
-    "src/rospider_os/sim/run.py": "safety program: the judge of the simulator, which is no client to be protected",
-    "src/rospider_os/recorder/media.py": "its own",
-    "src/rospider_os/replay/player.py": "its own, in place of the safety program",
-    "src/rospider_os/sim/camera.py": "its own",
-    "src/rospider_os/sim/host.py": "safety program: in place of the host's update service",
-    "src/rospider_os/sim/pictures.py": "simulator",
-    "src/rospider_os/transport/notify.py": "systemd",
-    "src/rospider_os/transport/servers.py": "its own",
-    "src/rospider_os/web/door.py": "its own",
-    "src/rospider_os/web/first_setup.py": "network service of the host",
-    "src/rospider_os/web/media.py": "recorder",
-    "src/rospider_os/web/updates.py": "update service of the host",
+    "src/hexodus_robot/motion/__main__.py": "safety program: it must not wait for an event loop",
+    "src/hexodus_robot/sim/run.py": "safety program: the judge of the simulator, which is no client to be protected",
+    "src/hexodus_robot/recorder/media.py": "its own",
+    "src/hexodus_robot/replay/player.py": "its own, in place of the safety program",
+    "src/hexodus_robot/sim/camera.py": "its own",
+    "src/hexodus_robot/sim/host.py": "safety program: in place of the host's update service",
+    "src/hexodus_robot/sim/pictures.py": "simulator",
+    "src/hexodus_robot/transport/notify.py": "systemd",
+    "src/hexodus_robot/transport/servers.py": "its own",
+    "src/hexodus_robot/web/door.py": "its own",
+    "src/hexodus_robot/web/first_setup.py": "network service of the host",
+    "src/hexodus_robot/web/media.py": "recorder",
+    "src/hexodus_robot/web/updates.py": "update service of the host",
 }
 OPENING = re.compile(
     r"\bAF_UNIX\b|\b(open|create)_unix_connection\b|\bBlockingLines\b|\bLines\b|\bwire import .*\blines\b"

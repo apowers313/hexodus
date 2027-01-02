@@ -21,11 +21,11 @@ from hexodus.order import Pose, seen_from
 from hexodus.wire import clock
 from hexodus.wire.lines import BlockingLines
 from hexodus.wire.messages.sensors import Column, Form, Lens, Part
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.host import Host
+from hexodus_robot.transport import SensorServer
 from patience import pause
-from rospider_os import paths
-from rospider_os.sim import Simulation
-from rospider_os.sim.host import Host
-from rospider_os.transport import SensorServer
 
 WIDTH, HEIGHT = 640, 400
 LENS = Lens(fx=450.0, fy=451.0, cx=320.0, cy=200.0, distortion=[0.1, 0.0, 0.0, 0.0, 0.0])

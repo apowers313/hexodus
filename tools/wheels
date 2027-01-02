@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/wheels: makes the two Python packages for a laptop in dist/: rospider-os with the guard and the page, and
+# tools/wheels: makes the two Python packages for a laptop in dist/: hexodus-robot with the guard and the page, and
 # hexodus. Needs tools/setup, a C++20 compiler and Node.js.
 set -eu
 cd "$(dirname "$0")/.."

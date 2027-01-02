@@ -1,0 +1,26 @@
+[Unit]
+Description=Robot: tools for one connection of the assistant
+PartOf=hexodus.target
+After=hexodus-guard.service
+
+[Service]
+Type=exec
+ExecStart=/bin/sh -c 'HEXODUS_KEY=$$(cat /etc/hexodus/secrets/mcp/assistant-key) || exit 1; export HEXODUS_KEY; exec /opt/hexodus/venv/bin/python -m hexodus_robot.mcp'
+User=hexodus-mcp
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+Restart=no
+MemoryMax=128M
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+BindReadOnlyPaths=/etc/hexodus
+PrivateTmp=yes
+ProtectSystem=strict
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

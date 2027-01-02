@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 from mcap.reader import make_reader
 
-from rospider_os.messages.http import LEAST_FREE
-from rospider_os.paths import TREE
-from rospider_os.recorder import store as module
-from rospider_os.recorder.store import Item, Store
+from hexodus_robot.messages.http import LEAST_FREE
+from hexodus_robot.paths import TREE
+from hexodus_robot.recorder import store as module
+from hexodus_robot.recorder.store import Item, Store
 
 SCHEMAS = {t: (t, b'{"type":"object"}') for t in ("/hello", "/state", "/event")}
 
@@ -105,7 +105,7 @@ def test_the_reader_of_the_how_to(tmp_path: Path, make: Make, clock: Clock) -> N
     [path] = ring(tmp_path)
     with path.open("rb") as file:
         found = {m.name: m.metadata for m in make_reader(file).iter_metadata()}
-    assert found["rospider"] == {"format": "1"}
+    assert found["hexodus"] == {"format": "1"}
     assert float(found["clock"]["offset"]) == clock.day
     text = (TREE / "docs/how-to/recordings.md").read_text(encoding="ascii")
     program = text.split("```python\n")[1].split("```")[0]

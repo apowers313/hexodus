@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from rospider_os import __version__, files, paths, robotfile, settings
-from rospider_os.paths import TREE
-from rospider_os.settings import FileRefused, __main__, found, reference
-from rospider_os.settings.chimes import WrongChime
-from rospider_os.settings.found import Change
-from rospider_os.settings.model import BoardFile
+from hexodus_robot import __version__, files, paths, robotfile, settings
+from hexodus_robot.paths import TREE
+from hexodus_robot.settings import FileRefused, __main__, found, reference
+from hexodus_robot.settings.chimes import WrongChime
+from hexodus_robot.settings.found import Change
+from hexodus_robot.settings.model import BoardFile
 
 OWNER = """\
 format = 1
@@ -238,7 +238,7 @@ def test_a_damaged_calibration_does_not_keep_the_robot_from_moving(left: bytes) 
 WRITER = """
 import sys
 from pathlib import Path
-from rospider_os import files
+from hexodus_robot import files
 print("ready", flush=True)
 sys.stdin.readline()
 for _ in range(100):
@@ -369,7 +369,7 @@ def test_rows_for_the_page() -> None:
 
 
 def test_reference_page_is_current() -> None:
-    """If this fails: tools/dev python -m rospider_os.settings reference > docs/reference/settings.md"""
+    """If this fails: tools/dev python -m hexodus_robot.settings reference > docs/reference/settings.md"""
     assert (TREE / "docs/reference/settings.md").read_text(encoding="utf-8") == reference.markdown()
     assert all(s.text for s in reference.settings())
 

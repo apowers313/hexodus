@@ -11,11 +11,11 @@ import joint_ends as e
 import pytest
 from test_first_contact import JOINED, ROBOT, ROBOT_JSON, Person
 
+from hexodus_robot import robotfile
+from hexodus_robot.sim import hardware as simulated
+from hexodus_robot.sim.body import COUNT, Body
+from hexodus_robot.sim.hardware import Hardware
 from patience import until
-from rospider_os import robotfile
-from rospider_os.sim import hardware as simulated
-from rospider_os.sim.body import COUNT, Body
-from rospider_os.sim.hardware import Hardware
 
 QUICK = f"""
 import sys

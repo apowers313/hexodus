@@ -25,7 +25,7 @@ def notes(version: str) -> str:
 
 def main(board: str, file: Path, repository: str = "", name: str = "") -> None:
     project = tomllib.loads((TREE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    host = re.search(r"^HOST = (\d+)", (TREE / "host/rospider_host/__init__.py").read_text(), re.M)
+    host = re.search(r"^HOST = (\d+)", (TREE / "host/hexodus_host/__init__.py").read_text(), re.M)
     assert host
     with file.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()

@@ -16,9 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, "/src/host")
 sys.path.insert(0, "/src/client/tests")
+from hexodus_host import network
+from hexodus_host.setup import PAGE_RULES
 from patience import HANG
-from rospider_host import network
-from rospider_host.setup import PAGE_RULES
 
 
 def sh(command: str, give: str = "", keep: tuple[int, ...] = ()) -> str:
@@ -81,7 +81,7 @@ def main() -> None:
     robot = os.open("/proc/self/ns/net", os.O_RDONLY)
     sh("mount -t sysfs -o ro sys /sys && ip link set lo up && ip link add wlan0 type veth peer name other")
     sh(f"ip link set other netns /proc/self/fd/{computer}", keep=(computer,))
-    sh("nft -f /src/host/files/etc/rospider-host/firewall.nft && nft -f -", give=PAGE_RULES)
+    sh("nft -f /src/host/files/etc/hexodus-host/firewall.nft && nft -f -", give=PAGE_RULES)
     sh("nft -f -", give=network.OWN_RULES % (("wlan0",) * 4))
     Path("/run/systemd/network/05-own.network").write_text(network.OWN_NETWORK % "wlan0")
     with Path("/run/test/log").open("w") as log:

@@ -8,10 +8,10 @@ import pytest
 from mcap.reader import make_reader
 
 from hexodus.wire.lines import BlockingLines
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.lidar import NEAREST
 from patience import HANG, pause, until
-from rospider_os import paths
-from rospider_os.sim import Simulation
-from rospider_os.sim.lidar import NEAREST
 
 
 def _built() -> bool:

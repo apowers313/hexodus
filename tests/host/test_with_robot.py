@@ -11,11 +11,11 @@ from tests.host.conftest import Computer
 from tests.host.test_releases import add, make_release, result
 
 from hexodus.wire.lines import BlockingLines
+from hexodus_host import trial, update
+from hexodus_host.files import read_json
+from hexodus_robot import __version__, paths
+from hexodus_robot.sim import Simulation
 from patience import HANG, until
-from rospider_host import trial, update
-from rospider_host.files import read_json
-from rospider_os import __version__, paths
-from rospider_os.sim import Simulation
 
 
 def _built() -> bool:

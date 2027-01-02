@@ -33,7 +33,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from rospider_os.web.access import password_fits
+from hexodus_robot.web.access import password_fits
 
 TREE = Path(__file__).parents[2]
 WORK = TREE / "build/power"

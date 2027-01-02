@@ -13,7 +13,7 @@ const { every, walks } = JSON.parse(readFileSync(new URL('../../tests/walks.json
 };
 const stand = Object.assign({}, ...file.pose_list.stand.map((s) => s.joints)) as Record<string, number>;
 
-it.each(walks)('walks $name as src/rospider_os/motion/legged.py does', ({ parts, rows }) => {
+it.each(walks)('walks $name as src/hexodus_robot/motion/legged.py does', ({ parts, rows }) => {
   const gait = new Gait(file);
   const height = gait.reset(file.leg.flatMap((leg) => leg.joints.map((j) => stand[j] ?? 0)));
   let round = 0;

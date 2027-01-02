@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from tests.robots.drawn import Drawn
 
-from rospider_os.motion.geometry import Array, Legs
-from rospider_os.motion.rules import Broken, Rules, Touch
-from rospider_os.paths import TREE
-from rospider_os.robotfile import describe, load_robot
+from hexodus_robot.motion.geometry import Array, Legs
+from hexodus_robot.motion.rules import Broken, Rules, Touch
+from hexodus_robot.paths import TREE
+from hexodus_robot.robotfile import describe, load_robot
 
 EXAMPLES: dict[str, list[dict[str, Any]]] = json.loads((TREE / "tests/both_sides.json").read_text(encoding="ascii"))
 FILE = load_robot("rospider")

@@ -18,8 +18,8 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
 from hexodus.wire.lines import BlockingLines
+from hexodus_robot.sim import Simulation
 from patience import HANG, ROUND, pause, until
-from rospider_os.sim import Simulation
 
 WALK = {"velocity": [0.1, 0.0, 0.0]}
 MOVED = 0.012  # radians, almost 3 counts: what a joint may turn and still counts as at rest (Q6)
@@ -28,7 +28,7 @@ COMMANDS = {"take", "arm", "stand", "wish", "keep", "lie_down", "clear_stop", "m
 
 def by_hand(robot: Simulation, pose: dict[str, float]) -> None:
     """Somebody turns limp joints and lets go. With physics they may sink from there."""
-    from rospider_os.sim.world import World  # needs MuJoCo, which the rest does without
+    from hexodus_robot.sim.world import World  # needs MuJoCo, which the rest does without
 
     body = robot.hardware.body
     with robot.hardware.lock:

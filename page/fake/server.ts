@@ -46,7 +46,7 @@ const TYPES: Record<string, string> = {
 /** The rules for the browser that the real robot sends: nothing from outside, nothing written into the page itself. */
 const RULES = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'";
 
-/** as src/rospider_os/web/access.py says it */
+/** as src/hexodus_robot/web/access.py says it */
 const SIGNED_OUT =
   "You are signed out, but the robot couldn't save that: its SD card may be full or damaged. After its next start, a copy " +
   "of this browser's cookie works again. Once the card works, change the password: that signs out every browser.";
@@ -855,7 +855,7 @@ export class FakeServer {
     return undefined;
   }
   private settings(): SettingsReport {
-    const file = '/etc/rospider/robot.toml';
+    const file = '/etc/hexodus/robot.toml';
     return {
       mistakes: this.robot.mistakes,
       ignored: [],
@@ -906,10 +906,10 @@ export class FakeServer {
     const board = this.robot.status !== 'not_known';
     const unknown = ['supply', 'joints', 'tilt', 'battery'];
     const wrote: [LogLine['part'], string, LogLine['result']?][] = [
-      ['system', 'The setup file was applied.'], ['system', 'Finished rospider-settings.service - Robot: check and join the settings.'],
+      ['system', 'The setup file was applied.'], ['system', 'Finished hexodus-settings.service - Robot: check and join the settings.'],
       ['safety', board ? 'the control board answers' : 'the control board is silent; its port is opened again, once'],
-      ['camera', 'rospider-camera 0.1.3: aurora930, waiting for readers'], ['lidar', 'lidar: /dev/rospider/lidar is open'],
-      ['recorder', 'recorder: Recording goes on'], ['walking', 'motion: Connected to the guard'], ['website', 'Ready: /run/rospider/web/api.sock'],
+      ['camera', 'hexodus-camera 0.1.3: aurora930, waiting for readers'], ['lidar', 'lidar: /dev/hexodus/lidar is open'],
+      ['recorder', 'recorder: Recording goes on'], ['walking', 'motion: Connected to the guard'], ['website', 'Ready: /run/hexodus/web/api.sock'],
       ['website', 'Connected to the guard'],
       ...this.check().items.map((i): [LogLine['part'], string, LogLine['result']] =>
         board || !unknown.concat('board').includes(i.name) ? ['system', `${i.title}: ${i.text}`, i.ok ? 'ok' : 'wrong']

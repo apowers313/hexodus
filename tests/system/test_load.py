@@ -27,10 +27,10 @@ from tests.web.fakes import until
 from tests.web.test_with_guard import Client
 from websockets.asyncio.client import connect
 
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.world import World
 from patience import HANG, pause
-from rospider_os import paths
-from rospider_os.sim import Simulation
-from rospider_os.sim.world import World
 
 HERE = Path(__file__).parent
 MIB = 1 << 20
@@ -301,7 +301,7 @@ def test_without_a_viewer_no_picture_is_made() -> None:
 @pytest.mark.slow
 def test_an_assistant_stays_below_its_ceiling() -> None:
     with Simulation() as robot:
-        command = [sys.executable, "-m", "rospider_os.mcp"]
+        command = [sys.executable, "-m", "hexodus_robot.mcp"]
         with subprocess.Popen(
             command, env=robot.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         ) as session:

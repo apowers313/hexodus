@@ -11,16 +11,18 @@
 
 #include "hexodus_compute.h"
 
-static_assert(sizeof(rc_feature) == 40);
+static_assert(sizeof(hexodus_compute_feature) == 40);
 
 namespace {
 
 struct Context {
-  explicit Context(rc_backend wanted) { REQUIRE(rc_open(wanted, &get) == RC_OK); }
-  ~Context() { rc_close(get); }
+  explicit Context(hexodus_compute_backend wanted) {
+    REQUIRE(hexodus_compute_open(wanted, &get) == HEXODUS_COMPUTE_OK);
+  }
+  ~Context() { hexodus_compute_close(get); }
   Context(const Context&) = delete;
   Context& operator=(const Context&) = delete;
-  rc_context* get = nullptr;
+  hexodus_compute_context* get = nullptr;
 };
 
 struct Picture {
@@ -29,7 +31,7 @@ struct Picture {
   uint8_t& at(int x, int y) {
     return data.at(static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x));
   }
-  [[nodiscard]] rc_gray8 view() const { return {data.data(), width, height, width}; }
+  [[nodiscard]] hexodus_compute_gray8 view() const { return {data.data(), width, height, width}; }
   int width, height;
   std::vector<uint8_t> data;
 };
@@ -46,24 +48,25 @@ Picture square() {
   return picture;
 }
 
-std::vector<rc_feature> features(rc_context* context, const rc_gray8& picture, int max_count = 100,
-                                 float threshold = 20.0F) {
-  const rc_features_options options{max_count, threshold};
-  std::vector<rc_feature> found(static_cast<std::size_t>(max_count));
+std::vector<hexodus_compute_feature> features(hexodus_compute_context* context, const hexodus_compute_gray8& picture,
+                                              int max_count = 100, float threshold = 20.0F) {
+  const hexodus_compute_features_options options{max_count, threshold};
+  std::vector<hexodus_compute_feature> found(static_cast<std::size_t>(max_count));
   int32_t count = -1;
-  REQUIRE(rc_features(context, &picture, &options, found.data(), max_count, &count) == RC_OK);
+  REQUIRE(hexodus_compute_features(context, &picture, &options, found.data(), max_count, &count) == HEXODUS_COMPUTE_OK);
   found.resize(static_cast<std::size_t>(count));
   return found;
 }
 
-bool same(const std::vector<rc_feature>& a, const std::vector<rc_feature>& b) {
-  return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const rc_feature& p, const rc_feature& q) {
-    return p.x == q.x && p.y == q.y && p.score == q.score && p.angle == q.angle && p.size == q.size &&
-           std::equal(std::begin(p.descriptor), std::end(p.descriptor), std::begin(q.descriptor));
-  });
+bool same(const std::vector<hexodus_compute_feature>& a, const std::vector<hexodus_compute_feature>& b) {
+  return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                    [](const hexodus_compute_feature& p, const hexodus_compute_feature& q) {
+                      return p.x == q.x && p.y == q.y && p.score == q.score && p.angle == q.angle && p.size == q.size &&
+                             std::equal(std::begin(p.descriptor), std::end(p.descriptor), std::begin(q.descriptor));
+                    });
 }
 
-int bits_apart(const rc_feature& a, const rc_feature& b) {
+int bits_apart(const hexodus_compute_feature& a, const hexodus_compute_feature& b) {
   int sum = 0;
   for (std::size_t i = 0; i < sizeof(a.descriptor); ++i) {
     sum += std::popcount(static_cast<unsigned>(a.descriptor[i] ^ b.descriptor[i]));
@@ -75,7 +78,7 @@ int bits_apart(const rc_feature& a, const rc_feature& b) {
 
 TEST_SUITE("processor") {
   TEST_CASE("the corners of a square are found, and nothing else") {
-    const Context context(RC_CPU);
+    const Context context(HEXODUS_COMPUTE_CPU);
     const Picture picture = square();
     const auto found = features(context.get, picture.view());
     REQUIRE(found.size() >= 4);
@@ -97,7 +100,7 @@ TEST_SUITE("processor") {
   }
 
   TEST_CASE("best first, at most as many as asked, the same each time") {
-    const Context context(RC_CPU);
+    const Context context(HEXODUS_COMPUTE_CPU);
     const Picture picture = square();
     const auto all = features(context.get, picture.view());
     for (std::size_t i = 1; i < all.size(); ++i) CHECK(all[i - 1].score >= all[i].score);
@@ -107,7 +110,7 @@ TEST_SUITE("processor") {
   }
 
   TEST_CASE("a picture turned by a quarter gives the same descriptors, turned angles") {
-    const Context context(RC_CPU);
+    const Context context(HEXODUS_COMPUTE_CPU);
     Picture picture = square();
     Picture turned(picture.height, picture.width, 0);
     for (int y = 0; y < picture.height; ++y) {
@@ -130,7 +133,7 @@ TEST_SUITE("processor") {
   }
 
   TEST_CASE("gaps between the rows are not read as picture") {
-    const Context context(RC_CPU);
+    const Context context(HEXODUS_COMPUTE_CPU);
     Picture picture = square();
     const int stride = picture.width + 9;
     Picture wide(stride, picture.height, 255);
@@ -142,55 +145,59 @@ TEST_SUITE("processor") {
   }
 
   TEST_CASE("flat and tiny pictures have no corners") {
-    const Context context(RC_CPU);
+    const Context context(HEXODUS_COMPUTE_CPU);
     CHECK(features(context.get, Picture(120, 100, 77).view()).empty());
     CHECK(features(context.get, Picture(1, 1, 77).view()).empty());
     CHECK(features(context.get, Picture(32, 200, 77).view()).empty());
   }
 
   TEST_CASE("wrong arguments are refused with a reason") {
-    const Context context(RC_CPU);
+    const Context context(HEXODUS_COMPUTE_CPU);
     const Picture picture = square();
-    const rc_gray8 good = picture.view();
-    const rc_features_options options{10, 20.0F};
-    std::vector<rc_feature> found(10);
+    const hexodus_compute_gray8 good = picture.view();
+    const hexodus_compute_features_options options{10, 20.0F};
+    std::vector<hexodus_compute_feature> found(10);
     int32_t count = 7;
-    const auto status = [&](const rc_gray8& p, const rc_features_options& o, int32_t capacity = 10) {
-      return rc_features(context.get, &p, &o, found.data(), capacity, &count);
+    const auto status = [&](const hexodus_compute_gray8& p, const hexodus_compute_features_options& o,
+                            int32_t capacity = 10) {
+      return hexodus_compute_features(context.get, &p, &o, found.data(), capacity, &count);
     };
-    CHECK(status({nullptr, 120, 100, 120}, options) == RC_BAD_ARGUMENT);
-    CHECK(std::string(rc_last_error(context.get)).find("picture") != std::string::npos);
+    CHECK(status({nullptr, 120, 100, 120}, options) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(std::string(hexodus_compute_last_error(context.get)).find("picture") != std::string::npos);
     CHECK(count == 0);
-    CHECK(status({good.data, 0, 100, 120}, options) == RC_BAD_ARGUMENT);
-    CHECK(status({good.data, 120, -1, 120}, options) == RC_BAD_ARGUMENT);
-    CHECK(status({good.data, 120, 100, 119}, options) == RC_BAD_ARGUMENT);
-    CHECK(status({good.data, 20000, 100, 20000}, options) == RC_BAD_ARGUMENT);
-    CHECK(status(good, {0, 20.0F}) == RC_BAD_ARGUMENT);
-    CHECK(status(good, {10, 0.0F}) == RC_BAD_ARGUMENT);
-    CHECK(status(good, {10, 256.0F}) == RC_BAD_ARGUMENT);
-    CHECK(status(good, {10, std::numeric_limits<float>::quiet_NaN()}) == RC_BAD_ARGUMENT);
-    CHECK(status(good, options, -1) == RC_BAD_ARGUMENT);
-    CHECK(rc_features(context.get, nullptr, &options, found.data(), 10, &count) == RC_BAD_ARGUMENT);
-    CHECK(rc_features(context.get, &good, nullptr, found.data(), 10, &count) == RC_BAD_ARGUMENT);
-    CHECK(rc_features(context.get, &good, &options, nullptr, 10, &count) == RC_BAD_ARGUMENT);
-    CHECK(rc_features(context.get, &good, &options, found.data(), 10, nullptr) == RC_BAD_ARGUMENT);
-    CHECK(rc_features(nullptr, &good, &options, found.data(), 10, &count) == RC_BAD_ARGUMENT);
-    CHECK(rc_open(RC_CPU, nullptr) == RC_BAD_ARGUMENT);
-    CHECK(status(good, options, 3) == RC_OK);
+    CHECK(status({good.data, 0, 100, 120}, options) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status({good.data, 120, -1, 120}, options) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status({good.data, 120, 100, 119}, options) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status({good.data, 20000, 100, 20000}, options) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status(good, {0, 20.0F}) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status(good, {10, 0.0F}) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status(good, {10, 256.0F}) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status(good, {10, std::numeric_limits<float>::quiet_NaN()}) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status(good, options, -1) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(hexodus_compute_features(context.get, nullptr, &options, found.data(), 10, &count) ==
+          HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(hexodus_compute_features(context.get, &good, nullptr, found.data(), 10, &count) ==
+          HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(hexodus_compute_features(context.get, &good, &options, nullptr, 10, &count) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(hexodus_compute_features(context.get, &good, &options, found.data(), 10, nullptr) ==
+          HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(hexodus_compute_features(nullptr, &good, &options, found.data(), 10, &count) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(hexodus_compute_open(HEXODUS_COMPUTE_CPU, nullptr) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(status(good, options, 3) == HEXODUS_COMPUTE_OK);
     CHECK(count == 3);
-    CHECK(std::string(rc_last_error(context.get)).empty());  // the old mistakes are forgotten
-    CHECK(status(good, options, 0) == RC_OK);
+    CHECK(std::string(hexodus_compute_last_error(context.get)).empty());  // the old mistakes are forgotten
+    CHECK(status(good, options, 0) == HEXODUS_COMPUTE_OK);
     CHECK(count == 0);
-    rc_close(nullptr);
+    hexodus_compute_close(nullptr);
   }
 }
 
 TEST_SUITE("cuda-fails") {
   TEST_CASE("a failing graphics processor costs nothing but time, and the context stays on the processor") {
-    const Context any(RC_ANY);
-    const Context cpu(RC_CPU);
-    CHECK(std::string(rc_backend_name(any.get)) == "cuda");
-    CHECK(std::string(rc_backend_name(cpu.get)) == "cpu");
+    const Context any(HEXODUS_COMPUTE_ANY);
+    const Context cpu(HEXODUS_COMPUTE_CPU);
+    CHECK(std::string(hexodus_compute_backend_name(any.get)) == "cuda");
+    CHECK(std::string(hexodus_compute_backend_name(cpu.get)) == "cpu");
     const Picture picture = square();
     const auto first = features(any.get, picture.view(), 50, 19.5F);
     REQUIRE(first.size() == 1);
@@ -200,31 +207,31 @@ TEST_SUITE("cuda-fails") {
       const auto second = features(any.get, picture.view());
       const auto expected = features(cpu.get, picture.view());
       CHECK(same(second, expected));
-      CHECK(std::string(rc_backend_name(any.get)) == "cpu");
-      CHECK(std::string(rc_last_error(any.get)).find("fell off the bus") != std::string::npos);
+      CHECK(std::string(hexodus_compute_backend_name(any.get)) == "cpu");
+      CHECK(std::string(hexodus_compute_last_error(any.get)).find("fell off the bus") != std::string::npos);
     }
     // A refused call has a reason of its own and does not wipe out why the graphics processor is not used.
-    const rc_features_options wrong{0, 20.0F};
-    const rc_gray8 view = picture.view();
+    const hexodus_compute_features_options wrong{0, 20.0F};
+    const hexodus_compute_gray8 view = picture.view();
     int32_t count = 0;
-    CHECK(rc_features(any.get, &view, &wrong, nullptr, 0, &count) == RC_BAD_ARGUMENT);
-    CHECK(std::string(rc_last_error(any.get)).find("max_count") != std::string::npos);
+    CHECK(hexodus_compute_features(any.get, &view, &wrong, nullptr, 0, &count) == HEXODUS_COMPUTE_BAD_ARGUMENT);
+    CHECK(std::string(hexodus_compute_last_error(any.get)).find("max_count") != std::string::npos);
     (void)features(any.get, picture.view());
-    CHECK(std::string(rc_last_error(any.get)).find("fell off the bus") != std::string::npos);
+    CHECK(std::string(hexodus_compute_last_error(any.get)).find("fell off the bus") != std::string::npos);
   }
 }
 
 namespace {
 
 void only_the_processor(const std::string& reason) {
-  const Context any(RC_ANY);
-  CHECK(std::string(rc_backend_name(any.get)) == "cpu");
-  CHECK(std::string(rc_last_error(any.get)).find(reason) != std::string::npos);
+  const Context any(HEXODUS_COMPUTE_ANY);
+  CHECK(std::string(hexodus_compute_backend_name(any.get)) == "cpu");
+  CHECK(std::string(hexodus_compute_last_error(any.get)).find(reason) != std::string::npos);
   CHECK_FALSE(features(any.get, square().view()).empty());
-  rc_context* cuda = nullptr;
-  CHECK(rc_open(RC_CUDA, &cuda) == RC_NOT_AVAILABLE);
+  hexodus_compute_context* cuda = nullptr;
+  CHECK(hexodus_compute_open(HEXODUS_COMPUTE_CUDA, &cuda) == HEXODUS_COMPUTE_NOT_AVAILABLE);
   CHECK(cuda == nullptr);
-  CHECK(std::string(rc_last_error(nullptr)).find(reason) != std::string::npos);
+  CHECK(std::string(hexodus_compute_last_error(nullptr)).find(reason) != std::string::npos);
 }
 
 }  // namespace

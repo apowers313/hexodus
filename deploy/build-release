@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # deploy/build-release --board NAME [--quick]: builds a release for one board, for this computer's own type of processor.
 # Needs no container engine and no administrator, only git, curl and what every Ubuntu has. Result in build/release/:
-# rospider-os-VERSION-BOARD.squashfs, rospider-os-BOARD.list and rospider-os-VERSION-BOARD.txt (what is in it).
+# hexodus-robot-VERSION-BOARD.squashfs, hexodus-robot-BOARD.list and hexodus-robot-VERSION-BOARD.txt (what is in it).
 # GitHub signs the list of what it builds; an own build needs --unsigned (docs/how-to/own-release.md). About 10 minutes
 # and 8 GB. --quick, for trying again and again: keeps the two trees with the packages in build/release/kept, 3 GB, and
 # next time makes only our own programs anew.
@@ -78,7 +78,7 @@ echo "${!sum}  $base" | sha256sum -c --quiet
 if [ "$quick" ]; then
   kept=$result/kept
   # Another list of packages, or another way to install them, makes the trees anew.
-  wanted=$(cat "$0" deploy/{pins.env,steps,requirements.txt} host/files/usr/lib/sysusers.d/rospider.conf | sha256sum)
+  wanted=$(cat "$0" deploy/{pins.env,steps,requirements.txt} host/files/usr/lib/sysusers.d/hexodus.conf | sha256sum)
   if [ "$(cat "$kept/made" 2> /dev/null)" != "$wanted" ]; then
     [ ! -e "$kept" ] || { chmod -R u+w "$kept"; rm -rf --one-file-system "$kept"; }
     with_packages "$work"
@@ -99,13 +99,13 @@ inside "$work/release" /src/deploy/steps contents
 # Packed by the tools of the build, which are the same everywhere, in the tree of the build.
 mv "$work/release" "$work/build/release"
 
-name=rospider-os-$version-$board
+name=hexodus-robot-$version-$board
 # xz: older kernels cannot read zstd in this file format. Every file belongs to root and has the time of the source.
 inside "$work/build" mksquashfs /release /new.squashfs -comp xz -b 256K -all-root -no-xattrs -noappend -no-progress -quiet \
   -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'src/*' out etc/resolv.conf etc/apt/apt.conf.d/99one-account \
   'var/lib/apt/lists/*' 'var/cache/*' 'var/log/*' 'root/.*'
 inside "$work/build" python3 /src/deploy/make_list.py "$board" /new.squashfs ${GITHUB_REPOSITORY:+"$GITHUB_REPOSITORY"} > "$work/new.list"
-cp "$work/build/release/usr/lib/rospider/contents.txt" "$result/$name.txt"
+cp "$work/build/release/usr/lib/hexodus/contents.txt" "$result/$name.txt"
 mv "$work/build/new.squashfs" "$result/$name.squashfs"
-mv "$work/new.list" "$result/rospider-os-$board.list"
-ls -l "$result/$name.squashfs" "$result/rospider-os-$board.list" "$result/$name.txt"
+mv "$work/new.list" "$result/hexodus-robot-$board.list"
+ls -l "$result/$name.squashfs" "$result/hexodus-robot-$board.list" "$result/$name.txt"

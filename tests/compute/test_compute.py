@@ -11,9 +11,9 @@ import numpy.typing as npt
 import pytest
 from PIL import Image
 
+from hexodus_robot.compute import FEATURE, Compute, ComputeError
+from hexodus_robot.paths import TREE
 from patience import HANG
-from rospider_os.compute import FEATURE, Compute, ComputeError
-from rospider_os.paths import TREE
 
 PICTURES = TREE / "compute/pictures"
 pytestmark = pytest.mark.skipif(
@@ -59,7 +59,7 @@ def test_cuda_gives_the_same_bytes() -> None:
 @pytest.mark.skipif(platform.machine() != "x86_64", reason="on the Nano this library is the right one")
 def test_a_cuda_library_for_another_graphics_processor_is_refused_at_once() -> None:
     other, check = TREE / "build/cuda-53", TREE / "build/dev/compute/hexodus-compute-check"
-    if not (other / "librospider_compute_cuda.so").is_file():
+    if not (other / "libhexodus_compute_cuda.so").is_file():
         pytest.skip("not built: there was no nvcc")
     environment = os.environ | {"LD_LIBRARY_PATH": str(other)}
     ended = subprocess.run([check, "--cuda", PICTURES], capture_output=True, text=True, env=environment, timeout=HANG)

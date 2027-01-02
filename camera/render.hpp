@@ -62,7 +62,7 @@ class Features {
 
   Watch& watch_;
   bool processor_only_;
-  rc_context* compute_ = nullptr;  // of the thread, opened with the first set
+  hexodus_compute_context* compute_ = nullptr;  // of the thread, opened with the first set
   Event event_;
   mutable std::mutex mutex_;
   std::condition_variable wake_;

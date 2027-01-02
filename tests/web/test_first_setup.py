@@ -22,20 +22,20 @@ from tests.host.test_network import Robot as Host
 from tests.web.fakes import ASSISTANT, OWNER_FILE, Guard, until
 
 from hexodus.wire.lines import Lines
+from hexodus_host import network, setup
+from hexodus_robot import paths, settings
+from hexodus_robot.messages.http import ForgetWifi, JoinWifi
+from hexodus_robot.messages.network import NetworkTold, WifiNetwork
+from hexodus_robot.messages.update import SetupResult
+from hexodus_robot.transport import LineServer
+from hexodus_robot.web import __main__, display, first_setup
+from hexodus_robot.web import app as app_module
+from hexodus_robot.web.__main__ import make_server, own_wifi_page
+from hexodus_robot.web.access import Access
+from hexodus_robot.web.app import Web, create_app
+from hexodus_robot.web.computer import addresses, interface_has
+from hexodus_robot.web.door import Listener, network_listener
 from patience import HANG
-from rospider_host import network, setup
-from rospider_os import paths, settings
-from rospider_os.messages.http import ForgetWifi, JoinWifi
-from rospider_os.messages.network import NetworkTold, WifiNetwork
-from rospider_os.messages.update import SetupResult
-from rospider_os.transport import LineServer
-from rospider_os.web import __main__, display, first_setup
-from rospider_os.web import app as app_module
-from rospider_os.web.__main__ import make_server, own_wifi_page
-from rospider_os.web.access import Access
-from rospider_os.web.app import Web, create_app
-from rospider_os.web.computer import addresses, interface_has
-from rospider_os.web.door import Listener, network_listener
 
 computer, host = host_fixtures.computer, test_network.robot
 ON = SetupResult(format=1, page=True, ok=True)
@@ -79,10 +79,10 @@ class Page:
 @pytest.fixture
 async def page(host: Host, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Page]:
     root = host.computer.root
-    for name, folder in {"RUN": "run/rospider", "ETC": "etc/rospider", "VAR": "var/lib/rospider"}.items():
+    for name, folder in {"RUN": "run/hexodus", "ETC": "etc/hexodus", "VAR": "var/lib/hexodus"}.items():
         (root / folder).mkdir(parents=True, exist_ok=True)
         monkeypatch.setenv(f"HEXODUS_{name}", str(root / folder))
-    (root / "etc/rospider/robot.toml").write_text(OWNER_FILE)
+    (root / "etc/hexodus/robot.toml").write_text(OWNER_FILE)
     web = Web(settings.join_and_store(), ON)
     port = free_port()
     server = make_server(web)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Robot: door for the assistant, reached over SSH only
+PartOf=hexodus.target
+
+[Socket]
+ListenStream=/run/hexodus/mcp.sock
+SocketUser=hexodus-assistant
+SocketMode=0600
+Accept=yes
+MaxConnections=2

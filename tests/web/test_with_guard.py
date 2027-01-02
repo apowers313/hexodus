@@ -20,9 +20,9 @@ from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.guard import WebHello
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
 from patience import HANG, passed
-from rospider_os import paths
-from rospider_os.sim import Simulation
 
 
 def _built() -> bool:

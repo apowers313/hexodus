@@ -21,12 +21,12 @@ from hexodus.wire.messages import parse
 from hexodus.wire.messages.guard import State
 from hexodus.wire.messages.sensors import SensorItem
 from hexodus.wire.sensors import Answer
+from hexodus_robot.recorder.everything import Recording
+from hexodus_robot.recorder.store import Item, Store
+from hexodus_robot.replay.player import moved
+from hexodus_robot.replay.recorded import NoRecording, Picture, Recorded
+from hexodus_robot.sim.run import hold_port
 from patience import HANG, happens
-from rospider_os.recorder.everything import Recording
-from rospider_os.recorder.store import Item, Store
-from rospider_os.replay.player import moved
-from rospider_os.replay.recorded import NoRecording, Picture, Recorded
-from rospider_os.sim.run import hold_port
 
 ROUNDS = 90
 SCAN: dict[str, Any] = {
@@ -111,7 +111,7 @@ async def replay(path: Path, *more: str) -> AsyncGenerator[tuple[str, str]]:
     """The program as somebody starts it. Gives its address and the key for programs."""
     env = {k: v for k, v in os.environ.items() if k not in ("HEXODUS_RUN", "HEXODUS_ETC", "HEXODUS_VAR")}
     with hold_port() as held:
-        command = [sys.executable, "-m", "rospider_os.replay", str(path), "--port", str(held.getsockname()[1]), *more]
+        command = [sys.executable, "-m", "hexodus_robot.replay", str(path), "--port", str(held.getsockname()[1]), *more]
         process = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.PIPE, env=env)
         try:
             assert process.stdout

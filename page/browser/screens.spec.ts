@@ -335,7 +335,7 @@ test("Logs has what the robot's programs wrote, also while the control board is 
   expect(server.logAsked).toBe(0); // the active faults need none of it
   await part.selectOption('Camera');
   await expect(page).toHaveURL(/\/logs\/camera$/);
-  await expect(entries).toHaveText([/^[\d:]{8}CameraRobotrospider-camera .*waiting for readers$/]);
+  await expect(entries).toHaveText([/^[\d:]{8}CameraRobothexodus-camera .*waiting for readers$/]);
   await part.selectOption('System');
   await expect(entries.filter({ hasText: 'Lidar: 0.1 s old.' })).toHaveText(/OK$/);
   await expect(entries.filter({ hasText: 'Battery: Unknown while' })).toHaveText(/Not checked$/);

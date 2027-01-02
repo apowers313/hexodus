@@ -42,8 +42,8 @@ from hexodus.model import Pace
 from hexodus.order import LONGEST_STEP
 from hexodus.remote import LiveLines
 from hexodus.wire.messages.sensors import SensorError, SensorItem
+from hexodus_robot.robotfile import load_robot
 from patience import HANG, happens, meanwhile, pause, until
-from rospider_os.robotfile import load_robot
 from script import KEY, ROUND, Script
 from simulated import SimulatedRobot
 
@@ -824,7 +824,7 @@ def test_where_the_key_comes_from(real: SimulatedRobot, tmp_path: Path, monkeypa
     monkeypatch.setenv("HOME", str(tmp_path))
     with pytest.raises(NotSignedIn, match="No application key"):
         Robot()
-    file = tmp_path / ".config/rospider/key"
+    file = tmp_path / ".config/hexodus/key"
     file.parent.mkdir(parents=True)
     file.write_text(real.sim.key + "\n", encoding="ascii")
     file.chmod(0o644)

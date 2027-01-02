@@ -1,0 +1,11 @@
+[Unit]
+Description=Robot: what the web program hands to the network service
+
+[Socket]
+ListenStream=/run/hexodus/network.sock
+SocketUser=hexodus-web
+SocketMode=0600
+Backlog=4
+
+[Install]
+WantedBy=sockets.target

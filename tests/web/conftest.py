@@ -10,14 +10,14 @@ import pytest
 from tests.web.fakes import ASSISTANT, KEY, OWNER_FILE, PASSWORD, Guard, Robot, UpdateService, until
 
 from hexodus.wire.messages.sensors import Form, Part
+from hexodus_robot import paths, settings
+from hexodus_robot.transport import SensorServer
+from hexodus_robot.web import sensors
+from hexodus_robot.web.__main__ import make_server
+from hexodus_robot.web.access import hash_password
+from hexodus_robot.web.app import Web
+from hexodus_robot.web.door import local_listener
 from patience import HANG
-from rospider_os import paths, settings
-from rospider_os.transport import SensorServer
-from rospider_os.web import sensors
-from rospider_os.web.__main__ import make_server
-from rospider_os.web.access import hash_password
-from rospider_os.web.app import Web
-from rospider_os.web.door import local_listener
 
 
 @pytest.fixture

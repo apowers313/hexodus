@@ -28,19 +28,19 @@ from mcap.reader import make_reader
 
 from hexodus.wire import clock
 from hexodus.wire.messages.sensors import Part
-from rospider_host import setup
-from rospider_host.files import Place, read_json
-from rospider_host.releases import Releases
-from rospider_host.setupfile import Wifi
-from rospider_os import files, paths, settings
-from rospider_os.messages.http import LEAST_FREE
-from rospider_os.recorder import webm
-from rospider_os.recorder.media import Media
-from rospider_os.recorder.store import Item, Store
-from rospider_os.settings.model import CalibrationFile
-from rospider_os.transport import SensorServer
-from rospider_os.web.access import Access
-from rospider_os.web.connections import Who
+from hexodus_host import setup
+from hexodus_host.files import Place, read_json
+from hexodus_host.releases import Releases
+from hexodus_host.setupfile import Wifi
+from hexodus_robot import files, paths, settings
+from hexodus_robot.messages.http import LEAST_FREE
+from hexodus_robot.recorder import webm
+from hexodus_robot.recorder.media import Media
+from hexodus_robot.recorder.store import Item, Store
+from hexodus_robot.settings.model import CalibrationFile
+from hexodus_robot.transport import SensorServer
+from hexodus_robot.web.access import Access
+from hexodus_robot.web.connections import Who
 
 PLACE = Place()
 ROUNDS = 5
@@ -261,7 +261,7 @@ def release(marks: Marks) -> None:
         wait_until(lambda: read_json(PLACE.host_var / "last.json").get("version") == version and ended())
         if Releases(PLACE).notes().good != version:
             raise RuntimeError((PLACE.host_var / "last.json").read_text())
-        wait_until(lambda: not run("systemctl", "list-units", "--no-legend", "--state=active", "rospider-update@*"))
+        wait_until(lambda: not run("systemctl", "list-units", "--no-legend", "--state=active", "hexodus-update@*"))
 
     built_in = Releases(PLACE).notes().good
     with marks.around("release", "1.1.0"):
@@ -271,8 +271,8 @@ def release(marks: Marks) -> None:
         ask(t="go_back")
         accepted(built_in)
     with marks.around("release", "1.1.0"):
-        for words in (["add", "/power/page/download/v1.1.0/rospider-os-jetson-nano.list"], ["use", "1.1.0"]):
-            run("env", "PYTHONPATH=/usr/lib/rospider-host", "python3", "-m", "rospider_host", *words)
+        for words in (["add", "/power/page/download/v1.1.0/hexodus-robot-jetson-nano.list"], ["use", "1.1.0"]):
+            run("env", "PYTHONPATH=/usr/lib/hexodus-host", "python3", "-m", "hexodus_host", *words)
         accepted("1.1.0")
 
 
@@ -281,11 +281,11 @@ def side_load(_: Marks) -> None:
     home = Path.home() / ".ssh"
     home.mkdir(mode=0o700, exist_ok=True)
     run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", home / "id_ed25519")
-    with Path("/etc/ssh/rospider/ubuntu").open("a") as allowed:
+    with Path("/etc/ssh/hexodus/ubuntu").open("a") as allowed:
         allowed.write("\n" + (home / "id_ed25519.pub").read_text())
     (home / "config").write_text("StrictHostKeyChecking accept-new\n")
     releases, work = Releases(PLACE), Path("/run/own-build")
-    signed = Path("/power/page/download/v1.1.0/rospider-os-jetson-nano.list")
+    signed = Path("/power/page/download/v1.1.0/hexodus-robot-jetson-nano.list")
     work.mkdir()
     for file in signed.parent.iterdir():
         if not file.name.endswith(".sigstore.json"):
@@ -320,7 +320,7 @@ def side_load(_: Marks) -> None:
             raise RuntimeError(f"{version} was not kept: {releases.notes()} {run('journalctl', '-b', '-n', '60')}")
 
     before = releases.notes()
-    there = Path("/home/ubuntu/.cache/rospider-side-load")
+    there = Path("/home/ubuntu/.cache/hexodus-side-load")
     if "not signed" not in (text := said(False, unsigned)):
         raise RuntimeError(f"without a signature: {text}")
     (work / f"{signed.name}.sigstore.json").write_text("{}")
@@ -343,7 +343,7 @@ def side_load(_: Marks) -> None:
     if not releases.origin("1.1.0")["signed"] or releases.highest() != "1.1.0" or there.exists():
         raise RuntimeError(f"{releases.origin('1.1.0')} {releases.highest()}")
     if "apowers313/hexodus" not in run(
-        "env", "PYTHONPATH=/usr/lib/rospider-host", "python3", "-m", "rospider_host", "status"
+        "env", "PYTHONPATH=/usr/lib/hexodus-host", "python3", "-m", "hexodus_host", "status"
     ):
         raise RuntimeError("status does not say who built it")
 
@@ -444,7 +444,7 @@ def login() -> dict[str, Any]:
         "sshd": tried.stderr if tried.returncode else "",
         "keys": len([run("ssh-keygen", "-l", "-f", key) for key in Path("/etc/ssh").glob("ssh_host_*_key.pub")]),
         "socket": run("systemctl", "is-active", "ssh.socket", check=False),
-        "owner": Path("/etc/ssh/rospider/ubuntu").read_text(),
+        "owner": Path("/etc/ssh/hexodus/ubuntu").read_text(),
         "machine": Path("/etc/machine-id").read_text(),
     }
 
@@ -534,7 +534,7 @@ def pictures_and_videos() -> dict[str, Any]:
 
 def left_over() -> list[str]:
     """Half-written files that are still there although their file has been written again: one more for every cut."""
-    folders = ["/etc", "/var/lib/rospider", "/var/lib/rospider-host"]
+    folders = ["/etc", "/var/lib/hexodus", "/var/lib/hexodus-host"]
     pattern = r".*/(\.[^/]*\.[0-9a-f]{8}(-[0-9a-f]{8})?|[^/]*\.new|[^/]*\.part)"
     found = run("find", *folders, "-regextype", "posix-extended", "-type", "f", "-regex", pattern).splitlines()
 

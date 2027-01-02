@@ -2,7 +2,7 @@
 
 import pytest
 
-from rospider_os.settings.chimes import SITUATIONS, WrongChime, parse, seconds_of
+from hexodus_robot.settings.chimes import SITUATIONS, WrongChime, parse, seconds_of
 
 
 def test_the_notes_of_a_chime() -> None:

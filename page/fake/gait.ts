@@ -1,4 +1,4 @@
-// The gait of the robot, src/rospider_os/motion/legged.py, for the robot that is only a program: the same order of legs,
+// The gait of the robot, src/hexodus_robot/motion/legged.py, for the robot that is only a program: the same order of legs,
 // ways of the feet, lift, stride and pace. Left out is what only a real robot needs: counted steps, the center of mass,
 // plans that come late, and the check of each plan. tests/walks.json holds both to each other: whoever changes the gait
 // runs tests/motion/test_walks.py, which says how to write that file anew. The names and numbers are those of legged.py.

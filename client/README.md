@@ -17,14 +17,14 @@ with Robot() as robot, robot.control("first walk") as c:
 ## Finding the robot
 
 On the robot nothing is needed: `Robot()` speaks to the robot's own programs, whether its web server runs or not. Your account
-must be in the groups `rospider-ros` and `rospider-sensors`; that of the robot's owner is. From another computer, and for the
+must be in the groups `hexodus-ros` and `hexodus-sensors`; that of the robot's owner is. From another computer, and for the
 assistant, the way leads through the web server, with an address and a key.
 
 | | From the argument | else from | else |
 |---|---|---|---|
-| Address | `Robot("https://robot-7f3a.local")` | `HEXODUS_ADDRESS` | the robot of this computer, under `/run/rospider` or the folder in `HEXODUS_RUN` |
-| Application key, made on the website under Settings, Security | `Robot(key="...")` | `HEXODUS_KEY` | the file `~/.config/rospider/key`, readable by you alone |
-| The robot's certificate, for `https` | | `HEXODUS_CERTIFICATE`, a file name | `~/.config/rospider/certificate.pem` |
+| Address | `Robot("https://robot-7f3a.local")` | `HEXODUS_ADDRESS` | the robot of this computer, under `/run/hexodus` or the folder in `HEXODUS_RUN` |
+| Application key, made on the website under Settings, Security | `Robot(key="...")` | `HEXODUS_KEY` | the file `~/.config/hexodus/key`, readable by you alone |
+| The robot's certificate, for `https` | | `HEXODUS_CERTIFICATE`, a file name | `~/.config/hexodus/certificate.pem` |
 
 Pictures and videos that are kept on the robot, `meters()`, `computer()` and `display()` go through the web server on the robot
 too. So these need the key, and raise `NotSignedIn` or `ConnectionLost` without it; all else goes on.
@@ -37,7 +37,7 @@ simulator and an SSH tunnel.
 1. **Wait.** `stand`, `lie_down`, `walk`, `pose`, `move_joints`, `follow` and `gripper` return when the movement is done.
    Ctrl-C ends a walk, and the program keeps control.
 2. **Stream.** `drive` is one wish for the whole robot, valid for half a second. Call it 5 to 30 times a second.
-3. **Inside.** For all joints, legs too, write a gait: a class `Body` for `rospider_os.motion`.
+3. **Inside.** For all joints, legs too, write a gait: a class `Body` for `hexodus_robot.motion`.
 
 When a program dies or falls silent, the robot settles by itself. After `ControlLost` or `ConnectionLost` the package never
 takes control again on its own. `robot.stop()` works without control and from every thread. It asks a program to act, so it

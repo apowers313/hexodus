@@ -12,12 +12,12 @@ from pathlib import Path
 
 # No file may be here. Patterns below the folder of the system.
 NEVER = {
-    "CUDA, or a program with a part of it": ["opt/cuda", "opt/rospider/compute/*cuda*"],
+    "CUDA, or a program with a part of it": ["opt/cuda", "opt/hexodus/compute/*cuda*"],
     "NVIDIA's license forbids to pass it on": ["usr/lib/nvidia-l4t/libnvidia-rmapi-tegra*"],
     "a file of NVIDIA that we do not know": ["usr/lib/firmware/nvidia"],
-    "a key of SSH": ["etc/ssh/ssh_host_*", "etc/ssh/rospider/*", "root/.ssh/*", "home/*/.ssh/*"],
+    "a key of SSH": ["etc/ssh/ssh_host_*", "etc/ssh/hexodus/*", "root/.ssh/*", "home/*/.ssh/*"],
     "a network": ["etc/netplan/*", "etc/wpa_supplicant/*.conf", "etc/NetworkManager/system-connections/*"],
-    "a secret of the robot": ["etc/rospider/secrets/**/*", "etc/rospider-host/setup/*.toml", "var/lib/rospider-host/*.json"],
+    "a secret of the robot": ["etc/hexodus/secrets/**/*", "etc/hexodus-host/setup/*.toml", "var/lib/hexodus-host/*.json"],
     "the identity of a computer": ["var/lib/systemd/random-seed", "var/lib/systemd/credential.secret", "etc/jetson-nano/*"],
     "what somebody typed": ["root/.*_history", "home/*/.*_history"],
 }  # fmt: skip

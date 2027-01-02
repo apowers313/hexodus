@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 import numpy as np
 import pytest
 
-from rospider_os.lidar.turns import BYTE_SECONDS, Scan, Turns, checksum
+from hexodus_robot.lidar.turns import BYTE_SECONDS, Scan, Turns, checksum
 
 # From the public specification of the robot: 12 points from 359.00 to 6.92 degrees, 1000 to 1110 mm.
 PACKET_A = bytes.fromhex(

@@ -10,11 +10,11 @@ from tests.system.driving import until
 
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages.guard import WebHello
+from hexodus_robot import settings
+from hexodus_robot.selfcheck import Check
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.body import TOOTH
 from patience import happens
-from rospider_os import settings
-from rospider_os.selfcheck import Check
-from rospider_os.sim import Simulation
-from rospider_os.sim.body import TOOTH
 
 pytestmark = pytest.mark.slow
 

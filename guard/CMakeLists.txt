@@ -7,9 +7,9 @@ add_library(guard_parts STATIC
 target_include_directories(guard_parts PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(guard_parts PUBLIC hexodus_common hexodus_json)
 
-add_executable(rospider-guard program/main.cpp)
-target_link_libraries(rospider-guard PRIVATE guard_parts)
-install(TARGETS rospider-guard DESTINATION rospider_os/bin COMPONENT guard)
+add_executable(hexodus-guard program/main.cpp)
+target_link_libraries(hexodus-guard PRIVATE guard_parts)
+install(TARGETS hexodus-guard DESTINATION hexodus_robot/bin COMPONENT guard)
 
 if(NOT HEXODUS_WHEEL)
   add_subdirectory(tests)

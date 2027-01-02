@@ -34,8 +34,8 @@ from pathlib import Path
 from typing import Any
 
 TREE = Path(__file__).resolve().parents[2]
-RUN = Path("/run/rospider")
-OWNERS = {"board": "rospider-guard", "lidar": "rospider-lidar"}
+RUN = Path("/run/hexodus")
+OWNERS = {"board": "hexodus-guard", "lidar": "hexodus-lidar"}
 HALF_A_COUNT = 0.0021  # radians of a servo
 Found = Iterator[tuple[str, str | None]]  # a point, and what is wrong with it: "" is nothing, None is not checked
 
@@ -70,7 +70,7 @@ def check_ports(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     for name, device in robot.get("device", {}).items():
         if name not in OWNERS or ("port" in device and device["port"] not in board.get("ports", {})):
             continue
-        path = Path("/dev/rospider") / name
+        path = Path("/dev/hexodus") / name
         if not path.exists():
             yield str(path), "is not there"
             continue
@@ -82,7 +82,7 @@ def check_ports(board: dict[str, Any], robot: dict[str, Any]) -> Found:
 
 def check_accounts(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     del board, robot
-    for name, number in accounts((TREE / "host/files/usr/lib/sysusers.d/rospider.conf").read_text()):
+    for name, number in accounts((TREE / "host/files/usr/lib/sysusers.d/hexodus.conf").read_text()):
         try:
             yield f"account {name}", differs(pwd.getpwnam(name).pw_uid, number)
         except KeyError:
@@ -94,11 +94,11 @@ def check_programs(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     yield "release is attached", "" if os.path.ismount(RUN / "release") else "it is not"
     # Every program of the release: what the target lists, so that a new one is not forgotten here.
     for unit in [
-        "rospider-firewall.service",
-        *sorted(ask("systemctl", "show", "-P", "Wants", "rospider.target").split()),
+        "hexodus-firewall.service",
+        *sorted(ask("systemctl", "show", "-P", "Wants", "hexodus.target").split()),
     ]:
         yield unit.removesuffix(".service"), differs(ask("systemctl", "show", "-P", "ActiveState", unit), "active")
-    pid = int(ask("systemctl", "show", "-P", "MainPID", "rospider-guard.service") or 0)
+    pid = int(ask("systemctl", "show", "-P", "MainPID", "hexodus-guard.service") or 0)
     if not pid:
         yield "real-time priority of the guard", "the guard does not run"
         return
@@ -128,12 +128,12 @@ def check_compute(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     command = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect"]
     command += ["-p", f"RootDirectory={RUN / 'release'}", "-p", "MountAPIVFS=yes", "-p", "PrivateTmp=yes"]
     command += ["-p", f"BindReadOnlyPaths={TREE / 'compute/pictures'}:/tmp/pictures"]
-    command += ["-E", "LD_LIBRARY_PATH=/opt/rospider/compute:/opt/rospider/gpu"]
+    command += ["-E", "LD_LIBRARY_PATH=/opt/hexodus/compute:/opt/hexodus/gpu"]
     if cuda:
         libraries = (TREE / "boards" / board["name"] / board["compute"]["host_libraries"]).read_text().split("\n")
         folder = next(line for line in libraries if line.startswith("/"))
-        command += ["-p", f"BindReadOnlyPaths={folder}:/opt/rospider/gpu /opt/rospider/compute"]
-    command += ["/opt/rospider/bin/hexodus-compute-check", *(["--cuda"] if cuda else []), "/tmp/pictures"]
+        command += ["-p", f"BindReadOnlyPaths={folder}:/opt/hexodus/gpu /opt/hexodus/compute"]
+    command += ["/opt/hexodus/bin/hexodus-compute-check", *(["--cuda"] if cuda else []), "/tmp/pictures"]
     done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=300)
     last = (done.stdout + done.stderr).strip().splitlines()[-1:] or ["no answer"]
     yield f"compute runs ({'GPU' if cuda else 'processor'})", "" if done.returncode == 0 else last[0]
@@ -160,7 +160,7 @@ def check_network(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     plain = {"8080"} if (RUN / "short-address").exists() else set[str]()  # only sends browsers to https
     others = reachable(ask("ss", "-Hltn")) - allowed - plain
     yield point, f"also open: {', '.join(sorted(others))}" if others else ""
-    rules = ask("nft", "list", "table", "inet", "rospider")
+    rules = ask("nft", "list", "table", "inet", "hexodus")
     yield "firewall drops the rest", "" if "hook input" in rules and "policy drop" in rules else "it does not"
     yield "firewall lets in", differs(set(re.findall(r"tcp dport (\d+) accept", rules)), allowed)
     rules = ask("sshd", "-T").splitlines()
@@ -260,7 +260,7 @@ def check_times(board: dict[str, Any], robot: dict[str, Any], minutes: float = 1
     core = board.get("run", {}).get("control_core")
     command = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect", "-p", f"RootDirectory={RUN / 'release'}"]
     command += ["-p", "MountAPIVFS=yes", *([] if core is None else ["-p", f"CPUAffinity={core}"])]
-    said = ask(*command, "/opt/rospider/venv/bin/python", "-m", "rospider_os.motion.check", "--robot", robot["name"])
+    said = ask(*command, "/opt/hexodus/venv/bin/python", "-m", "hexodus_robot.motion.check", "--robot", robot["name"])
     taken = re.search(r"99 of 100 plans take less than ([\d.]+) ms", said)
     half = 500 / robot.get("rounds_per_second", 30)
     yield (
@@ -292,7 +292,7 @@ def check_killed(board: dict[str, Any], robot: dict[str, Any]) -> Found:
     """Q20."""
     del board, robot
     for name, most in (("lidar", 10), ("camera", 30), ("web", 10)):
-        unit = f"rospider-{name}.service"
+        unit = f"hexodus-{name}.service"
         if ask("systemctl", "is-active", unit) != "active" or not works(name):
             yield f"{name} killed: it did not work before", None
             continue
@@ -328,8 +328,8 @@ def main() -> int:
     if os.geteuid() != 0:
         sys.exit("This needs the administrator.")
     try:
-        name = json.loads(Path("/etc/rospider-host/host.json").read_text())["board"]
-        robot_name = tomllib.loads(Path("/etc/rospider/robot.toml").read_text())["robot"]
+        name = json.loads(Path("/etc/hexodus-host/host.json").read_text())["board"]
+        robot_name = tomllib.loads(Path("/etc/hexodus/robot.toml").read_text())["robot"]
     except FileNotFoundError as missing:
         sys.exit(f"This computer is not the host of a robot: {missing.filename} is missing.")
     board = tomllib.loads((TREE / "boards" / name / "board.toml").read_text())

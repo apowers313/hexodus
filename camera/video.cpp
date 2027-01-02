@@ -1,5 +1,5 @@
 // hexodus-video: turns JPEG pictures into VP8 video, one for one. The recorder starts it for each video and puts what
-// it gives into a WebM file (src/rospider_os/recorder/webm.py), so a mistake in here costs a video and nothing else.
+// it gives into a WebM file (src/hexodus_robot/recorder/webm.py), so a mistake in here costs a video and nothing else.
 //
 // On standard input: "k" for a picture that can be shown alone, or "-"; milliseconds; bytes of the JPEG; the JPEG.
 //

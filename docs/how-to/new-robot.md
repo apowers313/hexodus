@@ -11,7 +11,7 @@ A robot is described by two files, not by code: `robot.toml` (joints, limits, ho
 ```console
 $ mkdir -p tmp
 $ cp -r tests/robots/small tmp/my-robot
-$ ~/hexodus/bin/python -m rospider_os.sim --robot tmp/my-robot/robot.toml
+$ ~/hexodus/bin/python -m hexodus_robot.sim --robot tmp/my-robot/robot.toml
 ```
 
 Open the page. This robot stands up and lies down. It cannot walk, because its file names no gait.
@@ -21,7 +21,7 @@ Open the page. This robot stands up and lies down. It cannot walk, because its f
 After each change:
 
 ```console
-$ ~/hexodus/bin/python -m rospider_os.robotfile check tmp/my-robot/robot.toml
+$ ~/hexodus/bin/python -m hexodus_robot.robotfile check tmp/my-robot/robot.toml
 tmp/my-robot/robot.toml, line 13: joint[1].speed is missing
 tmp/my-robot/robot.toml, line 20: joint[1].spead is not a known name
 ```
@@ -46,7 +46,7 @@ Here somebody wrote `spead` for `speed`. It says nothing when all is well. Take 
 Move the folder to `robots/`, and write the file for the safety program, which reads JSON:
 
 ```sh
-tools/dev python -m rospider_os.robotfile compile robots/my-robot/robot.toml
+tools/dev python -m hexodus_robot.robotfile compile robots/my-robot/robot.toml
 ```
 
 ## 4. Let it walk
@@ -55,7 +55,7 @@ With three joints a leg, describe each leg with `[[leg]]`, add the limits of the
 legs. Any other robot needs [its own gait](../tutorials/own-gait.md). In both cases ask whether it may walk:
 
 ```console
-$ tools/dev python -m rospider_os.motion.check legged --robot my-robot
+$ tools/dev python -m hexodus_robot.motion.check legged --robot my-robot
 ```
 
 ## 5. The real one

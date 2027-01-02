@@ -8,8 +8,8 @@ import pytest
 from tests.guard.test_program import GUARD, WALK, Page
 from tests.motion.test_geometry import LEGS, ROBOT
 
-from rospider_os.motion.trial import robot_for
-from rospider_os.sim import Simulation
+from hexodus_robot.motion.trial import robot_for
+from hexodus_robot.sim import Simulation
 
 pytestmark = pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")
 DEGREE = math.radians(1)

@@ -24,17 +24,17 @@ import httpx
 import pytest
 from websockets.sync.client import ClientConnection, unix_connect
 
+from hexodus_robot import paths, robotfile, settings
+from hexodus_robot.paths import TREE
+from hexodus_robot.sim.hardware import Hardware
+from hexodus_robot.web.access import hash_password
 from patience import HANG, until
-from rospider_os import paths, robotfile, settings
-from rospider_os.paths import TREE
-from rospider_os.sim.hardware import Hardware
-from rospider_os.web.access import hash_password
 
 UNITS = TREE / "deploy/units"
 HOST_UNITS = TREE / "host/files/etc/systemd/system"
-TMPFILES = TREE / "host/files/usr/lib/tmpfiles.d/rospider.conf"
-SYSUSERS = TREE / "host/files/usr/lib/sysusers.d/rospider.conf"
-CAMERA = TREE / "build/dev/camera/rospider-camera"
+TMPFILES = TREE / "host/files/usr/lib/tmpfiles.d/hexodus.conf"
+SYSUSERS = TREE / "host/files/usr/lib/sysusers.d/hexodus.conf"
+CAMERA = TREE / "build/dev/camera/hexodus-camera"
 VIDEO = TREE / "build/dev/camera/hexodus-video"
 HERE = "http://robot"
 PASSWORD = "a long password for tests"
@@ -49,8 +49,8 @@ mount -t tmpfs tmpfs "$at"
 for name in usr bin sbin lib lib64; do
   [ ! -e "/$name" ] || { mkdir "$at/$name"; mount --rbind "/$name" "$at/$name"; }
 done
-mkdir -p "$at$TREE" "$at/etc" "$at/tmp" "$at/proc" "$at/dev/rospider" "$at/dev/pts" "$at/dev/shm" "$at/sys" "$at/run" \
-  "$at/opt/rospider/venv/bin" "$at/opt/rospider/bin" "$at/opt/rospider/camera" "$at/var/lib" "$at/run/systemd"
+mkdir -p "$at$TREE" "$at/etc" "$at/tmp" "$at/proc" "$at/dev/hexodus" "$at/dev/pts" "$at/dev/shm" "$at/sys" "$at/run" \
+  "$at/opt/hexodus/venv/bin" "$at/opt/hexodus/bin" "$at/opt/hexodus/camera" "$at/var/lib" "$at/run/systemd"
 mount --rbind "$TREE" "$at$TREE"
 cp -r "$BASE/release/." "$at/"
 mount --rbind /proc "$at/proc"
@@ -59,7 +59,7 @@ for name in null zero full random urandom tty; do touch "$at/dev/$name"; mount -
 mount --rbind /dev/pts "$at/dev/pts"
 mount -t tmpfs tmpfs "$at/dev/shm"
 touch "$at$SIMULATED_TIME"; mount --bind "$SIMULATED_TIME" "$at$SIMULATED_TIME"
-cp -a "$BASE/dev/." "$at/dev/rospider/"
+cp -a "$BASE/dev/." "$at/dev/hexodus/"
 ip link set lo up
 for pair in $BINDS; do
   from=${pair%%:*} to=${pair#*:}
@@ -125,7 +125,7 @@ class Computer:
 
     def __init__(self, folder: Path) -> None:
         self.base = folder
-        self.run, self.etc, self.var = folder / "run/rospider", folder / "etc/rospider", folder / "var/lib/rospider"
+        self.run, self.etc, self.var = folder / "run/hexodus", folder / "etc/hexodus", folder / "var/lib/hexodus"
         self.secrets = self.etc / "secrets/web"
         for _, path, *_ in tmpfiles():
             (folder / path.lstrip("/")).mkdir(parents=True, exist_ok=True)
@@ -151,17 +151,17 @@ class Computer:
     @staticmethod
     def _release(folder: Path) -> None:
         """The places of the release that the command lines name, with the programs of this tree."""
-        venv, own = folder / "opt/rospider/venv/bin", folder / "opt/rospider/bin"
+        venv, own = folder / "opt/hexodus/venv/bin", folder / "opt/hexodus/bin"
         for place in (venv, own, folder / "etc"):
             place.mkdir(parents=True)
         python = f'#!/bin/sh\nPYTHONPATH={TREE}/src:{TREE}/client/src exec {sys.executable} "$@"\n'
         (venv / "python").write_text(python)
         (venv / "python").chmod(0o755)
         shutil.copy(TREE / "deploy/bin/show-robot", own)
-        (own / "rospider-guard").symlink_to(paths.guard_program())
-        (own / "rospider-camera").symlink_to(CAMERA)
+        (own / "hexodus-guard").symlink_to(paths.guard_program())
+        (own / "hexodus-camera").symlink_to(CAMERA)
         (own / "hexodus-video").symlink_to(VIDEO)
-        names = re.findall(r"^([ug]) (rospider\S*)", SYSUSERS.read_text(), re.M)
+        names = re.findall(r"^([ug]) (hexodus\S*)", SYSUSERS.read_text(), re.M)
         # Every group has the one number that exists here, so that the guard can give its sockets away.
         (folder / "etc/group").write_text("root:x:0:\n" + "".join(f"{name}:x:0:\n" for _, name in names))
         (folder / "etc/passwd").write_text("root:x:0:0::/:/bin/sh\n")
@@ -175,7 +175,7 @@ class Computer:
             (self.secrets / "password").write_text(hash_password(password) + "\n")
 
     def board(self) -> Hardware:
-        """The simulated control board on /dev/rospider/board."""
+        """The simulated control board on /dev/hexodus/board."""
         robot = robotfile.load_robot("rospider")
         joined = settings.defaults(self.etc / "robot.toml")
         self.hardware = Hardware(robot, robotfile.urdf_text("rospider"), joined, self.base / "dev", physics=False)

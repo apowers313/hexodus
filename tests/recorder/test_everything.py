@@ -13,16 +13,16 @@ from tests.recorder.test_media import PLENTY, jpeg
 from hexodus.wire import clock
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.sensors import Part
+from hexodus_robot import paths, settings
+from hexodus_robot.paths import TREE
+from hexodus_robot.recorder import everything as module
+from hexodus_robot.recorder import store, viewer
+from hexodus_robot.recorder.__main__ import TAIL, Recorder
+from hexodus_robot.recorder.everything import Damaged, Everything, Recording, complete
+from hexodus_robot.recorder.media import Media
+from hexodus_robot.recorder.store import Item, Store
+from hexodus_robot.transport import SensorServer
 from patience import happens as until
-from rospider_os import paths, settings
-from rospider_os.paths import TREE
-from rospider_os.recorder import everything as module
-from rospider_os.recorder import store, viewer
-from rospider_os.recorder.__main__ import TAIL, Recorder
-from rospider_os.recorder.everything import Damaged, Everything, Recording, complete
-from rospider_os.recorder.media import Media
-from rospider_os.recorder.store import Item, Store
-from rospider_os.transport import SensorServer
 
 EXAMPLES: dict[str, dict[str, Any]] = {
     e["name"]: e["message"]
@@ -256,7 +256,7 @@ def test_a_power_cut_costs_what_was_not_yet_on_the_card(folder: Path, monkeypatc
             assert summary
             assert summary.statistics
             assert summary.statistics.message_count == 5
-            assert {m.name for m in reader.iter_metadata()} == {"rospider", "clock", "about", "settings"}
+            assert {m.name for m in reader.iter_metadata()} == {"hexodus", "clock", "about", "settings"}
 
 
 @pytest.mark.parametrize("content", [b"", bytes(500), b"something else entirely", b"\x89MCAP0\r\n"])

@@ -13,12 +13,12 @@ import numpy as np
 import pytest
 from tests.robots.drawn import Drawn
 
-from rospider_os import robotfile
-from rospider_os.paths import TREE
-from rospider_os.robotfile import Leg, RobotFile, __main__, as_json, describe, load, load_robot
-from rospider_os.robotfile.model import Power
-from rospider_os.robotfile.shape import shape
-from rospider_os.tomlfile import FileRefused
+from hexodus_robot import robotfile
+from hexodus_robot.paths import TREE
+from hexodus_robot.robotfile import Leg, RobotFile, __main__, as_json, describe, load, load_robot
+from hexodus_robot.robotfile.model import Power
+from hexodus_robot.robotfile.shape import shape
+from hexodus_robot.tomlfile import FileRefused
 
 FILES = [*sorted(TREE.glob("robots/*/robot.toml")), *sorted(TREE.glob("tests/robots/*/robot.toml"))]
 FLOOR_TO_HIPS_LYING = 0.017  # meters: the belly of the ROSpider lies on the floor
@@ -39,7 +39,7 @@ def foot(leg: Leg, a: float, b: float, c: float) -> tuple[float, float, float]:
 
 @pytest.mark.parametrize("path", FILES, ids=str)
 def test_compiled_copy_is_current(path: Path) -> None:
-    """If this fails: tools/dev python -m rospider_os.robotfile compile PATH"""
+    """If this fails: tools/dev python -m hexodus_robot.robotfile compile PATH"""
     robot = load(path)
     text = as_json(robot, path.with_suffix(".urdf").read_text(encoding="utf-8"))
     assert path.with_suffix(".json").read_text(encoding="utf-8") == text

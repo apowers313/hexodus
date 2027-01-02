@@ -45,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -f deploy/Dockerfile -t hexodus .
-      - run: docker run --rm hexodus /opt/rospider/venv/bin/python -c "import rospider_os.web, hexodus"
+      - run: docker run --rm hexodus /opt/hexodus/venv/bin/python -c "import hexodus_robot.web, hexodus"
   kernel:
     # Kernel and graphics driver of the Nano, with the compiler named in versions.env, and their sources, which the GPL
     # asks for. The kernel has a file of NVIDIA in it, for USB, and the system others: so both wait for the owner's yes to
@@ -98,18 +98,18 @@ jobs:
       - name: Compare the lists with their files and with the tag
         run: |
           cd release
-          for list in rospider-os-*.list; do
+          for list in hexodus-robot-*.list; do
             version=$(jq -er .version "$list")
-            file=rospider-os-$version-$(jq -er .board "$list").squashfs
+            file=hexodus-robot-$version-$(jq -er .board "$list").squashfs
             echo "$(jq -er .sha256 "$list")  $file" | sha256sum -c
             [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
           done
       - id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: release/rospider-os-*.list
+          subject-path: release/hexodus-robot-*.list
       # One signature for all lists. It lies beside each under its name, where the robot looks for it.
-      - run: for list in release/rospider-os-*.list; do cp "$BUNDLE" "$list.sigstore.json"; done
+      - run: for list in release/hexodus-robot-*.list; do cp "$BUNDLE" "$list.sigstore.json"; done
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -145,7 +145,7 @@ jobs:
         run: |
           unsigned=--unsigned
           [ "$GITHUB_REF_TYPE" != tag ] || unsigned=
-          sudo boards/jetson-nano/card/build-system --release build/release/rospider-os-jetson-nano.list $unsigned
+          sudo boards/jetson-nano/card/build-system --release build/release/hexodus-robot-jetson-nano.list $unsigned
       - run: sudo boards/jetson-nano/card/may-be-published build/jetson-nano/system
       - run: sudo --preserve-env=GITHUB_REPOSITORY boards/jetson-nano/card/pack-system
       - name: Make the image of a card
@@ -212,7 +212,7 @@ jobs:
           merge-multiple: true
       # Robots do not see a draft. Publishing is left to a person.
       - run: |
-          jq -r .notes release/rospider-os-laptop.list > notes.md
+          jq -r .notes release/hexodus-robot-laptop.list > notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "$GITHUB_REF_NAME" --notes-file notes.md release/*
         env:

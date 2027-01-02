@@ -1,0 +1,15 @@
+[Unit]
+Description=Robot: first setup in a browser, and joining a Wi-Fi
+Requires=hexodus-network.socket
+After=hexodus-network.socket hexodus-firewall.service hexodus-setup.service
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/usr/lib/hexodus-host PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m hexodus_host network
+# It ends by itself when nothing is left to do. The setup service starts it, and the socket again later.
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

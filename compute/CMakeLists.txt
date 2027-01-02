@@ -12,7 +12,7 @@ add_executable(hexodus-compute-check check.cpp)
 target_link_libraries(hexodus-compute-check PRIVATE hexodus_common hexodus_compute)
 set_target_properties(hexodus-compute-check PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 install(TARGETS hexodus-compute-check RUNTIME DESTINATION bin COMPONENT compute)
-install(DIRECTORY pictures/ DESTINATION share/rospider/compute COMPONENT compute FILES_MATCHING PATTERN "*.pgm" PATTERN "*.txt")
+install(DIRECTORY pictures/ DESTINATION share/hexodus/compute COMPONENT compute FILES_MATCHING PATTERN "*.pgm" PATTERN "*.txt")
 add_test(NAME compute_stored_results COMMAND hexodus-compute-check ${CMAKE_CURRENT_SOURCE_DIR}/pictures)
 
 # Stand-ins for the CUDA part: one that fails after its first picture, one without a graphics processor, one too old,
@@ -21,7 +21,7 @@ foreach(kind fails absent old hangs slow)
   add_library(compute_cuda_${kind} MODULE tests/cuda_stand_in.cpp)
   target_link_libraries(compute_cuda_${kind} PRIVATE hexodus_common)
   target_compile_definitions(compute_cuda_${kind} PRIVATE STAND_IN_${kind})
-  set_target_properties(compute_cuda_${kind} PROPERTIES OUTPUT_NAME rospider_compute_cuda
+  set_target_properties(compute_cuda_${kind} PROPERTIES OUTPUT_NAME hexodus_compute_cuda
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cuda-${kind})
 endforeach()
 

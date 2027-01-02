@@ -8,8 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from rospider_os import paths
-from rospider_os.recorder import webm
+from hexodus_robot import paths
+from hexodus_robot.recorder import webm
 
 SIZE = (160, 100)
 program = paths.video_program()

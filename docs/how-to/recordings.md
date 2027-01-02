@@ -2,7 +2,7 @@
 
 The robot keeps what its safety program said while a servo held, and one minute more: state 30 times a second, every scan, and events always. Pictures are not among them: [record everything](#record-everything) for those. The pictures and videos that you take yourself are on the website, under **Media**; they lie in the folder `media/` beside the recordings.
 
-**Where they are.** In `/var/lib/rospider/recordings/` on the robot, one file a minute, the oldest go first. `faults/` holds the ten minutes before each of the last five faults. Every account of the robot may read them. Copy them over SSH, for example `scp -r ROBOT:/var/lib/rospider/recordings .` The newest file is still being written, and most programs refuse it until its minute is over.
+**Where they are.** In `/var/lib/hexodus/recordings/` on the robot, one file a minute, the oldest go first. `faults/` holds the ten minutes before each of the last five faults. Every account of the robot may read them. Copy them over SSH, for example `scp -r ROBOT:/var/lib/hexodus/recordings .` The newest file is still being written, and most programs refuse it until its minute is over.
 
 **Look at them.** They are MCAP files. Open one in Lichtblick or Foxglove: scans are drawn, all numbers can be plotted.
 
@@ -33,7 +33,7 @@ for _, channel, message in make_reader(open(sys.argv[1], "rb")).iter_messages():
 
 - Angles are radians, lengths meters, temperatures degrees Celsius. `null` stands for "no value".
 - `now` and `taken` are seconds on the robot's own clock, which starts anew with the computer. The time of a message in the file is the time of day in UTC. The metadata `clock` holds the difference, `offset`. When the robot had no network, the time of day may be wrong; the number at the start of a file's name always gives the order.
-- The metadata `rospider` holds `format`, now `1`. New fields may come without a new number, so ignore what you do not know. All fields stand in [contracts/recording.json](../../contracts/recording.json), all codes with their sentences in [contracts/errors.json](../../contracts/errors.json).
+- The metadata `hexodus` holds `format`, now `1`. In recordings from before the rename its name is `rospider`, and the pictures have the schema `rospider.SensorItem`. New fields may come without a new number, so ignore what you do not know. All fields stand in [contracts/recording.json](../../contracts/recording.json), all codes with their sentences in [contracts/errors.json](../../contracts/errors.json).
 
 ## Record everything
 
@@ -62,7 +62,7 @@ The file has the topics above and these:
 On your computer, in the folder of this project:
 
 ```sh
-tools/dev python -m rospider_os.replay walk.mcap
+tools/dev python -m hexodus_robot.replay walk.mcap
 ```
 
 It prints an address with a password for the browser, and the two settings for a Python program. The website then shows the recorded robot as it shows a live one: pictures, map, model, servos, events. At its foot are **Pause** and the place in the recording. Your own program sees `robot.states()`, `robot.camera` and `robot.lidar` as it would with the robot; `robot.replay(paused=True)` and `robot.replay(at=42)` stop it and send it elsewhere.

@@ -1,0 +1,9 @@
+[Unit]
+Description=Robot: under which name the network knows it
+
+[Service]
+Type=oneshot
+LogLevelMax=notice
+# When another computer has the name already, avahi gives this one a number behind it. The certificate does not fit then,
+# so the display and the system check of the page tell it. Without avahi there is no file.
+ExecStart=-/bin/sh -c 'busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server GetHostName > /run/hexodus/name-in-network.new && mv /run/hexodus/name-in-network.new /run/hexodus/name-in-network'

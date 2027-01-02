@@ -4,8 +4,8 @@ import pytest
 from tests.web.fakes import ASSISTANT, KEY, Robot, until
 
 from hexodus.wire import clock
-from rospider_os.messages.http import Meters, SensorMeters
-from rospider_os.web.meters import Pace, Seen
+from hexodus_robot.messages.http import Meters, SensorMeters
+from hexodus_robot.web.meters import Pace, Seen
 
 
 def test_pace_of_a_sensor() -> None:

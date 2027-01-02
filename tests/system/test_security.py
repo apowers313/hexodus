@@ -46,19 +46,19 @@ from websockets.sync.client import unix_connect
 
 from hexodus.wire import clock
 from hexodus.wire.messages.sensors import Part
+from hexodus_robot import settings
+from hexodus_robot.messages.update import SetupResult
+from hexodus_robot.paths import TREE
+from hexodus_robot.transport import SensorServer
+from hexodus_robot.web.app import Web, create_app
 from patience import HANG
-from rospider_os import settings
-from rospider_os.messages.update import SetupResult
-from rospider_os.paths import TREE
-from rospider_os.transport import SensorServer
-from rospider_os.web.app import Web, create_app
 
 __all__ = ["computer"]
 
 SERVICES = sorted(UNITS.glob("*.service"))
 KEY = "program-key-of-the-tests"
-WEB, GUARD = "rospider-web.service", "rospider-guard.service"
-LIDAR, CAMERA = "rospider-lidar.service", "rospider-camera.service"
+WEB, GUARD = "hexodus-web.service", "hexodus-guard.service"
+LIDAR, CAMERA = "hexodus-lidar.service", "hexodus-camera.service"
 
 
 @pytest.fixture(scope="module")
@@ -73,8 +73,8 @@ def running() -> Iterator[Computer]:
         computer.set_up()
         (computer.secrets / "program-key").write_text(hashlib.sha256(KEY.encode()).hexdigest())
         computer.board()
-        computer.once("rospider-settings.service")
-        for unit in (GUARD, "rospider-motion.service", LIDAR, CAMERA, WEB):
+        computer.once("hexodus-settings.service")
+        for unit in (GUARD, "hexodus-motion.service", LIDAR, CAMERA, WEB):
             computer.start(unit)
         with computer.http(Authorization=f"Bearer {KEY}") as client:
             # The board speaks a second after it was switched on.
@@ -133,7 +133,7 @@ def addresses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str
 
 @pytest.mark.parametrize("headers", [
     {}, {"Authorization": "Bearer"}, {"Authorization": "Bearer wrong"}, {"Authorization": f"Basic {KEY}"},
-    {"Cookie": "rospider_browser=wrong"}, {"Cookie": "rospider_browser=" + "a" * 4000},
+    {"Cookie": "hexodus_browser=wrong"}, {"Cookie": "hexodus_browser=" + "a" * 4000},
     {"Host": "elsewhere.example", "Origin": "http://elsewhere.example"},  # a foreign name that leads to the robot
 ], ids=["nothing", "no key", "wrong key", "other scheme", "wrong cookie", "long cookie", "foreign name"])  # fmt: skip
 def test_nothing_is_open_without_a_sign_in(
@@ -188,7 +188,7 @@ def test_a_foreign_page_changes_nothing_with_the_cookie_of_the_owner(
 
 def test_without_a_password_nobody_gets_in(computer: Computer) -> None:
     computer.set_up(password="")
-    computer.once("rospider-settings.service")
+    computer.once("hexodus-settings.service")
     computer.start(WEB)
     with computer.http(Origin=HERE) as client:
         for tried in ("", " ", "rospider", "password", PASSWORD, "\0" * 20):
@@ -200,7 +200,7 @@ def test_without_a_password_nobody_gets_in(computer: Computer) -> None:
 def test_ten_guesses_a_minute(computer: Computer) -> None:
     """Q30. Also the right password has to wait then; who is signed in goes on."""
     computer.set_up()
-    computer.once("rospider-settings.service")
+    computer.once("hexodus-settings.service")
     computer.start(WEB)
     inside = computer.sign_in()
     with computer.http(Origin=HERE) as client:
@@ -221,7 +221,7 @@ PATHS = [
     "/../../../../etc/passwd", "/..%2f..%2f..%2fetc%2fpasswd", "/%2e%2e/%2e%2e/etc/passwd", "//etc/passwd",
     "/assets/../../../../../etc/passwd", "/assets/..%5c..%5cetc%5cpasswd", "/assets/%00", "/%ff%fe", "/" + "a" * 5000,
     "/api/v1/sensors/..%2f..%2frobot.json/scan", "/api/v1/sensors/%2e%2e/scan", "/api/v1/update/../logs",
-    "/api/v1/update/%2e%2e%2f%2e%2e", "/etc/rospider/secrets/web/password", "/.git/config", "/api/v1/", "/api",
+    "/api/v1/update/%2e%2e%2f%2e%2e", "/etc/hexodus/secrets/web/password", "/.git/config", "/api/v1/", "/api",
     "/openapi.json", "/recordings/faults", "/api/v1/recordings/..%2f..", "http://elsewhere.example/etc/passwd",
 ]  # fmt: skip
 
@@ -365,8 +365,8 @@ def test_which_ports_the_programs_open(computer: Computer) -> None:
     """Q29: with the page off none, with the page on that one, by the unit that alone has the computer's network."""
     computer.set_up(page=False)
     computer.board()
-    computer.once("rospider-settings.service")
-    units = [GUARD, "rospider-motion.service", "rospider-lidar.service", "rospider-recorder.service", WEB]
+    computer.once("hexodus-settings.service")
+    units = [GUARD, "hexodus-motion.service", "hexodus-lidar.service", "hexodus-recorder.service", WEB]
     for unit in units:
         computer.start(unit)
     for unit in units:
@@ -401,17 +401,17 @@ def test_who_may_open_each_door_of_the_guard(running: Computer) -> None:
     """The guard gives web.sock and its like to a group; each such group must be that of one program (9.7)."""
     allowed = {
         "web.sock": {WEB},
-        "ros.sock": {"rospider-ros-bridge.service", "rospider-ros@.service"},
-        "motion.sock": {"rospider-motion.service"},
-        "watch.sock": {"rospider-recorder.service"},
+        "ros.sock": {"hexodus-ros-bridge.service", "hexodus-ros@.service"},
+        "motion.sock": {"hexodus-motion.service"},
+        "watch.sock": {"hexodus-recorder.service"},
     }
     for name, units in allowed.items():
         assert stat.S_IMODE((running.run / "guard" / name).stat().st_mode) == 0o660
-        group = f"rospider-{name.removesuffix('.sock')}"
+        group = f"hexodus-{name.removesuffix('.sock')}"
         assert {u.name for u in SERVICES if group in _groups(u)} - {GUARD} == units, name
     # The assistant comes in through the web server, which shows it to the owner as what it is.
-    assert not {"rospider-ros", "rospider-web"} & _accounts()["rospider-mcp"]
-    assert not {"rospider-ros", "rospider-web"} & _groups(UNITS / "rospider-mcp@.service")
+    assert not {"hexodus-ros", "hexodus-web"} & _accounts()["hexodus-mcp"]
+    assert not {"hexodus-ros", "hexodus-web"} & _groups(UNITS / "hexodus-mcp@.service")
     # Whoever may connect here can keep the robot from being armed: only the administrator, for the update service.
     assert stat.S_IMODE((running.run / "guard/service.sock").stat().st_mode) == 0o600
     source = (TREE / "guard/program/door.cpp").read_text()
@@ -421,15 +421,15 @@ def test_who_may_open_each_door_of_the_guard(running: Computer) -> None:
 def test_what_each_program_can_write() -> None:
     """Folders of its own and nothing else: nobody can take a name there that another program needs."""
     allowed = {
-        GUARD: {"/run/rospider/guard"},
-        "rospider-settings.service": {"/run/rospider/settings", "/var/lib/rospider/settings"},
-        "rospider-recorder.service": {"/run/rospider/recorder", "/var/lib/rospider/recordings"},
-        "rospider-camera.service": {"/run/rospider/sensors/camera"},
-        "rospider-lidar.service": {"/run/rospider/sensors/lidar"},
-        WEB: {"/run/rospider/web", "/var/lib/rospider/web", "/etc/rospider/secrets/web"},
+        GUARD: {"/run/hexodus/guard"},
+        "hexodus-settings.service": {"/run/hexodus/settings", "/var/lib/hexodus/settings"},
+        "hexodus-recorder.service": {"/run/hexodus/recorder", "/var/lib/hexodus/recordings"},
+        "hexodus-camera.service": {"/run/hexodus/sensors/camera"},
+        "hexodus-lidar.service": {"/run/hexodus/sensors/lidar"},
+        WEB: {"/run/hexodus/web", "/var/lib/hexodus/web", "/etc/hexodus/secrets/web"},
     }
     folders = {path: (int(mode, 8), owner, group) for _, path, mode, owner, group in tmpfiles()}
-    used = {"/etc/rospider/secrets/mcp": "rospider-mcp"}  # only read
+    used = {"/etc/hexodus/secrets/mcp": "hexodus-mcp"}  # only read
     by_systemd: set[str] = set()  # made for the account of the unit at its start, and gone with it
     for unit in SERVICES:
         found = read_unit(unit)
@@ -440,17 +440,17 @@ def test_what_each_program_can_write() -> None:
         used |= dict.fromkeys(writable, found["User"][0])
         by_systemd |= {f"/run/{name}" for name in words(found, "RuntimeDirectory")}
         shown = {path.split(":")[0] for path in words(found, "BindPaths")}
-        assert shown <= {*writable, "/etc/rospider"}, unit.name
+        assert shown <= {*writable, "/etc/hexodus"}, unit.name
     for path, (bits, owner, group) in folders.items():
         assert not bits & 0o022, path  # only its account makes files in it
         assert owner == used.get(path, "root"), path
         assert group == owner, path
         if "secrets/" in path:
             assert bits & 0o077 == 0
-    assert by_systemd == {"/run/rospider/recorder"}
+    assert by_systemd == {"/run/hexodus/recorder"}
     assert used.keys() == folders.keys() & used.keys() | by_systemd
     assert not by_systemd & folders.keys()  # it would take away a folder of the host
-    release = (TREE / "host/rospider_host/releases.py").read_text()
+    release = (TREE / "host/hexodus_host/releases.py").read_text()
     assert '"loop,ro,nodev,nosuid"' in release  # programs on the card are read-only
 
 
@@ -515,12 +515,12 @@ def test_no_secret_was_ever_in_the_history() -> None:
 @pytest.mark.slow
 def test_no_secret_is_in_a_built_release(tmp_path: Path) -> None:
     """Of the release that was built last on this computer: no key, no password line, no key of an SSH server."""
-    built = sorted((TREE / "build/release").glob("rospider-os-*.squashfs"), key=lambda file: file.stat().st_mtime)
+    built = sorted((TREE / "build/release").glob("hexodus-robot-*.squashfs"), key=lambda file: file.stat().st_mtime)
     if not built:
         pytest.skip("no release was built here: deploy/build-release")
     folder = tmp_path / "release"
     subprocess.run(["unsquashfs", "-q", "-n", "-no-xattrs", "-d", folder, built[-1]], check=True, capture_output=True)
-    own = [folder / "etc", folder / "opt/rospider", folder / "root", folder / "home", folder / "run", folder / "var"]
+    own = [folder / "etc", folder / "opt/hexodus", folder / "root", folder / "home", folder / "run", folder / "var"]
     found = [
         file for place in own for file in place.rglob("*")
         if file.is_file() and not file.is_symlink() and (
@@ -537,8 +537,8 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
     """Q31, after a use of everything that knows one: password, session, program key, and a guess."""
     computer.set_up()
     computer.board()
-    computer.once("rospider-settings.service")
-    units = [GUARD, "rospider-motion.service", "rospider-recorder.service", WEB]
+    computer.once("hexodus-settings.service")
+    units = [GUARD, "hexodus-motion.service", "hexodus-recorder.service", WEB]
     for unit in units:
         computer.start(unit)
     headers = computer.sign_in()
@@ -560,13 +560,13 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
     before = written()
     until(lambda: written() > before)
     secrets.append((computer.secrets / "password").read_text().strip().rpartition("$")[2])
-    os.kill(computer.inside("rospider-recorder.service"), signal.SIGTERM)
-    computer.started["rospider-recorder.service"].wait(HANG)
+    os.kill(computer.inside("hexodus-recorder.service"), signal.SIGTERM)
+    computer.started["hexodus-recorder.service"].wait(HANG)
     recorded: list[bytes] = []
     for file in (computer.var / "recordings").rglob("*.mcap"):
         with file.open("rb") as stream:
             recorded += [message.data for _, _, message in make_reader(stream).iter_messages()]
-    assert any(b"to be recorded" in data for data in recorded), computer.log("rospider-recorder.service")
+    assert any(b"to be recorded" in data for data in recorded), computer.log("hexodus-recorder.service")
     shown = [*recorded, log.encode(), *(computer.log(unit).encode() for unit in units)]
     shown += [
         file.read_bytes() for place in (computer.run, computer.var) for file in place.rglob("*") if file.is_file()
@@ -581,7 +581,7 @@ async def test_a_video_is_kept_by_the_recorder_and_read_by_the_web_program(compu
     """Each in the rooms of its unit: who writes, who only reads, and where the program that makes videos lies."""
     computer.set_up()
     computer.board()
-    computer.once("rospider-settings.service")
+    computer.once("hexodus-settings.service")
     out = io.BytesIO()
     Image.new("RGB", (64, 48), (30, 90, 160)).save(out, "JPEG", subsampling="4:2:0")
     part = Part.model_validate({"kind": "color", "as": "jpeg", "bytes": out.tell(), "width": 64, "height": 48})
@@ -598,12 +598,12 @@ async def test_a_video_is_kept_by_the_recorder_and_read_by_the_web_program(compu
             await asyncio.sleep(0.1)
 
     def use() -> None:
-        for unit in (GUARD, "rospider-recorder.service", WEB):
+        for unit in (GUARD, "hexodus-recorder.service", WEB):
             computer.start(unit)
         with computer.http(**computer.sign_in()) as page:
             until(lambda: page.get("/api/v1/media").status_code == 200)
             answer = page.post("/api/v1/video", json={"seconds": 2})
-            assert answer.status_code == 200, answer.text + computer.log("rospider-recorder.service")
+            assert answer.status_code == 200, answer.text + computer.log("hexodus-recorder.service")
             until(lambda: "video" not in page.get("/api/v1/video").json())
             [video] = page.get("/api/v1/media").json()["files"]
             assert video["seconds"] > 1
@@ -626,7 +626,7 @@ async def test_a_video_is_kept_by_the_recorder_and_read_by_the_web_program(compu
 def test_twenty_starts_on_usb_power_alone(computer: Computer) -> None:
     computer.set_up()
     computer.board().fault("supply-off")
-    computer.once("rospider-settings.service")
+    computer.once("hexodus-settings.service")
     computer.start(WEB)
     for number in range(20):
         computer.start(GUARD)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """First contact with a real ROSpider: trials 1, 2, 3 and 12 of ARCHITECTURE.md, section 20.2.
 
-    python3 first_contact.py [--port /dev/rospider/board] [--robot robots/rospider/robot.json] [--out FOLDER]
+    python3 first_contact.py [--port /dev/hexodus/board] [--robot robots/rospider/robot.json] [--out FOLDER]
 
 The robot stands with its body on a stand, all feet in the air. The robot's software is stopped first:
-    systemctl stop rospider-guard
+    systemctl stop hexodus-guard
 
 Start it on the robot's own terminal, or over SSH inside tmux: then the script goes on when the connection drops, and
 "tmux attach" brings it back. Without tmux a lost connection ends the script. It tells the motors to stay where they
@@ -862,7 +862,7 @@ def ranges(robot: Robot, folder: Path, axes: Sequence[str]) -> None:
     store()
     number = len(found["joint"])
     result(robot, "calibration", str(path), f"{number} of {len(robot.joints)} joints are in {path}.")
-    print("    It counts once it is copied to /var/lib/rospider/web/calibration.toml and the programs are restarted.")
+    print("    It counts once it is copied to /var/lib/hexodus/web/calibration.toml and the programs are restarted.")
 
 
 def one_range(robot: Robot, joint: Joint, zero_too: bool) -> dict[str, Any]:
@@ -931,7 +931,7 @@ def level(robot: Robot, axes: Sequence[str]) -> dict[str, list[float]]:
 # ---------------------------------------------------------------- program
 
 
-def software_runs(folder: Path = Path("/run/rospider")) -> bool:
+def software_runs(folder: Path = Path("/run/hexodus")) -> bool:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
         try:
             probe.connect(str(folder / "guard/watch.sock"))
@@ -952,7 +952,7 @@ def may_begin() -> bool:
             "CAUTION: when this connection drops, the script ends while motors may hold. Better start it inside tmux."
         )
     if software_runs():
-        print("The robot's software is running and holds the port. First: systemctl stop rospider-guard")
+        print("The robot's software is running and holds the port. First: systemctl stop hexodus-guard")
         return False
     return True
 
@@ -980,7 +980,7 @@ def load(path: Path) -> tuple[list[Joint], list[str]]:
 def main() -> int:
     here = Path(__file__).resolve().parents
     parser = argparse.ArgumentParser(description="First contact with a real ROSpider on a stand, one step at a time.")
-    parser.add_argument("--port", default="/dev/rospider/board")
+    parser.add_argument("--port", default="/dev/hexodus/board")
     parser.add_argument("--robot", type=Path, default=here[2] / "robots/rospider/robot.json" if len(here) > 2 else None)
     parser.add_argument("--out", type=Path, default=Path("first-contact"), help="folder for the files (first-contact)")
     given = parser.parse_args()

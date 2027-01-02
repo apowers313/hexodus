@@ -10,11 +10,11 @@ import pytest
 from tests.web.fakes import Robot, until
 
 from hexodus.wire.connection import Connection
-from rospider_os import paths, settings
-from rospider_os.selfcheck import Found
-from rospider_os.selfcheck.ranges import Ended
-from rospider_os.settings.found import Change
-from rospider_os.web import selfcheck
+from hexodus_robot import paths, settings
+from hexodus_robot.selfcheck import Found
+from hexodus_robot.selfcheck.ranges import Ended
+from hexodus_robot.settings.found import Change
+from hexodus_robot.web import selfcheck
 
 TOLD: dict[str, Any] = {}
 

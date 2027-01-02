@@ -19,14 +19,14 @@ from mcp_types import TextContent
 from websockets.asyncio.client import connect
 
 from hexodus import ConnectionLost, HeldByOther, OutOfLimits, Robot, State, Stopped
+from hexodus_robot import paths, settings
+from hexodus_robot.mcp.tools import make_server
+from hexodus_robot.sim import Simulation
+from hexodus_robot.web.__main__ import make_server as make_web_server
+from hexodus_robot.web.__main__ import network_listener
+from hexodus_robot.web.app import Web
 from mcp import Client
 from patience import HANG, meanwhile, pause, until
-from rospider_os import paths, settings
-from rospider_os.mcp.tools import make_server
-from rospider_os.sim import Simulation
-from rospider_os.web.__main__ import make_server as make_web_server
-from rospider_os.web.__main__ import network_listener
-from rospider_os.web.app import Web
 
 EXAMPLES = Path(__file__).parents[2] / "client/examples"
 ASSISTANT = "the-key-of-the-assistant-in-this-test"
@@ -40,7 +40,7 @@ def _missing() -> str:
         paths.guard_program()
     except FileNotFoundError as missing:
         return str(missing)
-    return "" if importlib.util.find_spec("rospider_os.motion.__main__") else "the walking program is missing"
+    return "" if importlib.util.find_spec("hexodus_robot.motion.__main__") else "the walking program is missing"
 
 
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(bool(_missing()), reason=_missing())]

@@ -1,0 +1,28 @@
+[Unit]
+Description=Robot: lidar scans
+PartOf=hexodus.target
+After=hexodus-guard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/opt/hexodus/venv/bin/python -m hexodus_robot.lidar
+User=hexodus-lidar
+Group=hexodus-sensors
+Restart=always
+RestartSec=3
+# Fed once a second. Nothing waits for this program in a hurry, so it gets as long as the camera's and the page's.
+WatchdogSec=30
+
+RootDirectory=/run/hexodus/release
+MountAPIVFS=yes
+BindReadOnlyPaths=/run/hexodus:/run/hexodus:norbind
+BindPaths=/run/hexodus/sensors/lidar
+BindReadOnlyPaths=/run/systemd/notify /dev/log /run/systemd/journal/socket /run/systemd/journal/stdout
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/hexodus/sensors/lidar
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX

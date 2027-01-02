@@ -114,13 +114,13 @@ const SettingsFile = ({ rows }: { rows: SettingRow[] }) => (
         { head: 'Value', number: true, of: (v) => bare(v.value) },
         { head: 'Unit', of: (v) => v.unit },
         { head: 'Default', number: true, of: (v) => bare(v.default) },
-        { head: 'Source', of: (v) => v.origin.replace('/etc/rospider/robot.toml', 'File').replace('the page', 'Website').replace(/^default$/, 'Default') },
+        { head: 'Source', of: (v) => v.origin.replace('/etc/hexodus/robot.toml', 'File').replace('the page', 'Website').replace(/^default$/, 'Default') },
       ]}
       rows={rows}
       keyOf={(v) => v.path}
     />
     <p>
-      <code>/etc/rospider/robot.toml</code> on the robot. Changes to the file take effect after the programs restart.
+      <code>/etc/hexodus/robot.toml</code> on the robot. Changes to the file take effect after the programs restart.
     </p>
   </Box>
 ); // prettier-ignore

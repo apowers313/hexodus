@@ -19,11 +19,11 @@ from hexodus.wire.connection import Connection
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal
 from hexodus.wire.messages.guard import Event, GuardHello, Hello, Keep, Result, State, Stop
+from hexodus_robot import paths
+from hexodus_robot.paths import TREE
+from hexodus_robot.sim import Simulation
+from hexodus_robot.transport import LineServer
 from patience import HANG, happens, until
-from rospider_os import paths
-from rospider_os.paths import TREE
-from rospider_os.sim import Simulation
-from rospider_os.transport import LineServer
 
 EXAMPLES: dict[str, dict[str, Any]] = {
     e["name"]: e["message"]

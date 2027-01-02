@@ -1,0 +1,5 @@
+[Unit]
+Description=Robot: all programs of the running release
+Wants=hexodus-settings.service hexodus-guard.service hexodus-motion.service hexodus-web.service
+Wants=hexodus-ros-bridge.service hexodus-camera.service hexodus-lidar.service hexodus-recorder.service
+Wants=hexodus-mcp.socket

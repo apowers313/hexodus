@@ -5,11 +5,11 @@ from math import radians
 
 import pytest
 
-from rospider_os import robotfile, settings
-from rospider_os.settings import CalibrationFile, JointCalibration, OwnerFile
-from rospider_os.sim.board import BUFFER, UNANSWERED, Board, Gamepad
-from rospider_os.sim.body import COUNT, TOOTH, Body, Servos
-from rospider_os.sim.packets import Function, Parser, Sub, packet
+from hexodus_robot import robotfile, settings
+from hexodus_robot.settings import CalibrationFile, JointCalibration, OwnerFile
+from hexodus_robot.sim.board import BUFFER, UNANSWERED, Board, Gamepad
+from hexodus_robot.sim.body import COUNT, TOOTH, Body, Servos
+from hexodus_robot.sim.packets import Function, Parser, Sub, packet
 
 ROBOT = robotfile.load_robot("rospider")
 GRIPPER, ELBOW, HIP = 24, 21, 5  # servo numbers

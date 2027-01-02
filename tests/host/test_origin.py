@@ -14,9 +14,9 @@ from typing import Any
 import pytest
 from tests.host.conftest import Computer
 
-from rospider_host import origin
-from rospider_host.files import Failed
-from rospider_os.paths import TREE
+from hexodus_host import origin
+from hexodus_host.files import Failed
+from hexodus_robot.paths import TREE
 
 GH = TREE / "build/gh"
 SIGNED = Path(__file__).with_name("gh-itself.sigstore.jsonl")  # the second is of the public Sigstore
@@ -117,7 +117,7 @@ def test_the_delivered_keys_do_not_hold_those_of_the_service_for_private_reposit
     command = ["unshare", "--map-root-user", "--net", GH / "gh", "attestation", "verify", archive, "--owner", "cli",
         "--bundle", tmp_path / "it.sigstore.json", "--predicate-type", "https://in-toto.io/attestation/release/v0.2",
         "--cert-identity", "https://dotcom.releases.github.com",
-        "--custom-trusted-root", TREE / "host/files/usr/lib/rospider-host/trusted-root.jsonl"]  # fmt: skip
+        "--custom-trusted-root", TREE / "host/files/usr/lib/hexodus-host/trusted-root.jsonl"]  # fmt: skip
     done = subprocess.run(command, capture_output=True, text=True)
     assert done.returncode == 1 and 'no custom verifier found for issuer "GitHub, Inc."' in done.stderr, done.stderr
 
@@ -242,7 +242,7 @@ def test_without_the_rule_or_the_keys_everything_is_refused(computer: Computer, 
 
 def test_the_rule_as_delivered() -> None:
     """A change here decides whose programs every robot takes."""
-    folder = TREE / "host/files/usr/lib/rospider-host"
+    folder = TREE / "host/files/usr/lib/hexodus-host"
     assert json.loads((folder / "trusted-build.json").read_text()) == {
         "repositories": ["1518876204"],
         "workflow": ".github/workflows/release.yml",

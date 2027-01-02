@@ -94,39 +94,42 @@ void Features::run() {
     next_.reset();
     event_.set();
   }
-  rc_close(compute_);
+  hexodus_compute_close(compute_);
 }
 
 Part Features::make(const PictureSet& set) {
   if (compute_ == nullptr) {
     const Watch::Limit limit(watch_, Watch::kGpu, kGpuOpenLimit);
-    if (rc_open(processor_only_ ? RC_CPU : RC_ANY, &compute_) != RC_OK) {
-      throw std::runtime_error(std::string("The compute library cannot start: ") + rc_last_error(nullptr));
+    if (hexodus_compute_open(processor_only_ ? HEXODUS_COMPUTE_CPU : HEXODUS_COMPUTE_ANY, &compute_) !=
+        HEXODUS_COMPUTE_OK) {
+      throw std::runtime_error(std::string("The compute library cannot start: ") + hexodus_compute_last_error(nullptr));
     }
-    (void)std::fprintf(stderr, "Features are computed by %s. %s\n", rc_backend_name(compute_), rc_last_error(compute_));
+    (void)std::fprintf(stderr, "Features are computed by %s. %s\n", hexodus_compute_backend_name(compute_),
+                       hexodus_compute_last_error(compute_));
   }
-  static_assert(sizeof(rc_feature) == 40);
-  std::array<rc_feature, kMaxFeatures> found{};
-  const rc_gray8 gray{set.color.data(), set.width, set.height, set.width};
-  const rc_features_options options{kMaxFeatures, kThreshold};
+  static_assert(sizeof(hexodus_compute_feature) == 40);
+  std::array<hexodus_compute_feature, kMaxFeatures> found{};
+  const hexodus_compute_gray8 gray{set.color.data(), set.width, set.height, set.width};
+  const hexodus_compute_features_options options{kMaxFeatures, kThreshold};
   int32_t count = 0;
-  const std::string before = rc_backend_name(compute_);
+  const std::string before = hexodus_compute_backend_name(compute_);
   {
     const Watch::Limit limit(watch_, Watch::kGpu, kGpuLimit);
-    if (rc_features(compute_, &gray, &options, found.data(), kMaxFeatures, &count) != RC_OK) {
-      throw std::runtime_error(std::string("The features cannot be computed: ") + rc_last_error(compute_));
+    if (hexodus_compute_features(compute_, &gray, &options, found.data(), kMaxFeatures, &count) != HEXODUS_COMPUTE_OK) {
+      throw std::runtime_error(std::string("The features cannot be computed: ") + hexodus_compute_last_error(compute_));
     }
   }
-  const std::string by = rc_backend_name(compute_);
+  const std::string by = hexodus_compute_backend_name(compute_);
   if (by != before) {
-    (void)std::fprintf(stderr, "From now on features are computed by %s. %s\n", by.c_str(), rc_last_error(compute_));
+    (void)std::fprintf(stderr, "From now on features are computed by %s. %s\n", by.c_str(),
+                       hexodus_compute_last_error(compute_));
   }
-  Bytes bytes(static_cast<std::size_t>(count) * sizeof(rc_feature));
+  Bytes bytes(static_cast<std::size_t>(count) * sizeof(hexodus_compute_feature));
   if (count > 0) std::memcpy(bytes.data(), found.data(), bytes.size());
   auto columns = nlohmann::ordered_json::array();
   for (const char* const name : {"x", "y", "score", "angle", "size"})
     columns.push_back({{"name", name}, {"type", "f4"}});
-  columns.push_back({{"name", "descriptor"}, {"type", "u1"}, {"count", sizeof(rc_feature::descriptor)}});
+  columns.push_back({{"name", "descriptor"}, {"type", "u1"}, {"count", sizeof(hexodus_compute_feature::descriptor)}});
   return {{{"kind", "features"},
            {"as", "table"},
            {"rows", count},

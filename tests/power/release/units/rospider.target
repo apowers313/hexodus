@@ -1,3 +1,0 @@
-[Unit]
-Description=Robot
-Wants=rospider-guard.service

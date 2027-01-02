@@ -18,10 +18,10 @@ import pytest
 from tests.guard.test_program import Page
 from websockets.sync.client import connect
 
+from hexodus_robot import paths
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim import lidar as sim_lidar
 from patience import HANG, passed, until
-from rospider_os import paths
-from rospider_os.sim import Simulation
-from rospider_os.sim import lidar as sim_lidar
 
 WANT = {"camera": {"color": "jpeg"}, "scan": {"scan": "raw"}}
 WALK = [0.1, 0.0, 0.2]
@@ -219,9 +219,9 @@ SONAR = """
 import asyncio
 from pathlib import Path
 from hexodus.wire import clock
-from rospider_os import paths
+from hexodus_robot import paths
 from hexodus.wire.messages.sensors import Part
-from rospider_os.transport import SensorServer
+from hexodus_robot.transport import SensorServer
 
 def render(_, kind, form):
     return Part.model_validate({"kind": kind, "as": form, "bytes": 8, "count": 1, "first_angle": 0.0, "step": 1.0,
@@ -266,7 +266,7 @@ FULL = """
 import json, random, sys
 from pathlib import Path
 from mcap.reader import make_reader
-from rospider_os.recorder.store import Item, Store
+from hexodus_robot.recorder.store import Item, Store
 
 card = Path(sys.argv[1])
 photos = card / "photos"

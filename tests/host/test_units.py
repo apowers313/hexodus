@@ -7,11 +7,11 @@ import tomllib
 
 import pytest
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
 UNITS = TREE / "deploy/units"
 LASTING = {  # every program that is always there
-    "[Unit] PartOf=rospider.target": "ends and starts with the release",
+    "[Unit] PartOf=hexodus.target": "ends and starts with the release",
     "[Unit] StartLimitIntervalSec=0": "systemd never gives up starting it",
     "[Service] Restart=always": "a program that has ended, whatever way, is started again",
 }
@@ -75,7 +75,7 @@ MUST = {
 @pytest.mark.parametrize("name", MUST)
 def test_lines_that_keep_a_promise(name: str) -> None:
     section, found = "", dict[str, str]()
-    for line in (UNITS / f"rospider-{name}.service").read_text().splitlines():
+    for line in (UNITS / f"hexodus-{name}.service").read_text().splitlines():
         if line.startswith("["):
             section = line
         elif "=" in line and not line.startswith("#"):
@@ -88,7 +88,7 @@ def test_lines_that_keep_a_promise(name: str) -> None:
 
 
 def test_every_program_of_the_release_is_in_the_table() -> None:
-    there = {file.stem.removeprefix("rospider-") for file in UNITS.glob("*.service")}
+    there = {file.stem.removeprefix("hexodus-") for file in UNITS.glob("*.service")}
     assert there == {*MUST, "settings"}  # runs once, before all others
 
 
@@ -100,7 +100,7 @@ def test_every_program_but_the_guard_has_a_ceiling_of_memory(board: str) -> None
         tomllib.loads((folder / "board.toml").read_text()), folder
     )
     ceilings = {
-        unit.removeprefix("rospider-").removesuffix(".service"): int(found[1])
+        unit.removeprefix("hexodus-").removesuffix(".service"): int(found[1])
         for unit, text in limits.items()
         if (found := re.search(r"^MemoryMax=(\d+)M$", text, re.M))
     }
@@ -110,5 +110,5 @@ def test_every_program_but_the_guard_has_a_ceiling_of_memory(board: str) -> None
 
 def test_at_shutdown_the_guard_ends_before_the_service_that_keeps_the_robot_limp() -> None:
     """systemd ends units in the reverse of the order in which they start."""
-    unit = TREE / "host/files/etc/systemd/system/rospider-update@.service"
-    assert "Before=rospider-guard.service" in unit.read_text().partition("[Service]")[0].splitlines()
+    unit = TREE / "host/files/etc/systemd/system/hexodus-update@.service"
+    assert "Before=hexodus-guard.service" in unit.read_text().partition("[Service]")[0].splitlines()

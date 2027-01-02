@@ -1,0 +1,15 @@
+[Unit]
+Description=Robot: firewall, open for SSH only
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target sysinit.target shutdown.target
+After=systemd-modules-load.service local-fs.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/hexodus-host/firewall.nft
+
+[Install]
+WantedBy=sysinit.target

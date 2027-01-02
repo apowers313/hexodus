@@ -16,11 +16,11 @@ rm -rf "$new"
 mkdir "$new"
 trap 'rm -rf "$new"' EXIT
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -shared -fPIC -fvisibility=hidden -isystem "$1/include" \
-  -o "$new/librospider_camera_aurora930.so" "$here/adapter.cpp" -L"$1/lib" -l:"$name" -Wl,-rpath,'$ORIGIN' -Wl,-z,defs
+  -o "$new/libhexodus_camera_aurora930.so" "$here/adapter.cpp" -L"$1/lib" -l:"$name" -Wl,-rpath,'$ORIGIN' -Wl,-z,defs
 cp -P "$1/lib/$name"* "$new/"
 find "$new" -type f -exec chmod 644 {} +
 chmod 755 "$2"
 # The maker's library first, so that the adapter never lies there without it. A rename replaces a file as a whole.
 mv -f "$new/$name"* "$2/"
-mv -f "$new/librospider_camera_aurora930.so" "$2/"
+mv -f "$new/libhexodus_camera_aurora930.so" "$2/"
 sync "$2"/*.so* "$2" # the power switch may be next

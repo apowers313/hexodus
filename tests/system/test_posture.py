@@ -7,8 +7,8 @@ from tests.guard.test_program import GUARD, WALK, Page
 from tests.system.driving import by_hand
 
 from hexodus import Robot
+from hexodus_robot.sim import Simulation
 from patience import pause, until
-from rospider_os.sim import Simulation
 
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")]
 BUMPED = {

@@ -5,7 +5,7 @@ import socketserver
 import threading
 from pathlib import Path
 
-RUN = Path("/run/rospider")
+RUN = Path("/run/hexodus")
 VERSION = Path(__file__).with_name("version").read_text().strip()
 
 

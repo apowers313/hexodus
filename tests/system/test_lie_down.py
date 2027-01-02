@@ -10,12 +10,12 @@ from tests.guard.test_program import GUARD, Page
 from tests.motion.test_geometry import LEGS, ROBOT
 from tests.system.driving import by_hand
 
-from rospider_os.motion.geometry import into_body
-from rospider_os.robotfile import load_robot
-from rospider_os.settings.chimes import SITUATIONS, parse
-from rospider_os.sim import Simulation
-from rospider_os.sim.body import COUNT
-from rospider_os.sim.engine import mujoco
+from hexodus_robot.motion.geometry import into_body
+from hexodus_robot.robotfile import load_robot
+from hexodus_robot.settings.chimes import SITUATIONS, parse
+from hexodus_robot.sim import Simulation
+from hexodus_robot.sim.body import COUNT
+from hexodus_robot.sim.engine import mujoco
 
 pytestmark = pytest.mark.skipif(GUARD is None, reason="the guard is not built: tools/check cpp")
 FILE = load_robot("rospider")

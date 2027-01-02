@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from rospider_os.paths import TREE
+from hexodus_robot.paths import TREE
 
 FULL = TREE / "robots/rospider"
 

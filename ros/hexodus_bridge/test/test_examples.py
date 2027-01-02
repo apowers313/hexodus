@@ -26,7 +26,7 @@ from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger
 
 from conftest import HANG, Launched, Program, simulated, wait_until
-from rospider_os.robotfile import load_robot
+from hexodus_robot.robotfile import load_robot
 from simulated import SimulatedRobot
 
 pytest.importorskip("nav2_msgs", reason="the programs of the examples are not installed")

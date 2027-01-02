@@ -8,13 +8,13 @@ import pytest
 from numpy.typing import NDArray
 from tests.robots.block import hand_over, let_go
 
-from rospider_os import robotfile
-from rospider_os.lidar.turns import Turns
-from rospider_os.sim.body import Body
-from rospider_os.sim.camera import nv12
-from rospider_os.sim.eye import Eye
-from rospider_os.sim.lidar import Lidar
-from rospider_os.sim.world import BLOCK, World
+from hexodus_robot import robotfile
+from hexodus_robot.lidar.turns import Turns
+from hexodus_robot.sim.body import Body
+from hexodus_robot.sim.camera import nv12
+from hexodus_robot.sim.eye import Eye
+from hexodus_robot.sim.lidar import Lidar
+from hexodus_robot.sim.world import BLOCK, World
 
 ROBOT = robotfile.load_robot("rospider")
 URDF = robotfile.urdf_text("rospider")

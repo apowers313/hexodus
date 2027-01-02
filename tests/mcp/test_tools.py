@@ -16,10 +16,10 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp_types import CallToolResult, ImageContent, TextContent
 
 import patience
+from hexodus_robot.mcp import listing
+from hexodus_robot.mcp.tools import make_server
+from hexodus_robot.paths import TREE
 from mcp import Client
-from rospider_os.mcp import listing
-from rospider_os.mcp.tools import make_server
-from rospider_os.paths import TREE
 from script import KEY, Script
 from simulated import PageAtGuard, SimulatedRobot, built
 
@@ -125,7 +125,7 @@ async def until(done: Callable[[], object]) -> None:
 
 
 async def test_the_stored_tools_are_the_real_ones() -> None:
-    """If this fails: tools/dev python -m rospider_os.mcp.listing"""
+    """If this fails: tools/dev python -m hexodus_robot.mcp.listing"""
     assert (TREE / "contracts/tools.json").read_text(encoding="ascii") == await listing.text()
 
 
@@ -414,7 +414,7 @@ async def test_no_robot(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def test_over_standard_input_and_output(real: SimulatedRobot, owner: Owner) -> None:
     """As systemd starts it. When the assistant goes away in mid-walk, the walk ends at once."""
-    command = StdioServerParameters(command=sys.executable, args=["-m", "rospider_os.mcp"], env=dict(os.environ))
+    command = StdioServerParameters(command=sys.executable, args=["-m", "hexodus_robot.mcp"], env=dict(os.environ))
     async with Client(stdio_client(command)) as client:
         await call(client, "request_control", reason="walk")
         await call(client, "posture", to="stand")
