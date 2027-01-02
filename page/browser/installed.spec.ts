@@ -179,10 +179,11 @@ test('a new release brings its page at once and its worker without a second visi
     )
     .toBe(true);
   await server.close();
-  await expect(async () => {
+  const asks = async () => {
     await page.goto(server.url);
-    await expect(page.getByRole('heading', { name: 'asks the newer worker' })).toBeVisible({ timeout: 1000 });
-  }).toPass();
+    return page.getByRole('heading', { name: 'asks the newer worker' }).count();
+  };
+  await expect.poll(asks).toBe(1);
 });
 
 test('the worker can be taken away by a release that has none', async ({ page }) => {
@@ -197,7 +198,14 @@ test('the worker can be taken away by a release that has none', async ({ page })
     'worker.js': readFileSync(new URL('../tools/no-worker.js', import.meta.url), 'utf8'),
   };
   // The open page may load itself anew at this moment, and one of the two loads is then broken off.
-  await expect(() => page.goto(server.url)).toPass();
+  await expect
+    .poll(() =>
+      page.goto(server.url).then(
+        () => 'opened',
+        () => 'broken off',
+      ),
+    )
+    .toBe('opened');
   await expect.poll(() => registrations(page)).toBe(0);
   await server.close();
   await expect(page.goto(server.url)).rejects.toThrow();
@@ -341,22 +349,33 @@ test.describe('while it walks', () => {
 });
 
 test.describe('a tab that is left behind while it walks', () => {
+  test.use({ turned: false }); // nobody can turn the clock of this browser
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium can be told to do this to a tab');
   const text = "document.querySelector('.bar .st strong')?.textContent ?? ''";
   async function walking(chrome: PlainChrome, server: FakeServer): Promise<Tab> {
-    server.robot.standNow();
+    const { robot } = server;
     const tab = await chrome.open(`${server.url}/`);
     await tab.value(
       `localStorage.setItem(${JSON.stringify(`used ${server.robot.info.name}`)}, 'yes'); localStorage.setItem('told', 'yes')`,
     );
     await tab.send('Page.reload');
     const keep = "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Keep standing')";
-    await expect.poll(() => tab.value(`!!${keep}`)).toBe(true);
-    await tab.value(`${keep}.click()`);
-    await expect.poll(() => tab.value(`!${keep} && !!document.querySelector('.cam img')`)).toBe(true);
     const w = { key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, text: 'w' };
-    await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...w });
-    await expect.poll(() => server.robot.status).toBe('moving');
+    // Time passes here, and a slow computer takes long: a robot that nobody controls lies down, and a late message ends
+    // the control or the walk. Then the same is done again, as a person would.
+    await expect
+      .poll(async () => {
+        if (robot.stand.y > 0) return true;
+        if (robot.holder === undefined) {
+          robot.standNow();
+          await tab.value(`${keep}?.click()`);
+        } else if (!/moving|settling/.test(robot.status)) {
+          await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...w });
+          await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...w });
+        }
+        return false;
+      })
+      .toBe(true);
     return tab;
   }
   test('kept in the back/forward cache: the walk ends, and the page is back by itself', async ({ server, chrome }) => {

@@ -24,6 +24,7 @@ import type { LiveIn } from '../src/contract/live.in.ts';
 import type { SensorIn } from '../src/contract/sensors.in.ts';
 import type { Part, SensorItem } from '../src/contract/sensors.out.ts';
 import { chimes, readChime } from './chimes.ts';
+import { Clock } from './clock.ts';
 import { type Client, FakeRobot } from './robot.ts';
 import { HEIGHT, LENS, WIDTH } from './room.ts';
 
@@ -58,11 +59,17 @@ const textOf = (code: string) => known[code]?.text ?? code;
 export class FakeServer {
   readonly robot: FakeRobot;
   readonly http: Server;
+  /** stands still until somebody turns it */
+  readonly clock: Clock;
   port = 0;
   /** signed in without a password, as "This laptop" */
   open: boolean;
   /** milliseconds that every live message needs, each way */
   delay = 0;
+  /** requests that are answered only after so many milliseconds, by their path */
+  late: Record<string, number> = {};
+  /** requests that the robot refuses, by their path */
+  fails: Record<string, ErrorDetail> = {};
   /** nothing answers: no page, no message, open connections fall silent */
   dark = false;
   /** no room for another window: what the robot says then */
@@ -163,16 +170,25 @@ export class FakeServer {
 
   private readonly names = new Map<string, string>();
   private readonly sockets = new WebSocketServer({ noServer: true });
-  private readonly ends = new AbortController();
+  readonly ends = new AbortController();
   private readonly sensing = new Set<WebSocket>();
   private readonly muted = new WeakSet<WebSocket>();
-  private count = 0;
+  private clients = 0;
 
   private readonly secure: boolean;
 
   /** `tls`: a certificate and its key, for https as on the robot */
-  constructor(folder: URL, { open = false, tls }: { open?: boolean; tls?: { key: string; cert: string } } = {}) {
+  constructor(
+    folder: URL,
+    {
+      open = false,
+      tls,
+      clock = new Clock(),
+    }: { open?: boolean; tls?: { key: string; cert: string }; clock?: Clock } = {},
+  ) {
+    this.clock = clock;
     this.robot = new FakeRobot(folder);
+    this.robot.date = clock.date;
     this.selfCheck.servos = this.servos();
     this.open = open;
     this.secure = tls !== undefined;
@@ -184,7 +200,8 @@ export class FakeServer {
         return;
       }
       this.sockets.handleUpgrade(request, socket, head, (ws) => {
-        const path = new URL(request.url ?? '/', 'http://x').pathname;
+        const { pathname: path, searchParams } = new URL(request.url ?? '/', 'http://x');
+        this.count(ws, searchParams.get('line') ?? '');
         const who = this.who(request);
         if (who === undefined) {
           ws.send(JSON.stringify({ t: 'result', now: this.robot.now, ok: false, error: 'not_signed_in' }));
@@ -200,17 +217,10 @@ export class FakeServer {
   async listen(port: number, host = '127.0.0.1'): Promise<this> {
     await new Promise<void>((done, failed) => this.http.once('error', failed).listen(port, host, done));
     this.port = (this.http.address() as AddressInfo).port;
-    let due = performance.now();
-    const timer = setInterval(() => {
-      if (this.guardSilent) return void (due = performance.now());
-      // timers come late when the machine is busy; the robot's time goes on all the same
-      for (let n = 0; performance.now() >= due && n < 10; n++) {
-        this.robot.tick();
-        due += this.robot.dt * 1000;
-      }
-      if (performance.now() - due > 1000) due = performance.now();
-    }, 10);
-    this.ends.signal.addEventListener('abort', () => clearInterval(timer));
+    const end = this.clock.every(this.robot.dt * 1000, () => {
+      if (!this.guardSilent) this.robot.tick();
+    });
+    this.ends.signal.addEventListener('abort', end);
     return this;
   }
   async close() {
@@ -222,6 +232,22 @@ export class FakeServer {
   get url() {
     return `${this.secure ? 'https' : 'http'}://127.0.0.1:${this.port}`;
   }
+  /** The open WebSockets by the name the browser gave each, with the messages that went out and came in. */
+  readonly lines = new Map<string, { sent: number; got: number }>();
+  private count(ws: WebSocket, name: string) {
+    const line = { sent: 0, got: 0 };
+    this.lines.set(name, line);
+    const send = ws.send.bind(ws) as (data: unknown) => void;
+    ws.send = (data: unknown) => {
+      line.sent += 1;
+      send(data);
+    };
+    ws.on('message', () => (line.got += 1));
+    ws.on('close', () => this.lines.delete(name));
+  }
+  /** Requests without a whole answer yet, and those of them that wait for the clock. */
+  readonly busy = new Set<ServerResponse>();
+  readonly waiting = new Set<ServerResponse>();
   /** Breaks every open connection. */
   cut() {
     for (const ws of this.sockets.clients) ws.terminate();
@@ -232,7 +258,7 @@ export class FakeServer {
   }
   /** Another client of the robot that this process plays, such as a program, the assistant or a second computer. */
   join(kind: Client['kind'], name: string, tell: Client['tell'] = () => undefined): Client {
-    const client = { id: ++this.count, kind, name, visible: true, tell };
+    const client = { id: ++this.clients, kind, name, visible: true, tell };
     this.robot.clients.set(client.id, client);
     return client;
   }
@@ -248,7 +274,7 @@ export class FakeServer {
     const send = (message: unknown) => {
       if (this.dark) return;
       const text = JSON.stringify(message);
-      if (this.delay) setTimeout(() => ws.readyState === ws.OPEN && ws.send(text), this.delay);
+      if (this.delay) this.clock.after(this.delay, () => ws.readyState === ws.OPEN && ws.send(text));
       else if (ws.readyState === ws.OPEN) ws.send(text);
     };
     const { robot } = this;
@@ -258,7 +284,7 @@ export class FakeServer {
       return;
     }
     const client = this.join('page', name, send);
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let end: (() => void) | undefined;
     const read = (message: LiveIn) => {
       if (this.dark) return;
       if (message.t === 'stop') this.stopsReceived++;
@@ -291,18 +317,21 @@ export class FakeServer {
           interface: '1.0',
         });
         send(robot.state());
-        timer ??= setInterval(() => !this.guardSilent && send(robot.state()), 1000 / Math.min(30, message.rate ?? 10));
+        end ??= this.clock.every(
+          1000 / Math.min(30, message.rate ?? 10),
+          () => !this.guardSilent && send(robot.state()),
+        );
         return;
       }
       send(robot.answer(client, message));
     };
     ws.on('message', (data: Buffer) => {
       const message = JSON.parse(data.toString()) as LiveIn;
-      if (this.delay) setTimeout(() => read(message), this.delay);
+      if (this.delay) this.clock.after(this.delay, () => read(message));
       else read(message);
     });
     ws.on('close', () => {
-      clearInterval(timer);
+      end?.();
       robot.leave(client);
     });
   }
@@ -321,7 +350,7 @@ export class FakeServer {
     ws.on('close', () => this.sensing.delete(ws));
     ws.on('message', (data: Buffer) => {
       const { want, after, wait_ms = 500 } = JSON.parse(data.toString()) as SensorIn;
-      const until = Date.now() + wait_ms;
+      const until = this.clock.now + wait_ms;
       const answer = () => {
         if (this.dark || this.muted.has(ws) || ws.readyState !== ws.OPEN) return;
         const item = sensor && robot.item(sensor);
@@ -331,7 +360,7 @@ export class FakeServer {
         }
         const number = Math.round(item.at * 1000);
         if (after !== undefined && number <= after) {
-          if (Date.now() < until) return void setTimeout(answer, 10);
+          if (this.clock.now < until) return void this.clock.after(10, answer);
           ws.send(JSON.stringify({ now: robot.now, error: 'no_data', message: textOf('no_data') }));
           return;
         }
@@ -374,6 +403,15 @@ export class FakeServer {
       return;
     }
     const path = new URL(request.url ?? '/', 'http://x').pathname;
+    this.busy.add(answer);
+    answer.once('close', () => [this.busy, this.waiting].forEach((all) => all.delete(answer)));
+    const late = this.late[path];
+    if (late !== undefined) {
+      this.waiting.add(answer);
+      await new Promise<void>((done) => this.clock.after(late, done));
+      this.waiting.delete(answer);
+      if (answer.destroyed) return; // the browser no longer waits for it
+    }
     const reply = (status: number, body?: unknown, type = 'application/json') => {
       answer.writeHead(status, {
         'Content-Type': type,
@@ -384,6 +422,8 @@ export class FakeServer {
       answer.end(body === undefined || typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     try {
+      const fails = this.fails[path];
+      if (fails) throw new Wrong(fails.code, fails.message);
       if (!path.startsWith('/api/')) {
         const file = extname(path) && !path.startsWith('/media/') ? path.slice(1) : 'index.html'; // as web/app.py does
         this.asked.add(file);
@@ -437,7 +477,7 @@ export class FakeServer {
   }
   keep(kind: MediaFile['kind'], more: Partial<MediaFile> = {}): MediaFile {
     const number = String(this.media.length + 1 + (this.video ? 1 : 0)).padStart(6, '0');
-    const time = `${new Date().toISOString().slice(0, 19)}Z`;
+    const time = `${this.clock.date().toISOString().slice(0, 19)}Z`;
     const name = `${kind}-${number}-${time.replace(/[-:]/g, '')}.${kind === 'video' ? 'webm' : 'jpg'}`;
     const file: MediaFile = { name, kind, bytes: kind === 'video' ? 11_300_000 : 41_000, time, ...more };
     this.media.unshift(file);
@@ -445,12 +485,12 @@ export class FakeServer {
   }
   private filmed(): VideoState {
     const { video } = this;
-    if (video && (performance.now() - video.begun) / 1000 >= video.longest) this.endVideo('time');
+    if (video && (this.clock.now - video.begun) / 1000 >= video.longest) this.endVideo('time');
     return {
       ...(this.video && {
         video: {
           name: this.video.name,
-          seconds: (performance.now() - this.video.begun) / 1000,
+          seconds: (this.clock.now - this.video.begun) / 1000,
           longest: this.video.longest,
           waiting: false,
         },
@@ -462,7 +502,7 @@ export class FakeServer {
     const { video } = this;
     if (!video) return;
     this.media = this.media.map((f) =>
-      f.name === video.name ? { ...f, seconds: (performance.now() - video.begun) / 1000 } : f,
+      f.name === video.name ? { ...f, seconds: (this.clock.now - video.begun) / 1000 } : f,
     );
     this.videoEnded = { name: video.name, why };
     this.video = undefined;
@@ -506,7 +546,7 @@ export class FakeServer {
       if (!known) throw new Wrong('not_found');
       if (method === 'POST') {
         this.keys = this.keys.map((key) =>
-          key === known ? { ...key, created: new Date().toISOString(), used: undefined } : key,
+          key === known ? { ...key, created: this.clock.date().toISOString(), used: undefined } : key,
         );
         return { key: FAKE_KEY };
       }
@@ -528,7 +568,7 @@ export class FakeServer {
       case 'POST video': {
         if (this.video) throw new Wrong('busy', 'A video is being recorded already.');
         const { name } = this.keep('video');
-        this.video = { name, begun: performance.now(), longest: Number(body.seconds ?? 1800) };
+        this.video = { name, begun: this.clock.now, longest: Number(body.seconds ?? 1800) };
         return this.filmed();
       }
       case 'POST video/end':
@@ -551,7 +591,7 @@ export class FakeServer {
       case 'POST application-keys':
         this.keys = [
           ...this.keys,
-          { id: `key${++this.count}`, name: String(body.name), created: new Date().toISOString() },
+          { id: `key${++this.clients}`, name: String(body.name), created: this.clock.date().toISOString() },
         ];
         return { key: FAKE_KEY };
       case 'GET robot':
@@ -663,7 +703,7 @@ export class FakeServer {
           ...this.lookFails,
         };
         this.update = { ...this.update, doing: 'check' };
-        setTimeout(() => (this.update = { ...this.update, doing: undefined, last }), 1000);
+        this.clock.after(1000, () => (this.update = { ...this.update, doing: undefined, last }));
         return { t: 'result', ok: true };
       }
       case 'POST update/install':
@@ -671,9 +711,9 @@ export class FakeServer {
       case 'POST update/go-back':
         return act(() => this.install(this.update.previous ?? '', 'go_back'));
       case 'POST update/restart':
-        return act(() => setTimeout(() => this.restart(), 300));
+        return act(() => this.clock.after(300, () => this.restart()));
       case 'POST update/power-off':
-        return act(() => setTimeout(() => (this.dark = true), 500));
+        return act(() => this.clock.after(500, () => (this.dark = true)));
       default:
         throw new Wrong('bad_message');
     }
@@ -708,7 +748,7 @@ export class FakeServer {
     }
     if (typeof body.password === 'string' && body.password) this.password = body.password;
     // as the real robot does: it answers, leaves, and comes back when it could not join
-    setTimeout(() => {
+    this.clock.after(200, () => {
       this.dark = true;
       try {
         this.joinWifi(body.network, body.wifi_password);
@@ -717,9 +757,9 @@ export class FakeServer {
         const failed =
           error instanceof Wrong && error.detail.code === 'wifi_not_found' ? 'not_found' : 'wrong_password';
         this.setUpTried = { failed, network: String(body.network), password_kept: true };
-        setTimeout(() => (this.dark = false), 3000);
+        this.clock.after(3000, () => (this.dark = false));
       }
-    }, 200);
+    });
     return undefined;
   }
   private restart() {
@@ -734,9 +774,9 @@ export class FakeServer {
     const before = this.update.running;
     const steps = ['fetching', 'checking', 'starting', 'on_trial'] as const;
     steps.forEach((step, i) =>
-      setTimeout(() => (this.update = { ...this.update, doing: action, step, trial: version }), i * 700),
+      this.clock.after(i * 700, () => (this.update = { ...this.update, doing: action, step, trial: version })),
     );
-    setTimeout(() => {
+    this.clock.after(2800, () => {
       this.update = {
         ...this.update,
         doing: undefined,
@@ -749,7 +789,7 @@ export class FakeServer {
       };
       this.robot.info = { ...this.robot.info, release: version };
       this.cut();
-    }, 2800);
+    });
   }
   private calibrate(body: Calibration) {
     const { robot } = this;
@@ -806,7 +846,7 @@ export class FakeServer {
     ]; // prettier-ignore
     return {
       now: this.robot.now,
-      time: new Date().toISOString(),
+      time: this.clock.date().toISOString(),
       items: items.map(([name, title, text]) => {
         const mistake = name === 'settings' && this.robot.mistakes[0];
         const wrong = mistake

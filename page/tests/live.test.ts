@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Motion, signalOf } from '../src/robot/live.ts';
-import { Line, pass } from './line.ts';
+import { later, Line, now, pass } from './line.ts';
 import { faultsNow } from '../src/robot/words.ts';
 
 let line: Line;
@@ -176,7 +176,7 @@ describe('a robot that did not let itself be moved when control was taken', () =
     line.robot.answer = (client, message) => {
       if (message.t !== 'arm') return answer(client, message);
       if (error) return { t: 'result', now: line.robot.now, ok: false, error, id: message.id };
-      setTimeout(() => client.tell(answer(client, message) as never), 300);
+      later(300, () => client.tell(answer(client, message) as never));
       return { t: 'result', now: line.robot.now, ok: true }; // without a number it answers nothing
     };
     return () => (line.robot.answer = answer);
@@ -196,7 +196,7 @@ describe('a robot that did not let itself be moved when control was taken', () =
   it('may be moved although the connection was held up for half a second', async () => {
     line.robot.standNow();
     await pass(380); // the news of the page is some 80 ms old
-    line.heldUntil = Date.now() + 460;
+    line.heldUntil = now() + 460;
     void line.live.take();
     await pass(1000);
     expect(line.live.view.note).toBeNull();

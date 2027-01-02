@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, goTo, keepStanding, slide, test } from './setup.ts';
+import { expect, goTo, keepStanding, slide, test, pass } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -29,18 +29,14 @@ test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 test('a robot that is slow to answer at first gets one connection from one page', async ({ page, server }) => {
-  const late: (() => void)[] = [];
-  let slow = true;
-  await page.route('**/api/v1/session', async (route) => {
-    if (slow) await new Promise<void>((done) => late.push(done));
-    await route.continue().catch(() => undefined); // the page may have given up on it
-  });
+  let asked = 0;
+  page.on('request', (r) => (asked += Number(r.url().endsWith('/session'))));
+  server.late['/api/v1/session'] = 12_000;
   await page.goto(server.url);
-  await expect.poll(() => late.length).toBe(2); // the page asks again after 10 s without an answer
-  slow = false;
-  for (const answer of late) answer();
+  await expect.poll(() => asked).toBe(2); // the page asks again after 10 s without an answer
+  server.late = {};
   await expect(page.locator('#stop')).toBeVisible();
-  await page.waitForTimeout(3500);
+  await pass(3500);
   expect(server.robot.clients.size).toBe(1);
 });
 test('measures what is level, and turns no joint', async ({ page, open, server }) => {
@@ -167,18 +163,18 @@ test('stands up by itself when the legs are out of place, and says that it folds
 }) => {
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
-  server.robot.limp_at = 2; // a busy computer, whose browser pauses for a moment, does not end the motion
   await expect(page.getByText('The robot will fold its arm and draw in its legs, then stand up.')).toBeVisible();
   await slide(page, 'stand up');
   await expect(page.locator('.bar .st strong')).toHaveText('Folding legs...');
   await expect(page.locator('.next')).toContainText('Then it stands up.');
   await expect(page.locator('.bar .st strong')).toHaveText('Standing up...');
-  await expect(page.locator('.bar .st strong')).toHaveText('Standing', { timeout: 20_000 });
+  await expect(page.locator('.bar .st strong')).toHaveText('Standing');
 });
 test('installs an update', async ({ page, open }) => {
   await open('/settings/system', 'lying');
   await page.getByRole('button', { name: 'Update...' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click({ delay: 600 });
+  await pass(600);
+  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click();
   await expect(page.getByText("Don't turn off the robot.")).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Installing 0.4.2' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Software' })).toContainText('Installed0.4.2');
@@ -234,7 +230,10 @@ test('forgets a known Wi-Fi after one question; what follows is asked in the wor
   await open('/settings/system', 'lying');
   const wifi = page.getByRole('region', { name: 'Wi-Fi' });
   const ask = page.getByRole('dialog');
-  const yes = () => ask.getByRole('button', { name: 'Forget' }).click({ delay: 600 });
+  const yes = async () => {
+    await pass(600); // what opens under the mouse is dead for half a second
+    await ask.getByRole('button', { name: 'Forget' }).click();
+  };
   const forget = (name: string) => wifi.getByRole('button', { name: `Forget ${name}...` });
   await expect(wifi.getByRole('button', { name: /^Forget/ })).toHaveCount(3);
   await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
@@ -264,19 +263,14 @@ test('signs out only when the robot has answered, and says what it could not do'
   await open('/settings/security', 'lying');
   const out = page.getByRole('button', { name: 'Sign out' });
   const signIn = page.getByRole('heading', { name: 'Sign in' });
-  let answer = () => {};
-  const held = new Promise<void>((done) => (answer = done));
-  await page.route('**/api/v1/logout', async (route) => {
-    await held;
-    await route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Internal error.' } } });
-  });
+  server.late['/api/v1/logout'] = 1000;
+  server.fails['/api/v1/logout'] = { code: 'internal', message: 'Internal error.' };
   await out.click();
-  await page.waitForTimeout(500);
+  await pass(500);
   await expect(signIn).toHaveCount(0);
-  answer();
   await expect(page.locator('.toast')).toHaveText('Internal error.'); // it is signed in as before
   await expect(out).toBeVisible();
-  await page.unroute('**/api/v1/logout');
+  server.late = server.fails = {};
 
   server.cardFull = true;
   await out.click();
@@ -339,7 +333,7 @@ test('makes, replaces and deletes an application key, and shows each new one onc
   await page.mouse.click(20, 400); // beside it: the key would be lost
   await expect(shown).toContainText('Shown once.');
   await page.locator('#stop').click(); // STOP is never covered
-  await expect.poll(() => server.robot.status).toBe('stopped');
+  await expect(page.locator('.msg')).toContainText('Stopped'); // that closes a question, so the next one comes after it
   await shown.getByRole('button', { name: 'Done' }).click();
   await expect(shown).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Gait test' })).toBeVisible();
@@ -349,10 +343,12 @@ test('makes, replaces and deletes an application key, and shows each new one onc
   expect((other?.x ?? 0) - (one?.x ?? 0) - (one?.width ?? 0)).toBeGreaterThanOrEqual(24);
   await make.click();
   await expect(page.getByRole('dialog')).toContainText('Programs using the old key will stop working.');
-  await page.getByRole('dialog').getByRole('button', { name: 'Create new key' }).click({ delay: 600 });
+  await pass(600);
+  await page.getByRole('dialog').getByRole('button', { name: 'Create new key' }).click();
   await page.getByRole('dialog', { name: 'Application key: Programs' }).getByRole('button', { name: 'Done' }).click();
   await remove.click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete key' }).click({ delay: 600 });
+  await pass(600);
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete key' }).click();
   await expect(page.locator('.toast')).toHaveText('Key deleted');
   await expect(old).toHaveCount(0);
   expect(server.keys.map((key) => key.name)).toEqual(['Gait test']);
@@ -365,7 +361,7 @@ test('the assistant asks, and is allowed for ten minutes', async ({ page, open, 
   robot.answer(assistant, { v: 1, t: 'ask', reason: 'To look around the table.' });
   await expect(page.getByText('To look around the table.')).toBeVisible();
   await expect(page.locator('#panel')).toContainText('With nobody in control, the robot lies down in');
-  await page.waitForTimeout(600); // what opens under the mouse is dead for half a second
+  await pass(600); // what opens under the mouse is dead for half a second
   await page.getByRole('button', { name: 'Allow for 10 min' }).click();
   await expect.poll(() => robot.permission?.client).toBe(assistant.id);
 });

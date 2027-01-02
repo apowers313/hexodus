@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { build } from 'vite';
 import type { robot, Options } from '../fake/mockup/robot3d.ts';
-import { expect, test } from './setup.ts';
+import { expect, pass, test } from './setup.ts';
 
 type Robot = ReturnType<typeof robot>;
 interface Here extends Window {
@@ -47,7 +47,7 @@ async function start(page: Page, options: Options = {}) {
     here.r.on('hand', (to) => here.told.led.push(to));
   }, options);
   await expect(page.locator('canvas')).toBeVisible();
-  await page.waitForFunction(() => (window as unknown as Here).r.ready());
+  await expect.poll(() => page.evaluate(() => (window as unknown as Here).r.ready())).toBe(true);
 }
 const told = (page: Page) => page.evaluate(() => (window as unknown as Here).told);
 const hand = (page: Page) => page.evaluate(() => (window as unknown as Here).r.hand());
@@ -124,12 +124,13 @@ test('the hand follows its handle, and stays where it is when that is let go', a
   expect(last).toBeUndefined();
   // the last steps come in, then nothing moves
   let before = NaN;
-  await expect(async () => {
+  const moved = async () => {
     const { up } = await hand(page);
-    const same = Math.abs(up - before) < 0.002;
+    const far = Math.abs(up - before);
     before = up;
-    expect(same).toBe(true);
-  }).toPass();
+    return far;
+  };
+  await expect.poll(moved).toBeLessThan(0.002);
   const led = (await told(page)).led.length;
   await page.mouse.move(x + 100, y + 100, { steps: 5 });
   expect((await told(page)).led).toHaveLength(led);
@@ -225,15 +226,14 @@ test('two fingers: one leads the hand, one turns the robot, and each ends only i
 }); // prettier-ignore
 
 test('between two reports of the robot the joints run on and do not jump', async ({ page }) => {
-  await page.clock.install(); // the time of the page is turned by hand, so a slow computer draws the same pictures
   await start(page, { hand: '', every: 100 });
   await page.evaluate(() => (window as unknown as Here).r.move({ up: 1 }));
-  await page.clock.pauseAt(Date.now() + 60_000);
+  await pass(1000); // not to the edge of the picture, where the view goes back in steps
   await page.evaluate(() => (window as unknown as Here).r.move({ up: -1 }));
-  await page.clock.runFor(500);
+  await pass(500);
   const heights: number[] = [];
   for (let i = 0; i < 30; i++) {
-    await page.clock.runFor(20);
+    await pass(20);
     heights.push(await page.locator('.handgrip').evaluate((el) => parseFloat(el.style.top)));
   }
   const steps = heights.slice(1).map((y, i) => y - (heights[i] ?? 0));
@@ -243,23 +243,20 @@ test('between two reports of the robot the joints run on and do not jump', async
 test('it costs few draws, and none while nothing changes', async ({ page }) => {
   await page.addInitScript(() => {
     const { drawElements } = WebGL2RenderingContext.prototype as { drawElements: (this: WebGL2RenderingContext, ...args: number[]) => void }; // prettier-ignore
-    const frames = new Map<number, number>();
-    Object.assign(window, { frames });
-    let frame = 0;
-    const next = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (run) => next((t) => { frame += 1; run(t); }); // prettier-ignore
+    Object.assign(window, { draws: 0 });
     WebGL2RenderingContext.prototype.drawElements = function (this: WebGL2RenderingContext, ...args: number[]) {
-      frames.set(frame, (frames.get(frame) ?? 0) + 1);
+      (window as unknown as { draws: number }).draws += 1;
       drawElements.apply(this, args);
     };
   });
   await start(page, { temps: cold });
-  const frames = () => page.evaluate(() => [...(window as unknown as { frames: Map<number, number> }).frames.values()]);
-  await expect.poll(async () => Math.max(...(await frames()))).toBeGreaterThan(10);
-  expect(Math.max(...(await frames()))).toBeLessThan(40); // 89 parts
-  const before = (await frames()).length;
-  await page.evaluate(() => new Promise((done) => {
-    (window as unknown as Here).r.on('state', (() => { let n = 0; return () => { if (++n === 20) done(0); }; })());
-  })); // prettier-ignore
-  expect(await frames()).toHaveLength(before);
+  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
+  await pass(2000);
+  const before = await draws();
+  await pass(2000); // 20 reports of the robot
+  expect(await draws()).toBe(before);
+  await page.evaluate(() => (window as unknown as Here).r.set({ chosen: 'Elbow' }));
+  await expect.poll(draws).toBeGreaterThan(before + 10);
+  await pass(500);
+  expect((await draws()) - before).toBeLessThan(40); // one picture of 89 parts
 });

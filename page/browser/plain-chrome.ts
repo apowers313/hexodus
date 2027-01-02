@@ -1,6 +1,7 @@
 // Chromium as a person has it. Playwright tells every page that it is seen, always, so there no page is ever hidden,
 // frozen or thrown out of memory. Here the browser is started and spoken to without it.
 import { type ChildProcess, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,11 +53,8 @@ export class PlainChrome {
       permissions: ['tabs'],
       host_permissions: ['http://127.0.0.1/*'],
     };
-    writeFileSync(join(extension, 'worker.js'), '');
-    writeFileSync(
-      join(extension, 'manifest.json'),
-      JSON.stringify({ ...manifest, background: { service_worker: 'worker.js' } }),
-    );
+    writeFileSync(join(extension, 'page.html'), '');
+    writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
     const args = [
       '--headless',
       '--no-sandbox',
@@ -126,20 +124,19 @@ export class PlainChrome {
   }
   /** Throws a tab out of memory, as the browser does when memory is short. */
   async discard(url: string) {
-    let worker: { targetId: string } | undefined;
-    while (!worker)
-      worker = (await this.targets('service_worker')).find((t) => /^chrome-extension:.*\/worker\.js$/.test(t.url));
-    const { value, leave } = await this.enter(worker.targetId);
+    // a page of the extension, not a worker: the browser ends a worker that had nothing to do for 30 seconds
+    const hash = createHash('sha256').update(join(this.folder, 'extension')).digest('hex').slice(0, 32);
+    const name = hash.replace(/./g, (digit) => String.fromCharCode(97 + parseInt(digit, 16)));
+    const { value } = await this.open(`chrome-extension://${name}/page.html`);
     const done = await value(
       `chrome.tabs.query({}).then((all) => chrome.tabs.discard(all.find((t) => t.url === ${JSON.stringify(url)}).id)).then((t) => t?.discarded)`,
     );
-    await leave();
     if (!done) throw new Error(`the tab with ${url} was not thrown out`);
   }
-  async targets(kind = 'page'): Promise<{ targetId: string; url: string }[]> {
+  async targets(): Promise<{ targetId: string; url: string }[]> {
     const { targetInfos } = (await this.send('Target.getTargets')) as {
       targetInfos: { targetId: string; url: string; type: string }[];
     };
-    return targetInfos.filter(({ type }) => type === kind);
+    return targetInfos.filter(({ type }) => type === 'page');
   }
 }

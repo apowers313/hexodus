@@ -1,6 +1,6 @@
 // What the page says about motors, stops, faults, control and the record, as somebody reads it.
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, test, slide, posture, goTo, menuOf } from './setup.ts';
+import { expect, goTo, keepStanding, menuOf, pass, posture, slide, test } from './setup.ts';
 
 test('after a reload the place of the controls says how to get them', async ({ page, open }) => {
   await open('/', 'standing');
@@ -63,7 +63,7 @@ test('a silent lidar and camera stay a fault on every screen until they send aga
   await expect(page.locator('.bar .fl')).toHaveText('2');
   await page.locator('.bar .fl').click();
   const list = page.getByRole('region', { name: 'Entries' });
-  await page.waitForTimeout(1500);
+  await pass(1500);
   await expect(list).toContainText('Lidar: no data');
   await expect(list).toContainText('Camera: no data');
   await expect((await menuOf(page)).getByRole('button', { name: 'Home' }).locator('.sign')).toBeVisible();

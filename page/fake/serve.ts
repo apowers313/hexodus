@@ -21,6 +21,7 @@ const folder = values.robot === 'small' ? '../../tests/robots/small/' : `../../r
 const server = await new FakeServer(new URL(folder, import.meta.url), { open: !values['sign-in'] }).listen(
   Number(values.port),
 );
+server.clock.live();
 scenario(server);
 if (values.setup) server.setup = values.setup as typeof server.setup;
 console.log(`The fake robot is at ${server.url}${values['sign-in'] ? `, password ${PASSWORD}` : ''}`);

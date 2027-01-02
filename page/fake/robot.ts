@@ -72,13 +72,14 @@ export class FakeRobot {
   readonly clients = new Map<number, Client>();
   readonly boot = Math.random().toString(16).slice(2, 10);
   info: RobotInfo;
+  date = () => new Date();
   now = 1000;
   round = 0;
   status: State['status'] = 'watching';
   posture: State['posture'] = 'lying';
   supply: State['supply'] = 'on';
   playing: State['playing'];
-  limp_at = 0.5; // seconds of silence after which nothing moves any more; a test that is not about gaps may allow longer ones
+  limp_at = 0.5; // seconds of silence after which nothing moves any more
   last_stop: StopRecord | undefined;
   last_end: ControlEnd | undefined;
   holder: (Holder & { lease: string; heard: number }) | undefined;
@@ -523,7 +524,7 @@ export class FakeRobot {
     this.last_stop = { round: this.round, now: this.now, by, reason, ...more };
     this.event('stopped', { by, reason, ...more }); // each time, also when it is only repeated
     if (this.status === 'stopped') return;
-    this.stopHistory.unshift({ boot: this.boot, now: this.now, time: new Date().toISOString(), by, reason, ...more });
+    this.stopHistory.unshift({ boot: this.boot, now: this.now, time: this.date().toISOString(), by, reason, ...more });
     const moving = this.status === 'moving' || this.play !== undefined;
     this.endControl('stopped', by);
     this.endPermission('stopped');
