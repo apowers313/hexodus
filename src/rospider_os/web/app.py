@@ -487,7 +487,7 @@ def create_setup_app(web: Web) -> FastAPI:
         return _json(
             bodies.SetupInfo(
                 code=told.wifi_code,
-                page=address.of(web.info.name, web.short),
+                page=address.to_open(web.info.name, web.short),
                 networks=told.networks,
                 failed=told.failed,
                 network=told.network,

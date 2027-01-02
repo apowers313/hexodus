@@ -462,7 +462,11 @@ def tell(
     lines += [f"{name} is now called {setupfile.OLD_NAMES[name]}. The old name still works." for name in old_names]
     if name := state.get("name"):
         lines.append(f"Name of the robot: {name}")
-        lines.append(f"Web page: https://{name}.local{'' if short else ':8443'}" if page else "Web page: off")
+        lines.append(
+            f"Web page: {'http' if short else 'https'}://{name}.local{'' if short else ':8443'}"
+            if page
+            else "Web page: off"
+        )
         if page and not has_password(place):
             lines.append("It has no password yet. Open the page: the robot's display shows a code for that.")
         with contextlib.suppress(ToolFailed, OSError):

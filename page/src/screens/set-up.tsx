@@ -208,7 +208,7 @@ function Watch({ robot, network, page }: { robot: string; network: string; page:
           <ol className="steps">
             <li>Make sure this device is back on &quot;{network}&quot;. It usually reconnects automatically.</li>
             <li>
-              Open <a href={page}>{page.replace('https://', '')}</a>.
+              Open <a href={page}>{page.replace(/^https?:\/\//, '')}</a>.
             </li>
             <li>Sign in with your new password.</li>
           </ol>

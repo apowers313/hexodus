@@ -62,9 +62,9 @@ If you do not know the name, look here, in this order:
 
 - The display shows the number with `:8443` or `port 8443`: the system on the card is an older one. Type `https://robot-7f3a.local:8443`.
 - Names with `.local` work only inside one network. They often fail in a guest network, in some mesh and office networks, and while a VPN is on. Put robot and
-  computer into the same network, or type the number from the display: `https://192.168.1.20`. When only "Continue" leads nowhere, as once in Safari on a Mac, press the
-  number below it. The browser then warns although it trusts the certificate, because
-  that is made for the name.
+  computer into the same network, or type the number from the display: `https://192.168.1.20`. On an iPhone, iPad or in Safari on
+  a Mac, type `http://` before the name: `http://robot-7f3a.local`. With `https://` and the name these browsers show no warning and wait for good. The page that
+  opens leads them to the robot's number, where the warning comes as it should.
 - The display says "name used twice": another computer in the network had the name first, and the robot now has a number behind its own, such as `robot-7f3a-2`. Its
   certificate does not fit that. Give one of the two another `name`.
 

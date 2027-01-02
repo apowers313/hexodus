@@ -19,6 +19,12 @@ def of(name: str, short: bool) -> str:
     return f"https://{name}.local" if short else f"https://{name}.local:{PORT}"
 
 
+def to_open(name: str, short: bool) -> str:
+    """What a person is told to open. Without https: Apple's browsers hang at https and a name whose certificate they do
+    not know (first_setup.hangs_at_a_name), and the page that answers here leads everybody on."""
+    return f"http://{name}.local" if short else of(name, short)
+
+
 def renamed(name: str) -> str:
     """The name that the network gave this robot because another computer had its own first; else empty."""
     try:

@@ -732,7 +732,7 @@ export class FakeServer {
     if (what === 'GET setup' && this.setup === 'own_wifi')
       return {
         code: this.wifiCode,
-        page: `https://${robot.info.name}.local`,
+        page: `http://${robot.info.name}.local`,
         networks: this.wifiList,
         network: '',
         password_kept: false,
