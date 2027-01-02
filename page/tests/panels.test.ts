@@ -1,9 +1,9 @@
 // Where the two panels of Home and the mark of the nearest thing stand.
 import { expect, test } from 'vitest';
 import { nearMark } from '../src/ui/map.tsx';
-import { type Around, arrange, type Kept, moved, nextSize } from '../src/ui/panels.tsx';
+import { type Around, arrange, type Kept, moved } from '../src/ui/panels.tsx';
 
-const panel = (name: Kept['name'], more: Partial<Kept> = {}): Kept => ({ name, open: true, corner: name === 'map' ? 'l' : 'r', size: 'm', at: 0, ...more }); // prettier-ignore
+const panel = (name: Kept['name'], more: Partial<Kept> = {}): Kept => ({ name, open: true, corner: name === 'map' ? 'l' : 'r', at: 0, ...more }); // prettier-ignore
 const both = [panel('map'), panel('robot')];
 const desk: Around = {
   width: 1440, height: 850, tall: false, finger: false, group: false, middle: [600], safe: { l: 8, r: 8 }, chips: { map: 90, robot: 60 },
@@ -50,7 +50,7 @@ test('of two in one corner the one whose size was changed last gets its height, 
         expect(its.top + its.height).toBeLessThanOrEqual(432);
         return mine.height;
       };
-      expect(at({ size: 'l', sized: 2 })).toBeGreaterThan(at({}) + 40);
+      expect(at({ w: 480, sized: 2 })).toBeGreaterThan(at({}) + 40);
       expect(at({ h: 100, sized: 2 })).toBe(100);
     }
 }); // prettier-ignore
@@ -61,24 +61,17 @@ test('upright the panel that was moved stays in sight', () => {
   expect(Object.keys(arrange(list, upright).panels)).toEqual(['robot']);
   expect(list.map((p) => p.corner).join('')).toBe('rl');
 });
-test('a press on size gives another width, and one that would be as wide is passed over', () => {
-  const sizes = (around: Around) => {
-    let list = [panel('map')];
-    return [1, 2, 3].map(() => {
-      const at = arrange(list, around).panels.map;
-      list = list.map((p) => ({ ...p, size: at ? nextSize(p, at.widths) : p.size }));
-      return list[0]?.size;
-    });
-  };
-  expect(sizes(desk)).toEqual(['l', 's', 'm']);
-  // a narrow phone has room for two: medium and large are as wide
-  expect(sizes({ ...phone, width: 390, height: 700, tall: true, middle: [400] })).toEqual(['s', 'm', 's']);
-});
-test('under a finger no panel is narrower than its three signs and a little of its name', () => {
-  const tiny = panel('map', { w: 60, h: 60 });
-  expect(arrange([tiny], phone).panels.map?.width).toBe(148);
-  expect(arrange([tiny], desk).panels.map?.width).toBe(132);
-});
+test('a panel has every size between a smallest and a largest', () => {
+  const width = (w: number | undefined, around: Around) => arrange([panel('map', { w })], around).panels.map?.width ?? 0;
+  const upright: Around = { ...phone, width: 390, height: 700, tall: true, middle: [400] };
+  for (const [around, least, most] of [[desk, 100, 676.8], [phone, 120, 216.68], [upright, 120, 181]] as const) {
+    expect(width(60, around)).toBe(least);
+    expect(width(4000, around)).toBeCloseTo(most, 1);
+    for (const w of [least + 1, least + 33.5, most - 1]) expect(width(w, around)).toBe(w);
+  }
+  const high = (h: number) => arrange([panel('map', { h })], desk).panels.map?.height;
+  expect([high(10), high(203), high(4000)]).toEqual([88, 203, 424]);
+}); // prettier-ignore
 
 type Box = readonly [number, number, number, number];
 const cuts = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];

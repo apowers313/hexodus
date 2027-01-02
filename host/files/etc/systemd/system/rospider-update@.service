@@ -10,5 +10,8 @@ ExecStart=/usr/bin/python3 -m rospider_host serve
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
+# The website asks often. What the service itself says stays in the log; that it began and ended would fill it.
+SyslogLevel=notice
+LogLevelMax=notice
 # Downloading and laying the robot down may take long. curl gives up by itself when nothing arrives.
 RuntimeMaxSec=2h

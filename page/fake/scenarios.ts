@@ -119,7 +119,9 @@ export const SCENARIOS: Record<string, (server: FakeServer) => void> = {
   powerOff: ({ robot }) => {
     robot.supply = 'off';
   },
+  /** as when somebody turns off the main switch while the computer has a supply of its own */
   noBoard: ({ robot }) => {
+    robot.latch({ kind: 'guard', name: 'guard' }, 'board_silent');
     robot.status = 'not_known';
   },
   mistake: ({ robot }) => {

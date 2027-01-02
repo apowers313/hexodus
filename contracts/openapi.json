@@ -1624,6 +1624,83 @@
     ]
    }
   },
+  "/api/v1/logs/lines": {
+   "get": {
+    "summary": "Get Log Lines",
+    "description": "Some lines of the same log, newest first: what each of the robot's programs wrote, and the system check at\nthe start. Older ones with `before`.",
+    "operationId": "get_log_lines_api_v1_logs_lines_get",
+    "security": [
+     {
+      "page": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "lines",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "default": 200,
+       "title": "Lines"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}\\.[0-9]{6}Z$",
+       "title": "Before"
+      }
+     },
+     {
+      "name": "part",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "camera",
+        "lidar",
+        "walking",
+        "safety",
+        "website",
+        "recorder",
+        "wifi",
+        "system"
+       ],
+       "type": "string",
+       "title": "Part"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LogLines"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/calibration": {
    "post": {
     "summary": "Post Calibration",
@@ -3007,6 +3084,71 @@
      "chime"
     ],
     "title": "LibraryChime"
+   },
+   "LogLine": {
+    "properties": {
+     "time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}\\.[0-9]{6}Z$",
+      "title": "Time"
+     },
+     "part": {
+      "type": "string",
+      "enum": [
+       "camera",
+       "lidar",
+       "walking",
+       "safety",
+       "website",
+       "recorder",
+       "wifi",
+       "system"
+      ],
+      "title": "Part"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "result": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "wrong",
+       "not_checked"
+      ],
+      "title": "Result"
+     }
+    },
+    "type": "object",
+    "required": [
+     "time",
+     "part",
+     "text"
+    ],
+    "title": "LogLine"
+   },
+   "LogLines": {
+    "properties": {
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/LogLine"
+      },
+      "type": "array",
+      "title": "Lines"
+     },
+     "before": {
+      "type": "string",
+      "pattern": "^[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}\\.[0-9]{6}Z$",
+      "title": "Before"
+     }
+    },
+    "type": "object",
+    "required": [
+     "lines"
+    ],
+    "title": "LogLines",
+    "description": "GET logs/lines, newest first."
    },
    "Login": {
     "additionalProperties": false,

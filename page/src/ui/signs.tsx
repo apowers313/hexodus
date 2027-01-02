@@ -25,8 +25,6 @@ const PATHS: Record<Name, React.ReactNode> = {
       fillRule="evenodd"
     />
   ),
-  size: <path d="M2 2h12v12H2zM3.500 3.500v9h9v-9zM4.700 7.300h4v4h-4z" fill="currentColor" fillRule="evenodd" />,
-  aside: <path d="M1.300 7H8V4l4.700 4L8 12V9H1.300zM13.700 2.700h1.600v10.600h-1.600z" fill="currentColor" />,
   download: <path d="M7 1.500h2v6.300h2.800L8 12 4.200 7.800H7zM2.500 13h11v1.800h-11z" fill="currentColor" />,
   camera: (
     <path

@@ -813,6 +813,12 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         name = {"Content-Disposition": 'attachment; filename="hexodus-log.txt"'}
         return StreamingResponse(web.log_file(), media_type="text/plain; charset=utf-8", headers=name)
 
+    @app.get(f"{API}/logs/lines", response_model=bodies.LogLines)
+    async def get_log_lines(_: Page, ask: Annotated[bodies.AskLogLines, Query()]) -> Response:
+        """Some lines of the same log, newest first: what each of the robot's programs wrote, and the system check at
+        the start. Older ones with `before`."""
+        return _json(await updates.log_lines(web.update_socket, ask))
+
     @app.post(f"{API}/calibration", status_code=204, openapi_extra=_takes(bodies.Calibration))
     async def post_calibration(_: Page, request: Request) -> None:
         """Stores what the tilt sensor reads on level ground. It counts from the next start of the programs."""

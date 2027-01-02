@@ -56,10 +56,35 @@
   },
   "LogsRequest": {
    "additionalProperties": false,
+   "description": "Alone all of the last 7 days as text. With `lines` only the newest so many, one `LoggedLine` each.",
    "properties": {
     "t": {
      "const": "logs",
      "title": "T",
+     "type": "string"
+    },
+    "lines": {
+     "pattern": "^([1-9][0-9]?|[1-4][0-9][0-9]|500)$",
+     "title": "Lines",
+     "type": "string"
+    },
+    "before": {
+     "pattern": "^[1-9][0-9]{0,16}$",
+     "title": "Before",
+     "type": "string"
+    },
+    "part": {
+     "enum": [
+      "camera",
+      "lidar",
+      "walking",
+      "safety",
+      "website",
+      "recorder",
+      "wifi",
+      "system"
+     ],
+     "title": "Part",
      "type": "string"
     }
    },

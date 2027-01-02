@@ -585,6 +585,75 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
     assert "Not available" in (await page.get("logs")).text
 
 
+async def test_log_lines(robot: Robot) -> None:
+    page = await robot.page()
+    robot.updates.lines = [
+        (1798674752123456, "camera", "rospider-camera 0.1.3: aurora930, waiting for readers"),
+        (1798674752000003, "website", "WARNING rospider_os.web.stops: Stopped by page Mac: stop_button "),
+        (1798674752000002, "website", "WRONG       Lidar: The sensor is not connected. Check its cable."),
+        (1798674752000002, "website", "not checked Servos: Unknown without servo power."),
+        (1798674752000002, "website", "ok          Camera: 0.1 s old."),
+        (1798674752000002, "website", "INFO __main__: System check:"),
+        (1798674752000001, "website", "INFO __main__: Ready: /run/rospider/web/api.sock"),
+    ]
+    answer = (await page.get("logs/lines")).json()
+    assert robot.updates.got[-1] == {"t": "logs", "lines": "200"}
+    assert answer == {
+        "lines": [
+            {"time": "2026-12-30T23:52:32.123456Z", "part": "camera",
+             "text": "rospider-camera 0.1.3: aurora930, waiting for readers"},
+            {"time": "2026-12-30T23:52:32.000003Z", "part": "website",
+             "text": "Warning: Stopped by page Mac: stop_button "},
+            {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "wrong",
+             "text": "Lidar: The sensor is not connected. Check its cable."},
+            {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "not_checked",
+             "text": "Servos: Unknown without servo power."},
+            {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "ok", "text": "Camera: 0.1 s old."},
+            {"time": "2026-12-30T23:52:32.000001Z", "part": "website", "text": "Ready: /run/rospider/web/api.sock"},
+        ]
+    }  # fmt: skip
+    # the system check is found under System, and nothing else of the web program
+    only = (await page.get("logs/lines?part=system&lines=500")).json()
+    assert robot.updates.got[-1] == {"t": "logs", "lines": "500", "part": "system"}
+    assert {line["part"] for line in only["lines"]} == {"system"} and len(only["lines"]) == 3
+
+
+async def test_older_log_lines_come_whole_and_once(robot: Robot) -> None:
+    page = await robot.page()
+    times = [9, 8, 7, 7, 7, 6, 5, 5]
+    robot.updates.lines = [(1798674752000000 + t, "camera", f"line {n}") for n, t in enumerate(times)]
+    read, before = list[str](), ""
+    for _ in times:
+        found = (await page.get(f"logs/lines?lines=4{before and f'&before={before}'}")).json()
+        read += [line["text"] for line in found["lines"]]
+        if not (before := found.get("before", "")):
+            break
+    assert not before
+    assert read == [line[2] for line in robot.updates.lines]
+
+
+@pytest.mark.parametrize(
+    "asks",
+    ["lines=0", "lines=501", "lines=many", "part=ssh.service", "part=", "before=yesterday", "follow=1",
+     "before=2026-02-31T00:00:00.000000Z", "before=1969-02-01T00:00:00.000000Z", "before=2026-12-30T23:52:32Z"],
+)  # fmt: skip
+async def test_a_wrong_question_for_log_lines_goes_no_farther(robot: Robot, asks: str) -> None:
+    page = await robot.page()
+    assert _code(await page.get(f"logs/lines?{asks}")) == "bad_message"
+    assert not robot.updates.got
+
+
+async def test_log_lines_are_for_a_signed_in_page_and_a_newer_host(robot: Robot) -> None:
+    assert _code(await robot.client().get("logs/lines")) == "not_signed_in"
+    assert _code(await robot.client(KEY).get("logs/lines")) == "not_allowed"
+    page = await robot.page()
+    robot.updates.answer = {"t": "result", "ok": False, "error": "bad_message"}
+    answer = await page.get("logs/lines")
+    assert _code(answer) == "needs_host" and "Download the logs" in answer.text
+    await robot.updates.close()
+    assert _code(await page.get("logs/lines")) == "not_supported"
+
+
 async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
     page = await robot.page()
     robot.camera.publish(b"x", clock.now())
@@ -658,7 +727,9 @@ async def test_openapi_file_is_current(folders: Path) -> None:
     text = openapi.text()
     assert (paths.TREE / "contracts/openapi.json").read_text(encoding="ascii") == text
     schemas = json.loads(text)["components"]["schemas"]
-    of_messages = {name for name in HTTP if name not in ("UpdateStatus",)}
+    of_messages = {
+        name for name in HTTP if name not in ("UpdateStatus", "AskLogLines")
+    }  # the latter stands in the address
     assert of_messages <= set(schemas)
     assert schemas["SessionInfo"]["required"] == ["name", "signed_in"]
     refs = {part.split('"')[0] for part in text.split("#/components/schemas/")[1:]}

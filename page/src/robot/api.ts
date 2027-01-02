@@ -54,6 +54,9 @@ export const api = {
   meters: () => read<Http.Meters>('meters'),
   stops: () => read<Http.Stops>('stops'),
   settings: () => read<Http.SettingsReport>('settings'),
+  /** Some lines that the robot's programs wrote, newest first. */
+  logLines: (part?: Http.LogLine['part'], before?: string) =>
+    read<Http.LogLines>(`logs/lines?${new URLSearchParams({ ...(part && { part }), ...(before && { before }) })}`, 60),
   check: () => read<Http.CheckReport>('check', 60),
   update: () => read<Http.UpdateStatus>('update'),
   setup: () => read<Http.SetupInfo>('setup'),

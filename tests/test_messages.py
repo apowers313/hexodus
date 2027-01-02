@@ -31,6 +31,8 @@ EXAMPLES = _examples()
 BEYOND_SCHEMA = {
     "more bytes than a reader takes",
     "both kinds of after",  # a rule between two fields
+    "a part without lines",
+    "a time with a line break",
     "version with a line break",  # JSON Schema refuses it; the checker here uses Python's `$`, which does not
 }
 

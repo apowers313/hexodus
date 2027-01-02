@@ -218,7 +218,9 @@ async def check(
     return CheckReport(now=clock.now(), time=wall_time(), items=items)
 
 
+WORDS = {True: "ok", False: "WRONG", None: "not checked"}
+
+
 def as_text(report: CheckReport) -> str:
     """For the log and the downloaded file."""
-    words = {True: "ok", False: "WRONG", None: "not checked"}
-    return "\n".join(f"{words[i.ok]:11} {i.title}: {i.text}{f' {i.fix}' if i.fix else ''}" for i in report.items)
+    return "\n".join(f"{WORDS[i.ok]:11} {i.title}: {i.text}{f' {i.fix}' if i.fix else ''}" for i in report.items)
