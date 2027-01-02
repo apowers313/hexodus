@@ -61,7 +61,7 @@ export const numbered = (joint: { title: string; servo?: number }) =>
   joint.servo === undefined ? joint.title : `${joint.title} (servo ${joint.servo})`;
 /** Joints that may be moved one by one: the arm and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
-export const linkOf = (joint: string) => `/servos/${joint}`;
+export const linkOf = (joint: string) => `/robot/${joint}`;
 
 // ---------------------------------------------------------------- who
 
@@ -372,9 +372,12 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       }
     }
   }
-  for (const { name, title, kinds } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
-    const [link, view] = kinds.includes('scan') ? ['/lidar', 'Open Lidar'] : ['/', 'Open Home'];
-    add(`silent ${name}`, 'caution', `${title}: no data`, 'Check its cable.', { parts: [name], link, view });
+  for (const { name, title } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
+    add(`silent ${name}`, 'caution', `${title}: no data`, 'Check its cable.', {
+      parts: [name],
+      link: '/',
+      view: 'Open Home',
+    });
   }
   if (view.weak)
     add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Connection keeps dropping', 'Move closer to the robot or your Wi-Fi router.', {

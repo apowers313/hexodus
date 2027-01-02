@@ -8,18 +8,21 @@ const small = new FakeRobot(SMALL).info;
 
 it('lists what the robot has', () => {
   expect(entries(info).map((e) => e.name)).toEqual([
-    'Home', 'Servos', 'Media', 'Lidar', 'Sensors', 'Logs', 'Settings',
+    'Home', 'Robot', 'Media', 'Sensors', 'Logs', 'Settings',
   ]); // prettier-ignore
-  expect(entries(small).map((e) => e.name)).toEqual(['Home', 'Servos', 'Sensors', 'Logs', 'Settings']);
+  expect(entries(small).map((e) => e.name)).toEqual(['Home', 'Robot', 'Sensors', 'Logs', 'Settings']);
 });
 it.each([
-  ['/legs', '/servos'],
-  ['/legs/lf_hip', '/servos/lf_hip'],
-  ['/arm', '/servos/limb_yaw'],
-  ['/arm/gripper', '/servos/gripper'],
-  ['/limb/gripper', '/servos/gripper'],
+  ['/legs', '/robot'],
+  ['/legs/lf_hip', '/robot/lf_hip'],
+  ['/arm', '/robot/limb_yaw'],
+  ['/arm/gripper', '/robot/gripper'],
+  ['/limb/gripper', '/robot/gripper'],
   ['/faults', '/logs/active'],
   ['/log', '/logs/all'],
+  ['/servos', '/robot'],
+  ['/servos/lf_hip', '/robot/lf_hip'],
+  ['/lidar', '/'],
   ['/camera', '/'],
   ['/computer', '/computer'],
   ['/media/a.jpg', '/media/a.jpg'],
@@ -31,10 +34,10 @@ it.each([
   expect(leadsTo(info, from)).toBe(to);
 });
 it('takes another servo, picture or filter for no step', () => {
-  expect(isStep('/servos/lf_hip', '/servos/gripper')).toBe(false);
+  expect(isStep('/robot/lf_hip', '/robot/gripper')).toBe(false);
   expect(isStep('/media', '/media/a.jpg')).toBe(false);
   expect(isStep('/logs/faults', '/logs/all')).toBe(false);
-  expect(isStep('/', '/servos/lf_hip')).toBe(true);
+  expect(isStep('/', '/robot/lf_hip')).toBe(true);
   expect(isStep('/settings/system', '/settings/safety')).toBe(true);
   expect(isStep('/', '/media')).toBe(true);
 });

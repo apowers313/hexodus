@@ -43,7 +43,7 @@ The body lies on something firm, such as a box, and all feet hang free. Nothing 
 Switch the robot on, type its name and `.local` into the browser, and sign in. [If the page does not open](setup-file.md#open-the-page). Nothing moves at a start. Then look:
 
 - **Settings**, **Maintenance**, **System check**: every line should be good.
-- **Servos**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.
+- **Robot**: every servo shows an angle and a temperature. Turn a joint gently by hand, and its number changes. If a servo is missing, check its cable.
 - **Settings**, **Safety**: what the robot does by itself.
 
 ## 4. Let single motors move, once per robot type

@@ -14,12 +14,11 @@ import { api, Refused } from './robot/api.ts';
 import { begin, type Session } from './robot/session.ts';
 import { jointOf, lost, refusal } from './robot/words.ts';
 import { Home } from './screens/home.tsx';
-import { Lidar } from './screens/lidar.tsx';
 import { FILTERS, Logs } from './screens/logs.tsx';
 import { Media } from './screens/media.tsx';
 import { SensorScreen } from './screens/sensor.tsx';
 import { Sensors } from './screens/sensors.tsx';
-import { Servos } from './screens/servos.tsx';
+import { Robot } from './screens/robot.tsx';
 import { Settings } from './screens/settings/settings.tsx';
 import { SetupClosed, SetUp } from './screens/set-up.tsx';
 import { FirstUse, SignIn } from './screens/sign-in.tsx';
@@ -137,14 +136,13 @@ function usePath(): [string, (to: string) => void] {
 /** What an address asks for that another robot has. */
 const LACKS: Record<string, string> = {
   media: 'This robot has no camera',
-  lidar: 'This robot has no lidar',
 };
 function Screen({ path }: { path: string }) {
   const { info } = useApp();
   const [, screen = '', rest = ''] = path.split('/');
   const lacks = !entryOf(info, path)
     ? (LACKS[screen] ?? 'Page not found')
-    : screen === 'servos' && rest && !jointOf(info, rest)
+    : screen === 'robot' && rest && !jointOf(info, rest)
       ? 'Servo not found'
       : (screen === 'settings' && rest && !isGroup(rest)) || (screen === 'logs' && !FILTERS.includes(rest))
         ? 'Page not found'
@@ -157,10 +155,8 @@ function Screen({ path }: { path: string }) {
       </div>
     );
   switch (screen) {
-    case 'servos':
-      return <Servos joint={rest} />;
-    case 'lidar':
-      return <Lidar />;
+    case 'robot':
+      return <Robot joint={rest} />;
     case 'sensors':
     case 'computer':
       return rest ? <SensorScreen key={rest} name={rest} /> : <Sensors computer={screen === 'computer'} />;

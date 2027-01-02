@@ -1,4 +1,4 @@
-// The model of the robot in three dimensions in its panel on Home, and the screen Servos that is built round it.
+// The model of the robot in three dimensions in its panel on Home, and the screen Robot that is built round it.
 import type { Page } from '@playwright/test';
 import type { FakeRobot } from '../fake/robot.ts';
 import { firstEye, modelOf, partAt, seenAt } from '../src/robot/model.ts';
@@ -141,16 +141,16 @@ for (const [why, says, first] of [
     await expect(page.getByRole('region', { name: 'Robot model' })).toContainText(says);
   }); // prettier-ignore
 
-// ---------------------------------------------------------------- Servos
+// ---------------------------------------------------------------- Robot
 
 const cells = (page: Page) => page.locator('.grid td button');
 const warms = (joint: { title: string }) => new RegExp(`^${joint.title}, \\d+ C$`);
 for (const [width, height] of [[1440, 900], [844, 390], [390, 844]] as const)
-  test.describe(`Servos under a finger at ${width} x ${height}`, () => {
+  test.describe(`Robot under a finger at ${width} x ${height}`, () => {
     test.use({ hasTouch: true, viewport: { width, height } });
     test('each of the 24 is chosen by a tap, and nothing lies over the robot', async ({ page, open, server }) => {
       const { joints } = server.robot.info;
-      await open('/servos', 'lying');
+      await open('/robot', 'lying');
       await expect(cells(page)).toHaveCount(24);
       for (const joint of joints) {
         const cell = page.getByRole('button', { name: warms(joint) });
@@ -184,19 +184,19 @@ for (const [width, height] of [
   [1366, 650],
   [1024, 768],
 ] as const)
-  test(`Servos squeezes no box at ${width} x ${height}`, async ({ page, open }) => {
+  test(`Robot squeezes no box at ${width} x ${height}`, async ({ page, open }) => {
     await page.setViewportSize({ width, height });
-    await open('/servos/limb_yaw', 'warm');
+    await open('/robot/limb_yaw', 'warm');
     await expect(page.locator('.movers')).toBeVisible();
     const squeezed = await page.locator('.side24 > *').evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight + 1).length); // prettier-ignore
     expect(squeezed).toBe(0);
     await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   });
 
-test('the tables of Servos show temperature, angle, voltage or timeouts, with the unit in the head', async ({ page, open, server }) => {
+test('the tables of Robot show temperature, angle, voltage or timeouts, with the unit in the head', async ({ page, open, server }) => {
   const { robot } = server;
   robot.temperature[robot.index('rr_hip')] = null;
-  await open('/servos', 'lying');
+  await open('/robot', 'lying');
   await expect(page.getByRole('button', { name: 'Right rear hip, no data' })).toHaveText('?');
   for (const text of await cells(page).allInnerTexts()) expect(text).toMatch(/^(\d+|\?)$/);
   await expect(page.locator('.stops td')).toHaveText(['70', '70', '55', '55', '55', '55']);
@@ -212,7 +212,7 @@ test('the tables of Servos show temperature, angle, voltage or timeouts, with th
 
 test("a leg's motors are turned off only after a stop and a question", async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/servos/lf_lower', 'standing');
+  await open('/robot/lf_lower', 'standing');
   await keepStanding(page);
   const off = page.getByRole('button', { name: "Turn off this leg's motors..." });
   await expect(off).toHaveAttribute('aria-disabled', 'true');
@@ -231,15 +231,15 @@ test("a leg's motors are turned off only after a stop and a question", async ({ 
   await expect.poll(() => robot.info.joints.filter((_, i) => !robot.holding[i]).map((j) => j.name)).toEqual(robot.info.legs[0]?.joints); // prettier-ignore
 });
 
-test('Servos tells what it can without the model', async ({ page, open }) => {
+test('Robot tells what it can without the model', async ({ page, open }) => {
   await page.route('**/assets/model*', (r) => r.abort());
-  await open('/servos', 'lying');
+  await open('/robot', 'lying');
   await expect(page.getByText("Couldn't load the model.")).toBeVisible();
   await cells(page).first().click();
   await expect(page.getByRole('heading', { name: 'Left front hip' })).toBeVisible();
 });
 
-test.describe('the model on Servos', () => {
+test.describe('the model on Robot', () => {
   test.beforeEach(async ({ page }) => {
     const there = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
     test.skip(!there, 'NOT CHECKED: this browser has no WebGL here. Firefox needs a display: xvfb-run');
@@ -254,7 +254,7 @@ test.describe('the model on Servos', () => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   };
   test('a press on a servo chooses it, and the view has its buttons', async ({ page, open, server }) => {
-    await open('/servos', 'lying');
+    await open('/robot', 'lying');
     const first = await picture(page);
     const seen = new Set([first]);
     for (const name of ['Zoom out', 'Top', 'Side', 'Zoom in']) {
@@ -270,13 +270,13 @@ test.describe('the model on Servos', () => {
     await expect(page.getByRole('dialog')).toContainText('Drag the round handle to move the hand');
     await page.keyboard.press('Escape');
     await page.mouse.click(...(await spot(page, server.robot, 'lf_lower')));
-    await expect(page).toHaveURL(/\/servos\/lf_lower$/);
+    await expect(page).toHaveURL(/\/robot\/lf_lower$/);
     await expect(page.getByRole('heading', { name: 'Left front knee' })).toBeVisible();
   });
   test('it draws nothing while no servo moves or warms', async ({ page, open }) => {
     let states = 0;
     page.on('websocket', (s) => s.on('framereceived', ({ payload }) => (states += Number(String(payload).includes('"state"'))))); // prettier-ignore
-    await open('/servos', 'lying');
+    await open('/robot', 'lying');
     await picture(page);
     const frames = 20;
     await expect(async () => {
@@ -287,7 +287,7 @@ test.describe('the model on Servos', () => {
   });
   test('the handle leads the hand, letting go stops it, and a stopped robot says why it does not follow', async ({ page, open, server }) => {
     const { robot } = server;
-    await open('/servos', 'standing');
+    await open('/robot', 'standing');
     await keepStanding(page);
     const arm = () => robot.info.joints.flatMap((j, i) => (j.direct ? [robot.measured[i] ?? 0] : []));
     const away = (from: number[]) => Math.hypot(...arm().map((v, i) => v - (from[i] ?? 0)));
@@ -311,7 +311,7 @@ test.describe('the model on Servos', () => {
     await page.mouse.up();
     expect(away(still)).toBeLessThan(0.02);
   }); // prettier-ignore
-  for (const path of ['/servos', '/'])
+  for (const path of ['/robot', '/'])
     test(`Esc stops while the hand is led on ${path}`, async ({ page, open, server }) => {
       const { robot } = server;
       await open(path, 'standing');

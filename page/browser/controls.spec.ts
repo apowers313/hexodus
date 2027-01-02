@@ -445,7 +445,7 @@ for (const pop of [false, true])
       });
 
 test('a key works only where its button is, and says where that is', async ({ page, open, server }) => {
-  await drive(page, open, '/servos/limb_elbow');
+  await drive(page, open, '/robot/limb_elbow');
   const wishes = listen(server);
   for (const key of keysOf(server.robot.info).keys()) {
     await page.keyboard.press(key);
@@ -453,7 +453,7 @@ test('a key works only where its button is, and says where that is', async ({ pa
   }
   await ended(server, wishes);
   expect(wishes).toEqual([]);
-  for (const screen of ['Servos', 'Lidar', 'Media', 'Sensors', 'Logs', 'Settings']) {
+  for (const screen of ['Robot', 'Media', 'Sensors', 'Logs', 'Settings']) {
     await goTo(page, screen);
     wishes.length = 0;
     for (const key of keysOf(server.robot.info).keys()) await page.keyboard.press(key);
@@ -476,8 +476,8 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await open('/', 'aside');
     await keepStanding(page);
-    for (const screen of ['Home', 'Servos']) {
-      if (screen === 'Servos') await page.goto(new URL('/servos/limb_yaw', page.url()).href);
+    for (const screen of ['Home', 'Robot']) {
+      if (screen === 'Robot') await page.goto(new URL('/robot/limb_yaw', page.url()).href);
       if (await page.locator('.opener').first().isVisible()) await page.locator('.opener').last().click();
       await expect(page.locator(screen === 'Home' ? '.g6' : '.movers')).toBeVisible();
       const found = await page.evaluate(() => {
@@ -504,8 +504,8 @@ for (const [width, height] of [
       if (screen === 'Home' || (width >= 1024 && height > 600)) expect(faults, screen).toEqual([]);
     }
   });
-test('one joint is moved by its button on Servos', async ({ page, open, server }) => {
-  await drive(page, open, '/servos/limb_elbow');
+test('one joint is moved by its button on Robot', async ({ page, open, server }) => {
+  await drive(page, open, '/robot/limb_elbow');
   const wishes = listen(server);
   await holdMouse(page, 'Elbow, back');
   await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);

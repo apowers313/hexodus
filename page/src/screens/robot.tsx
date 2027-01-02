@@ -1,4 +1,4 @@
-// Servos: all of them at once on the robot in three dimensions and in tables, and one of them in detail.
+// Robot: all servos at once on the robot in three dimensions and in tables, and one of them in detail.
 import { useEffect, useRef, useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
 import { bodyUnknown, jointOf, linkOf } from '../robot/words.ts';
@@ -11,7 +11,7 @@ import { angleOf, levelOf, ServoDetail, short } from '../ui/servo.tsx';
 import { LIMITS, TempCell, temps } from '../ui/temp.tsx';
 import { heatText, limbOf, servosOf, warmest } from '../ui/values.tsx';
 import { useMeters } from './computer.tsx';
-import './servos.css';
+import './robot.css';
 
 /** What the tables show, and what stands in their heads. */
 const SHOWS = {
@@ -26,7 +26,7 @@ interface One {
   i: number;
 }
 
-export function Servos({ joint: wanted }: { joint: string }) {
+export function Robot({ joint: wanted }: { joint: string }) {
   const app = useApp();
   const { info, state, view, faultList, go } = app;
   const [controls] = useControls();
@@ -84,9 +84,9 @@ export function Servos({ joint: wanted }: { joint: string }) {
   const columns = info.legs.toSorted((a, b) => b.joints.length - a.joints.length)[0];
 
   return (
-    <div className="servos24">
+    <div className="robotscreen">
       <div className="headrow">
-        <h1>Servos</h1>
+        <h1>Robot</h1>
         {hot && top && (
           <p>
             <small>Warmest</small> {top.joint.title} {temps(heatText(app, top.i), top.joint.temperature?.[1])}

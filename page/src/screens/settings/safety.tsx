@@ -105,8 +105,7 @@ export function Safety() {
           />
         </Box>
       )}
-      <details className="box">
-        <summary>Joint ranges</summary>
+      <Box title="Joint ranges">
         <Table
           label="Joint ranges"
           columns={[
@@ -117,7 +116,7 @@ export function Safety() {
           rows={info.joints}
           keyOf={(j) => j.name}
         />
-      </details>
+      </Box>
       <Box title="About STOP">
         <AboutStop />
       </Box>

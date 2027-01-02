@@ -129,7 +129,7 @@ test.describe('two fingers', () => {
 
   test('STOP works while another finger scrolls', async ({ page, server }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.goto(`${server.url}/servos`); // Home has nothing to scroll
+    await page.goto(`${server.url}/robot`); // Home has nothing to scroll
     const main = page.locator('main');
     await expect(main.getByRole('heading', { level: 1 })).toBeAttached();
     // on the robot, which a finger turns sideways and scrolls up and down

@@ -5,10 +5,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   const shown = (e: Element) => {
     const r = e.getBoundingClientRect();
     return (
-      r.width > 0 &&
-      r.height > 0 &&
-      getComputedStyle(e).visibility !== 'hidden' &&
-      !e.closest('[inert],.sr,.skip,details:not([open]) > :not(summary)')
+      r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert],.sr,.skip')
     );
   };
   const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40);
@@ -54,7 +51,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     out.add(`a word that does not belong here: ${wrong}`);
 
   // a label begins with a capital, but for the robot's own name, a name out of a file, a key, and a unit after its field
-  for (const e of document.querySelectorAll('button,[role=tab],th,dt,h1,h2,h3,summary,label,.b'))
+  for (const e of document.querySelectorAll('button,[role=tab],th,dt,h1,h2,h3,label,.b'))
     if (
       shown(e) &&
       !e.querySelector('code,kbd') &&

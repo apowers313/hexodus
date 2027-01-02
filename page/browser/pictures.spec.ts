@@ -25,20 +25,6 @@ test('the video comes back by itself after the camera was gone for 12 seconds', 
   await expect(page.getByAltText(video)).toBeVisible();
   await expect(page.getByText('No video')).toHaveCount(0);
 });
-test('the rate of the lidar is right from the first value shown, and does not climb to it', async ({ page, open }) => {
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    Object.assign(globalThis, { seen });
-    const look = () =>
-      seen.push(...(/[\d.]+(?= Hz)/.exec(document.querySelector('.mapfacts')?.textContent ?? '') ?? []));
-    new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true });
-  });
-  await open('/lidar', 'lying');
-  const seen = () => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen.map(Number));
-  await expect.poll(async () => (await seen()).length).toBeGreaterThan(20);
-  const [first = 0, last = 0] = [(await seen())[0], (await seen()).at(-1)];
-  expect(first / last).toBeGreaterThan(0.5);
-});
 test('a hidden page asks for no pictures, and has them again when it is seen', async ({ page, open, server }) => {
   await open('/', 'lying');
   await expect(page.getByAltText(video)).toBeVisible();

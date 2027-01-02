@@ -1227,7 +1227,6 @@ div.line:hover {
 }
 .job > .lines,
 .job > .two,
-.job > details,
 .job > progress,
 .job > form {
   width: 100%;
@@ -1291,14 +1290,4 @@ div.line:hover {
 }
 .scroller.full {
   height: 100%;
-}
-details[open] > * + * {
-  margin-top: 8px;
-}
-summary {
-  min-height: var(--row);
-  display: list-item;
-  align-content: center;
-  font-weight: 600;
-  cursor: pointer;
 }

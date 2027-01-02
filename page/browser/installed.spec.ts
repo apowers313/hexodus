@@ -81,7 +81,7 @@ test('opens while the robot is off, says so, and goes on by itself at the same a
   await expect(offPage(page)).toBeVisible();
   server = await serve(undefined, undefined, server.port);
   await expect(page.locator('.bar')).toContainText('Motors off');
-  expect(new URL(page.url()).pathname).toBe('/servos');
+  expect(new URL(page.url()).pathname).toBe('/robot');
   await server.close();
 });
 
@@ -116,7 +116,7 @@ test('a servo, a sensor and the meters are there again after a reload and after 
   ] as const) {
     const there = async () => {
       await expect(page.getByRole('main').getByRole('heading', { name: heading }).first()).toBeVisible();
-      expect(new URL(page.url()).pathname).toBe(path.replace('/arm', '/servos'));
+      expect(new URL(page.url()).pathname).toBe(path.replace('/arm', '/robot'));
     };
     await page.goto(server.url + path);
     await there();

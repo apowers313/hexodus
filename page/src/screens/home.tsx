@@ -254,7 +254,7 @@ export function Home() {
           </Panel>
         )}
         {has.robot && (
-          <Panel name="robot" title="Robot" what="robot model" chip="Robot" link={{ text: 'Servos', act: () => app.go('/servos') }} {...shared}>
+          <Panel name="robot" title="Robot" what="robot model" chip="Robot" link={{ text: 'Open', act: () => app.go('/robot') }} {...shared}>
             {(width) => <PanelModelBox leads={width >= 200} old={old} />}
           </Panel>
         )}

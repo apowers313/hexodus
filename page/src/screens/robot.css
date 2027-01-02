@@ -1,6 +1,6 @@
-/* Servos. The robot is as high as the window allows; the tables and the chosen servo stand beside it, in a column that
+/* The screen Robot. The robot is as high as the window allows; the tables and the chosen servo stand beside it, in a column that
  scrolls by itself. */
-.servos24 {
+.robotscreen {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -200,7 +200,7 @@
 }
 /* a phone held sideways: the screen scrolls, and the tables stay beside the robot */
 @media (max-height: 500px) and (min-width: 761px) {
-  .servos24 {
+  .robotscreen {
     display: block;
     height: auto;
   }
@@ -214,7 +214,7 @@
 }
 /* narrow: the robot, the chosen servo in one line, the buttons for the view, the tables, the facts, and last the scales */
 @media (max-width: 760px) {
-  .servos24 {
+  .robotscreen {
     display: block;
     height: auto;
     padding: 8px;

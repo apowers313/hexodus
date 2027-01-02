@@ -1,5 +1,5 @@
-// The places of the model: on Servos, and in the Robot panel of Home. The model itself is fetched when it is opened. When
-// that fails, or when the browser cannot show it, a sentence stands there; Servos has its tables.
+// The places of the model: on the screen Robot, and in the panel Robot of Home. The model itself is fetched when it is opened. When
+// that fails, or when the browser cannot show it, a sentence stands there; the screen has its tables.
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Shape } from '../robot/shape.ts';
 import { useApp } from './app.ts';

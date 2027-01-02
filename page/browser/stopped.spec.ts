@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { clearable, expect, goTo, keepStanding, middle, test } from './setup.ts';
 
-const PATHS = ['/', '/media', '/servos', '/servos/gripper', '/servos/rm_lower', '/lidar', '/sensors', '/computer', '/logs', '/logs/active', '/logs/faults', '/logs/stops', '/logs/all', '/settings', '/settings/update', '/nothing']; // prettier-ignore
+const PATHS = ['/', '/media', '/robot', '/robot/gripper', '/robot/rm_lower', '/sensors', '/computer', '/logs', '/logs/active', '/logs/faults', '/logs/stops', '/logs/all', '/settings', '/settings/update', '/nothing']; // prettier-ignore
 const clear = (page: Page) => page.locator('.msg').getByRole('button', { name: 'Clear stop' });
 const details = (page: Page) => page.getByRole('button', { name: 'Details', exact: true });
 

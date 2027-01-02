@@ -1,5 +1,5 @@
 // The lidar map: what the lidar sees around the robot, from above, front up. The nearest thing is marked on it, and a drag
-// on it walks. On Home it fills its panel, on Lidar it is whole in its box.
+// on it walks. It fills its panel.
 import { type CSSProperties, type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
 import { chain, linesOf } from '../robot/hand.ts';
@@ -14,7 +14,8 @@ import { front, healthOf, nearestTo, scannerOf, seconds, Why } from './pictures.
 import './map.css';
 
 const METER = 100; // units of the drawing
-const SIDE = 300; // from the robot to the edge at the first size
+const SIDE = 300; // from the robot to the edge
+const RINGS = [1, 2]; // meters
 type Box = readonly [left: number, top: number, right: number, bottom: number];
 type Spot = readonly [x: number, y: number];
 
@@ -88,9 +89,6 @@ interface MapProps {
   reading: Reading;
   /** milliseconds between two scans, where they are asked for less often */
   every?: number;
-  zoom?: number;
-  /** nothing of it is cut off; else it fills its box */
-  whole?: boolean;
   /** the connection is lost: what was seen last stays */
   old?: boolean;
   /** where it walks, or would walk */
@@ -98,7 +96,7 @@ interface MapProps {
   /** walking by a drag */
   steer?: Steer;
 }
-export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = false, way, steer }: MapProps) {
+export function LidarMap({ reading, every = 0, old = false, way, steer }: MapProps) {
   const { info, view, controls, live, shape } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const from = useRef<{ by: string; x: number; y: number; going: boolean } | null>(null);
@@ -115,7 +113,7 @@ export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = fa
     const el = box.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const near = [...(el.parentElement?.parentElement ?? el).querySelectorAll('.grip, .mapzoom, .mapfacts')];
+    const near = [...(el.parentElement?.parentElement ?? el).querySelectorAll('.grip')];
     const over = near.filter((e) => e.getClientRects().length).map((e): Box => {
       const b = e.getBoundingClientRect();
       return [b.left - r.left - r.width / 2, b.top - r.top - r.height / 2, b.right - r.left - r.width / 2, b.bottom - r.top - r.height / 2];
@@ -135,8 +133,8 @@ export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = fa
   const nothing = !reading.item || (health === 'none' && !old);
   const scanner = scannerOf(info);
   const near = useNear(reading, every);
-  const side = (whole ? Math.min : Math.max)(seen.w, seen.h);
-  const px = side ? (2 * SIDE) / zoom / side : 1; // one pixel in units of the drawing
+  const side = Math.max(seen.w, seen.h);
+  const px = side ? (2 * SIDE) / side : 1; // one pixel in units of the drawing
   const fs = seen.text * px;
   const half: Spot = side ? [(seen.w * px) / 2, (seen.h * px) / 2] : [SIDE, SIDE];
   const [ahead = 0, left = 0] = reading.item ? seatOf(shape, reading.item) : [];
@@ -145,9 +143,8 @@ export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = fa
   // a label that the edge of a small map would cut, or that lies under something, is left out
   const over = seen.over.map(([a, b, c, d]): Box => [a * px, b * px, c * px, d * px]);
   const inView = ({ b }: { b: Box }) => b[0] >= -half[0] && b[1] >= -half[1] && b[2] <= half[0] && b[3] <= half[1];
-  const rings = zoom < 1 ? [1, 2, 3, 4] : [1, 2];
   const labels = [
-    ...rings.map((m) => {
+    ...RINGS.map((m) => {
       const [x, y] = [m * METER * 0.707 + fs * 0.3, -m * METER * 0.707 - fs * 0.3];
       return { text: `${m} m`, x, y, mid: false, b: [x, y - fs * 0.9, x + fs * 2, y + fs * 0.3] as Box };
     }),
@@ -207,8 +204,8 @@ export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = fa
         </div>
       ) : (
         <svg
-          viewBox={[-SIDE, -SIDE, 2 * SIDE, 2 * SIDE].map((n) => n / zoom).join(' ')}
-          preserveAspectRatio={`xMidYMid ${whole ? 'meet' : 'slice'}`}
+          viewBox={`${-SIDE} ${-SIDE} ${2 * SIDE} ${2 * SIDE}`}
+          preserveAspectRatio="xMidYMid slice"
           role="img"
           aria-label={`Lidar map. ${near ? near.said : 'No objects in range'}`}
           style={{ '--px': px, fontSize: fs } as CSSProperties}
@@ -222,7 +219,7 @@ export function LidarMap({ reading, every = 0, zoom = 1, whole = false, old = fa
             <path key={a} fill={`url(#${hatch})`} data-path="blind"
               d={`M0 0L${[0, 0.25, 0.5, 0.75, 1].map((k) => corner(a + (b - a) * k)).join('L')}Z`} />
           ))}
-          {rings.map((m) => <circle key={m} className="l-ring" r={m * METER} />)}
+          {RINGS.map((m) => <circle key={m} className="l-ring" r={m * METER} />)}
           {labels.map(({ text, x, y, mid }) => (
             <text key={text} className="l-txt" x={v(x)} y={v(y)} textAnchor={mid ? 'middle' : 'start'}>{text}</text>
           ))}

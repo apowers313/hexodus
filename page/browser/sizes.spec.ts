@@ -8,9 +8,8 @@ import { expect, keepStanding, test } from './setup.ts';
 const SCREENS: [path: string, state: string][] = [
   ['/', 'lying'],
   ['/', 'stopped'],
-  ['/servos/gripper', 'lying'],
-  ['/servos', 'lying'],
-  ['/lidar', 'lying'],
+  ['/robot/gripper', 'lying'],
+  ['/robot', 'lying'],
   ['/sensors', 'lying'],
   ['/computer', 'lying'],
   ['/media', 'media'],
@@ -84,7 +83,6 @@ test('with a mouse a list is one line a row', async ({ page, open, server }) => 
   await expect(page.getByRole('cell', { name: 'Lies down' }).first()).toBeVisible();
   for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
   await open('/settings/robot', 'lying');
-  await page.getByText('Settings file (read only)').click();
   await expect(page.getByRole('rowheader', { name: 'speed.x' })).toBeVisible();
   for (const height of await rows('.t tbody tr')) expect(height).toBeLessThanOrEqual(28);
   await open('/settings/maintenance', 'lying');
@@ -115,7 +113,7 @@ test('larger text set in the browser makes the text larger, and the heights grow
   ]; // prettier-ignore
   await open('/settings/device', 'lying');
   const before = await all();
-  for (const path of ['/settings/device', '/', '/settings/robot', '/settings/system', '/settings/security', '/servos', '/sensors', '/logs/all', '/media']) {
+  for (const path of ['/settings/device', '/', '/settings/robot', '/settings/system', '/settings/security', '/robot', '/sensors', '/logs/all', '/media']) {
     await open(path, 'lying');
     await page.evaluate(() => (document.documentElement.style.fontSize = '32px')); // what a browser does for a reader who chose twice the usual size
     await page.waitForTimeout(200);

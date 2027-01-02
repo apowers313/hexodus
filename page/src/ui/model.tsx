@@ -1,4 +1,4 @@
-// The model on Servos and in the Robot panel of Home: robot3d.ts, with what each of these shows of it.
+// The model on the screen Robot and in the panel Robot of Home: robot3d.ts, with what each of these shows of it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Model as Pose, notes, type Part } from '../robot/model.ts';
 import { bodyUnknown, jointTitle, linkOf } from '../robot/words.ts';
@@ -168,7 +168,7 @@ export function PanelModel({ shape, leads, old, fail }: PanelModelProps) {
   );
 }
 
-/** On Servos: a press chooses a servo. */
+/** On the screen Robot: a press chooses a servo. */
 export function ServosModel({ shape, chosen, children, fail }: ServosModelProps) {
   const { info, go, pop } = useApp();
   const [controls, { limit }] = useControls();

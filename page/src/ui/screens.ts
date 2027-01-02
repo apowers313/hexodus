@@ -14,12 +14,10 @@ export const otherSensors = (info: RobotInfo) =>
 /** The entries this robot has, in the fixed order. */
 export function entries(info: RobotInfo): Entry[] {
   const camera = cameraOf(info);
-  const scanner = scannerOf(info);
   const list: (Entry | false | undefined)[] = [
-    { name: 'Home', to: '/', parts: camera && [camera.name] },
-    info.joints.length > 0 && { name: 'Servos', to: '/servos', parts: info.joints.map((j) => j.name) },
+    { name: 'Home', to: '/', parts: [camera, scannerOf(info)].flatMap((s) => (s ? [s.name] : [])) },
+    info.joints.length > 0 && { name: 'Robot', to: '/robot', parts: info.joints.map((j) => j.name) },
     camera && { name: 'Media', to: '/media' },
-    scanner && { name: scanner.title, to: '/lidar', parts: [scanner.name] },
     { name: 'Sensors', to: '/sensors', parts: ['battery', 'tilt', ...otherSensors(info).map((s) => s.name)] },
     { name: 'Logs', to: '/logs' },
     { name: 'Settings', to: '/settings' },
@@ -55,15 +53,15 @@ const WENT: Record<string, string> = {
 export function leadsTo(info: RobotInfo, path: string): string {
   const [, screen, rest] = path.split('/');
   const arm = info.joints.find((j) => j.direct)?.name;
-  const servo = rest || (screen === 'legs' ? undefined : arm);
-  if (screen === 'drive' || screen === 'camera') return '/';
-  if (screen === 'legs' || screen === 'arm' || screen === 'limb') return servo ? `/servos/${servo}` : '/servos';
+  const servo = rest || (screen === 'legs' || screen === 'servos' ? undefined : arm);
+  if (screen === 'drive' || screen === 'camera' || screen === 'lidar') return '/';
+  if (['servos', 'legs', 'arm', 'limb'].includes(screen ?? '')) return servo ? `/robot/${servo}` : '/robot';
   if (screen === 'settings' && rest === 'logs') return '/logs/all';
   if (screen === 'settings' && rest && Object.hasOwn(WENT, rest)) return `/settings/${WENT[rest]}`;
   return path === '/faults' ? '/logs/active' : path === '/log' ? '/logs/all' : path;
 }
 /** Choosing another servo, picture or filter is no step: Back leaves the screen, and does not go through all that were looked at. */
 export const isStep = (from: string, to: string) => {
-  const screen = /^\/(servos|media|logs)(?=\/|$)/.exec(to)?.[1];
+  const screen = /^\/(robot|media|logs)(?=\/|$)/.exec(to)?.[1];
   return screen === undefined || from.split('/')[1] !== screen;
 };

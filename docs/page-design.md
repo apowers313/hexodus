@@ -160,7 +160,7 @@ drawn twice, and marks each screen with its step.
 
 | Step | Screens |
 |---|---|
-| 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Servos; Lidar; Sensors; Logs; Settings |
+| 1, with the stack's first release | the frame (bar, Stop, banner); sign-in, Password and access; Home; Robot; Sensors; Logs; Settings |
 | 2 | Pictures and recordings kept on the robot; changing settings; the list of programs. Charts read the robot's own record from this step on; in step 1 a chart shows what the page has received since it was opened, and says so |
 | Later | section 16 |
 
@@ -386,7 +386,7 @@ Things with a page of their own:
 | Legs | legged base | the six legs as the unit that carries the robot; on a wheeled robot the same kind is shown as "Wheels" |
 | Leg: Left front, Left middle, Left rear, Right front, Right middle, Right rear | joint group | named by where it sits |
 | Arm | manipulator | the six-servo arm on top |
-| Gripper | gripper | one of the six servos of the arm, with its own facts on Servos |
+| Gripper | gripper | one of the six servos of the arm, with its own facts on the screen Robot |
 | Servo 7 (left front knee) | joint servo | always the number and the joint name together |
 | Camera | camera | |
 | Lidar | range scanner | |
@@ -659,17 +659,17 @@ that people do not learn to ignore the place. It shows one thing, the highest of
 ## 8. Navigation
 
 - **Home is the robot**, as it sees and as it stands. From a part, its related objects are one click away as rows.
-- **Fixed entries**, in this order: Home, Servos, Media, Lidar, Sensors, Logs, Settings. What the
-  robot does not have has no entry. The camera has none: its picture is Home. Computer is a section of Sensors (9.16).
+- **Fixed entries**, in this order: Home, Robot, Media, Sensors, Logs, Settings. What the
+  robot does not have has no entry. Camera and lidar have none: picture and map are on Home. Computer is a section of Sensors (9.16).
 - **"Menu" opens the list.** On a window of 1000 pixels or more it stands as a column at the left, except on Home, which
   needs the whole width; "Menu" hides and shows it, and the browser remembers that. Everywhere else it lies over the
   screen, under the bar and the line, and goes away with a choice, a click beside it, Esc, or "Menu" again. STOP and "Clear stop" stay free. In a low window it has two columns, so that all entries are in sight.
-- An entry has the sign of a fault of its part, Home that of the camera; Logs has the count of active faults; Settings says "Update available".
-- **Every object has its own address**, such as `/servos/lf_lower` or `/logs/faults`, so the browser's
+- An entry has the sign of a fault of its part, Home that of camera and lidar; Logs has the count of active faults; Settings says "Update available".
+- **Every object has its own address**, such as `/robot/lf_lower` or `/logs/faults`, so the browser's
   back button works, a page can be bookmarked, and a fault can link to its part. Choosing one servo after
   the other, or one picture after the other in Media, is no step: Back leaves the screen. Back also closes an open pop-over and lets go of
   what is pressed.
-- **An address of an earlier version leads to the screen that took its place**: `/drive`, `/camera`, `/legs`, `/arm`, `/faults`, `/log` and what
+- **An address of an earlier version leads to the screen that took its place**: `/drive`, `/camera`, `/lidar`, `/servos`, `/legs`, `/arm`, `/faults`, `/log` and what
   was under them. `page/src/ui/screens.ts` has the list.
 - **An address that names nothing says so**, "Page not found" or "Servo not found", with a button to Home. It never shows another screen instead.
 - **Nothing the page links to takes the user off the page.** Help and the guide open in a sheet
@@ -744,8 +744,8 @@ finger landed.
   not for 1.8 s. When the order is not known either, the part is left out.
 - **Its view always fits the whole robot.** Wheel, drag, tap and a second finger do nothing to it, so nothing can leave it enlarged or turned.
   While an arm reaches far out the view goes back, and when the robot comes to rest it fits again. It is looked at from other sides on
-  Servos, where "Servos" in the title leads.
-- In a panel of 200 or wider the round handle leads the hand, as on Servos. The view stands still as long as the finger is on the handle, also
+  the screen Robot, where "Open" in the title leads.
+- In a panel of 200 or wider the round handle leads the hand, as on the screen Robot. The view stands still as long as the finger is on the handle, also
   where the hand leaves the picture.
 - Why the hand goes no farther lies over the upper edge of the drawing, so the robot keeps its size.
 - It never turns by itself and does not glide. Its program is fetched when the panel is open, and it draws only when something changed. When the browser
@@ -871,14 +871,14 @@ them in four tables.
 - At least 4 pixels of dead space lie between any two controls that move while pressed.
 - When the safety program slows or refuses a command, a short note says why, with the limit.
 
-### 9.5 Servos
+### 9.5 Robot
 
 One screen for all 24. Purpose: which servo is warm, slow or silent, and where it sits. Height and tilt of the body, walking and
 the keys of the arm are on Home.
 
 ```
 -------------------------------------------------------------------------------------------
- Servos   Warmest  Left front knee [] 71 C   Over limit  1
+ Robot    Warmest  Left front knee [] 71 C   Over limit  1
 -------------------------------------------------------------------------------------------
  (the robot in three dimensions, every servo | (Temperature) Angle  Voltage  Timeouts
   in the color of its temperature, a round   | Legs, Temperature (C)   Hip  Upper leg  Knee
@@ -915,26 +915,6 @@ the keys of the arm are on Home.
 - On a phone, from the top: the robot, the chosen servo in one line that leads to its facts, the buttons for the view, the tables, the
   facts, the scales. No box is ever squeezed: where the window is low, the column scrolls.
 - A robot without legs has one table of its servos. Without WebGL the tables and the facts are there, and a sentence in the robot's place.
-
-### 9.8 Lidar
-
-```
------------------------------------------------------
- Lidar
- +---------------------------------------------------+
- |  (top-down: robot in the middle, scan points,     |
- |  rings at 1 m and 2 m, hatched "Blind spot")      |
- +---------------------------------------------------+
- Lidar can't see stairs or low objects.
- [-]  [+]
- Nearest   0.42 m ahead left
------------------------------------------------------
- Settings >   Log >   Developer details >
-```
-
-Zoom has buttons as well as the mouse wheel. The text line gives the nearest object for a screen
-reader. The explanation says that the lidar is
-blind from 120 to 240 degrees, behind the robot.
 
 ### 9.9 Media
 
@@ -1047,7 +1027,7 @@ Purpose: what is chosen once, in six groups that say what they are about.
 | Group | Address | What it holds |
 |---|---|---|
 | This device | `/settings/device` | Device name, Appearance, Increase contrast, Text size, Sound, Home controls, Walk joystick, Arm joysticks, Keep screen awake, Install as an app |
-| Robot | `/settings/robot` | Battery warning, Lie down after, Display text; Sounds; the settings file, closed and read only |
+| Robot | `/settings/robot` | Battery warning, Lie down after, Display text; Sounds; the settings file, read only |
 | Safety | `/settings/safety` | What the robot does by itself and at which limit, Max speed, Joint ranges, About STOP. Only to read |
 | System | `/settings/system` | Software, Wi-Fi, Power |
 | Security | `/settings/security` | Password, Application keys, Sign out |
@@ -1057,6 +1037,7 @@ Purpose: what is chosen once, in six groups that say what they are about.
   columns of boxes; a box is never wider than 760, so that a name and its control stay together. **Narrower, Settings is a list of the
   six**, each with one line of its state ("0.9.3, update available, Wi-Fi home"), and a group has a back arrow in its title. There is no
   drop-down. Addresses of the earlier sections lead to their group (`leadsTo` in `page/src/ui/screens.ts`).
+- **Nothing is folded away**: every box of a group is open, also the long ones, Joint ranges and the settings file.
 - **A choice acts at once; a typed value has a button.** What is wrong stands at its field: "Enter a number from 10 to 600".
 - **What cannot be done now stays in its place, dimmed, and a press says why**: "Lie down and turn off the motors first" for an update, a
   restart, shutting down and joining a Wi-Fi.
@@ -1205,7 +1186,7 @@ One screen. Purpose: what the robot measures of itself, whether its computer is 
   mark where the computer slows down and where it switches off.
 - What is odd says so in words with the sign for caution: "Throttled", "Almost full", "Too hot", "No data", "Not responding".
 - What this computer cannot tell is absent. Without a GPU there are three meters.
-- "Timeouts by servo" leads to Servos. Who sends a text to the small display does it under Settings, Robot.
+- "Timeouts by servo" leads to Robot. Who sends a text to the small display does it under Settings, Robot.
 
 ## 10. Flows for twelve key tasks
 
@@ -1374,7 +1355,7 @@ values.
 | In control | Bar | The next step on Home |
 |---|---|---|
 | this page | nothing | the action that works now |
-| nothing | nothing | motors off: the switch "Lying / Standing". Standing: the switch "Lying / Standing", and the banner "Lying down in 7 s" with "Keep standing". On Servos the place of the controls says: "Nobody is in control. Press Keep standing to take control." |
+| nothing | nothing | motors off: the switch "Lying / Standing". Standing: the switch "Lying / Standing", and the banner "Lying down in 7 s" with "Keep standing". On Robot the place of the controls says: "Nobody is in control. Press Keep standing to take control." |
 | another computer | "Laptop" | "Laptop is in control."; "Take control" |
 | another window on this computer | "Another window" | "Another window is in control"; "Take control" |
 | a program | "Program gait-test" | "Program gait-test is in control"; "Take control" |
@@ -1851,7 +1832,7 @@ zero changed files in the web interface for a new robot or board.
 | "Click to start, click to stop" driving | section 5, row 9 | a tested need |
 | Speed limits that follow link delay | evidence is from cars | tried on the robot |
 | Driving with the handheld controller | the stack's first release only shows it | the stack lets it drive |
-| Maps and mapping | the Lidar page shows the live scan | mapping is fitted |
+| Maps and mapping | the map on Home shows the live scan | mapping is fitted |
 | Saved motions, and editing walking styles | no screen needs them yet; the arm's poses stay | asked for |
 | Repeating a movement from the log | it would start motion with nothing pressed | never |
 | A button that pauses the live picture | a paused picture looks like a failed camera; a photo is a still | never, unless asked |
