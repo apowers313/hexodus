@@ -5,7 +5,7 @@ import math
 import random
 import sys
 import tracemalloc
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -13,8 +13,9 @@ import numpy as np
 import pytest
 from parts import without
 
-from rospider_os.motion import LastPlan, Plan, Wish, legged
+from rospider_os.motion import LastPlan, Observation, Plan, Wish, legged
 from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
+from rospider_os.motion.limb import Limb
 from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
@@ -80,6 +81,22 @@ def test_a_walk_never_breaks_off_by_itself(velocity: tuple[float, float, float])
         assert all(plan.aims for plan in test.plans[-rounds:])  # it goes on with its steps
         test.go(walking(test, 0, 0, 0), 20)
     test.look()
+
+
+def test_the_arm_goes_on_once_a_round_however_many_ways_the_legs_try(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It catches up a little with each of its plans: with one for each try it was faster than it may be."""
+    test, rng, plan, planned = trial(), np.random.default_rng(1), Limb.plan, list[int]()
+
+    def counted(limb: Limb, now: Observation, wish: Wish, ending: Sequence[float], *, held: bool = False) -> Plan:
+        if not held:
+            planned.append(now.round)
+        return plan(limb, now, wish, ending, held=held)
+
+    monkeypatch.setattr(Limb, "plan", counted)
+    for _ in range(5):  # to the side, where many rounds after a start need more than one try
+        test.go(walking(test, 0, 0.1, 0), int(rng.integers(60, 200)))
+        test.go(walking(test, 0, 0, 0), 20)
+    assert len(planned) == len(set(planned)) > 300
 
 
 def test_the_owners_speed_is_the_limit() -> None:
