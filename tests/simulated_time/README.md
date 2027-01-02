@@ -11,7 +11,8 @@ for an hour takes a moment.
 build/dev/tests/simulated_time/simulated-time COMMAND...
 ```
 
-With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, and how much here.
+With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, and how much here. The seconds that pytest
+tells are those of the real clock (`client/tests/session.py`). With `-n` each of the runs side by side has a clock of its own.
 
 ## What to know when you write a test
 
