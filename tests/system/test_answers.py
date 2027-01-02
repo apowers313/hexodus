@@ -37,6 +37,7 @@ def test_the_same_answers(
     code, wrong = "", list[str]()
     with robot() as client:
         client.becomes(status="watching")
+        until(lambda: "motion_missing" not in {warning["code"] for warning in client.state["warnings"]})
         for step in steps["everybody"] + (steps["page"] if robot is guard_and_page else []):
             ask, expected = dict(step["ask"]), step["answer"]
             if "seen_ago" in ask:

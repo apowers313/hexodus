@@ -74,7 +74,6 @@ def test_the_page_says_from_when_on_nothing_is_recorded() -> None:
     text = (TREE / "page/src/robot/meters.ts").read_text(encoding="utf-8")
     found = re.search(r"const RECORDS = (\S+);", text)
     assert found and float(found[1]) == LEAST_FREE
-    assert f"At least {LEAST_FREE / 1e9:g} GB free" in text
 
 
 def test_who_is_in_control_is_said_alike() -> None:

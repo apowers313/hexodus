@@ -563,8 +563,9 @@ def _gone(real: SimulatedRobot) -> float:
 
 @pytest.mark.parametrize(("by", "how"), [("steps", "by calculation"), ("lidar", "measured with the lidar")])
 def test_a_walk_that_the_gait_cannot_finish(scripted: Robot, script: Script, by: str, how: str) -> None:
-    script.state |= {"walked": {"number": 1, "gone": 0.03, "reached": False, "done": True, "by": by}}
-    script.state["moved"] = [0.03, 0.0, 0.0]
+    # Only once it walks: what was told before would be the walk before this one.
+    walked = {"number": 1, "gone": 0.03, "reached": False, "done": True, "by": by}
+    script.when_answered["wish"] = lambda: script.state.update(walked=walked, moved=[0.03, 0.0, 0.0])
     with (
         scripted.control("test") as c,
         pytest.raises(RobotError, match=rf"before its goal. It came 0.03 of 2 meters far, {how}") as ended,
@@ -585,7 +586,8 @@ def test_a_walk_that_loses_control_says_how_far_it_came(standing: Control, real:
 
 
 def test_a_walk_that_loses_the_connection_says_how_far_it_came(scripted: Robot, script: Script) -> None:
-    script.state |= {"status": "moving", "walked": {"number": 1, "gone": 0.03, "reached": False, "done": False}}
+    walked = {"number": 1, "gone": 0.03, "reached": False, "done": False}
+    script.when_answered["wish"] = lambda: script.state.update(status="moving", walked=walked)
     with (
         scripted.control("test") as c,
         later(0.3, lambda: script.call(script.hang_up)),
