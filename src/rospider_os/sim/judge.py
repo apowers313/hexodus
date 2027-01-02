@@ -48,6 +48,8 @@ class Judge:
         self._active = never  # when the guard last was in a state that sends targets
         self._woke = never  # when it last armed, or began something else that makes limp servos hold
         self._unexplained: list[tuple[float, str, float]] = []  # time, joint, limp since when
+        self._outside: list[tuple[float, str, str]] = []  # time, joint, and what is wrong unless a wish names the joint
+        self._touched: dict[str, float] = {}  # when the guard last said that a wish names this joint in `touch`
         self._off_since: float | None = None  # the servo supply
         self._off_told: float | None = None  # when the guard said that it knows
         self.violations: list[Violation] = []
@@ -105,10 +107,12 @@ class Judge:
         before, here = self.targets[i], float(self._servos.angle[i])
         # A joint found outside its limits comes back from where it is, so its targets lie outside too, never farther.
         begin = here if before is None else before
-        if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT and not self._touches(
-            i, angle, begin, here, seconds
-        ):
-            self.wrong(t, f"{joint.name}: target {angle:.3f} is outside {low} to {high}")
+        if not min(low, begin) - HALF_COUNT <= angle <= max(high, begin) + HALF_COUNT:
+            text = f"{joint.name}: target {angle:.3f} is outside {low} to {high}"
+            if self._touches(i, angle, begin, here, seconds):
+                self._outside.append((t, joint.name, f"{text}, and no wish names it in `touch`"))
+            else:
+                self.wrong(t, text)
         if self._powerless(t):
             self.wrong(t, f"{joint.name} got a target although the servo supply is off, and the guard could know")
             return
@@ -137,7 +141,7 @@ class Judge:
     def _touches(self, i: int, angle: float, begin: float, here: float, seconds: float) -> bool:
         """A joint that its own metal ends may be led there, slowly and not far ahead of where it is (section 10.5).
 
-        Whether a wish named it in `touch` is not looked at: the guard's own tests do that.
+        Only the one that a wish names in `touch`: the guard's state tells which, and settle() asks for it.
         """
         ends, off = self._joints[i].ends, float(self._servos.mounted[i])
         side = 1 if angle > begin else -1
@@ -176,9 +180,11 @@ class Judge:
 
     # The witness
 
-    def guard_is(self, t: float, status: str, supply: str = "") -> None:
-        """The state of the guard at time t, in order. An event `armed` counts as a state."""
+    def guard_is(self, t: float, status: str, supply: str = "", touch: str = "") -> None:
+        """The state of the guard at time t, in order. An event `armed` counts as a state. touch: as in its wish."""
         self.settle(t)  # by what was known before: this message may come long after
+        if touch:
+            self._touched[touch] = t
         if status in MOVING:
             self._active = max(self._active, t)
             if status == "armed" or self._status not in MOVING or self._status != status == "lying_down":
@@ -188,10 +194,15 @@ class Judge:
             self._off_told = t
 
     def settle(self, t: float = float("inf")) -> None:
-        """Judges every wake that has had time to be explained; at the end of a run, all of them."""
+        """Judges every wake, and target past a limit, that has had time to be explained; at the end of a run, all."""
         waiting = [w for w in self._unexplained if w[0] + TALK >= t]
         for woken, name, since in self._unexplained[: len(self._unexplained) - len(waiting)]:
             if self._active < woken - TALK or self._woke < since:
                 said = f"was {self._status}" if self._status else "said nothing"
                 self.wrong(woken, f"{name} should be limp and got a target; the guard {said}")
         self._unexplained = waiting
+        late = [o for o in self._outside if o[0] + TALK < t]
+        self._outside = self._outside[len(late) :]
+        for sent, name, text in late:
+            if self._touched.get(name, float("-inf")) < sent - TALK:
+                self.wrong(sent, text)

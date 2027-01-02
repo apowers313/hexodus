@@ -131,7 +131,7 @@ async def test_a_fault_while_standing(folder: Path) -> None:
     found = read(folder / "VAR/recordings")
     rounds = [m["round"] for m in found["/state"]]
     assert rounds == list(range(len(rounds)))
-    assert len(rounds) > 60  # the fault came after as many
+    assert len(rounds) >= 180  # all that came before the recorder was told to end
     assert found["/state"][0]["measured"] == STATE["measured"]
     assert found["/hello"][0]["joints"] == HELLO["joints"]
     assert found["/event"][0]["part"] == "lf_hip"

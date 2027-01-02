@@ -29,6 +29,7 @@ def _state(number: int, **more: Any) -> dict[str, Any]:
     return {
         "round": number, "now": now, "status": "moving", "counters": counters,
         "taken": [now - 0.2, now - 0.6], "commanded": [number / 100, 0.1], "health_taken": [now - 1.6, now - 1.6],
+        "lost": [0, 0],
     } | more  # fmt: skip
 
 
@@ -40,7 +41,10 @@ def _state(number: int, **more: Any) -> dict[str, Any]:
         ({"counters": {"rounds_late": 0, "plans_missed": 0, "longest_round_us": 70_000}}, "longest"),
         ({"counters": {"rounds_late": 0, "plans_missed": 9, "longest_round_us": 33_400}}, "plans"),
         ({"health_taken": [90.0, 100.0]}, "Q4"),
-        ({"taken": [99.5, 100.0]}, "on its way"),
+        ({"taken": [99.7, 100.0]}, "on its way"),
+        ({"taken": [99.7, 100.0], "lost": [0, 1]}, "on its way"),
+        ({"taken": [99.7, 100.0], "lost": [1, 0]}, ""),  # its servo left a question open: one turn later
+        ({"taken": [99.6, 100.0], "lost": [1, 0]}, "left a question open"),
         ({"taken": [100.0, 99.5]}, ""),  # as a hip that stays while the robot walks aside
         ({"taken": [100.0, 99.0]}, "hardly moves"),
         ({"status": "not_known"}, ""),

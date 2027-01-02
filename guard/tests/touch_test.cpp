@@ -141,6 +141,29 @@ TEST_CASE("each rule for a joint that may pass its limits") {
   CHECK((fault ? fault->check : "") == check);
 }
 
+// The plan was checked before; this is what holds when that check is wrong.
+TEST_CASE("the last check before the wire cuts a target past a limit, unless a wish names just this joint") {
+  const Robot robot = make_robot(file_with_ends(), test_settings());
+  REQUIRE(robot.joints[2].touch);
+  const auto sent = [&](double from, double to, const std::optional<Touch>& touch) {
+    Health health(robot);
+    Limiter limiter(robot);
+    JointSet changed;
+    JointSet one;
+    one.set(2);
+    limiter.resume(2, from);
+    const SafeTargets safe = limiter.check({1, {0, 0, to, 0}, one}, health, 1, changed, touch);
+    REQUIRE(safe.targets().size() == 1);
+    CHECK(changed[2] == (safe.targets()[0].angle != to));  // it says so, and the robot stops
+    return safe.targets()[0].angle;
+  };
+  CHECK(sent(0.99, 1.02, {}) == 1.0);
+  CHECK(sent(-0.99, -1.02, {}) == -1.0);
+  CHECK(sent(0.99, 1.02, Touch{0, {-1.64, 1.64}}) == 1.0);  // another joint is named
+  CHECK(sent(0.99, 1.02, Touch{2, {-1.64, 1.64}}) == 1.02);
+  CHECK(sent(1.63, 1.66, Touch{2, {-1.64, 1.64}}) == 1.64);
+}
+
 TEST_CASE("what a wish may name in `touch`, and how far") {
   Touching world;
   const auto ask = [&](const json& angles, const std::string& joint) {
