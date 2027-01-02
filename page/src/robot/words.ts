@@ -23,6 +23,11 @@ export interface Fault {
 }
 
 export const deg = (radians: number) => Math.round((radians * 180) / Math.PI);
+/** How the body leans, in degrees: `back 9`, `forward 3, left 6`, or 0. */
+export const leaning = ({ roll, pitch }: { roll: number; pitch: number }) =>
+  ([[deg(pitch), 'forward', 'back'], [deg(roll), 'right', 'left']] as const)
+    .flatMap(([by, more, less]) => (by ? [`${by > 0 ? more : less} ${Math.abs(by)}`] : []))
+    .join(', ') || '0'; // prettier-ignore
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 /** `look_ahead` as people read it */

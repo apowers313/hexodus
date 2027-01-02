@@ -71,8 +71,9 @@ export function useNear(reading: Reading, every = 0) {
   const health = healthOf(reading, blind(app.view), every);
   const near = reading.item && health !== 'none' ? nearestTo(app, reading.item) : undefined;
   if (!near) return undefined;
-  const far = `${near[1].toFixed(2)} m`;
-  return { angle: near[0], far: near[1], text: far, way: direction(near[0]), said: `Nearest object ${far}, ${direction(near[0])}` }; // prettier-ignore
+  const text = `${near.far.toFixed(2)} m`;
+  const way = direction(near.angle);
+  return { angle: near.angle, far: near.far, text, way, said: `Nearest object ${text}, ${way}` };
 }
 
 export interface Steer {

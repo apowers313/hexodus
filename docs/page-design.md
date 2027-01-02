@@ -730,7 +730,8 @@ photo gives a still to study. "Take photo" keeps the photo on the robot and says
 video" begins at once and becomes "Stop recording"; the robot ends a video after 30 minutes at most. The depth picture is for
 programs (`docs/reference/sensors.md`); no screen shows it.
 
-**The map** has no text under it. A ring marks the nearest thing, with a line from the robot and its distance on a plate. The plate takes
+**The map** has no text under it. A ring marks the nearest thing, with a line from the robot and its distance on a plate. It is never
+the robot itself, nor the floor that a tilted lidar meets, and it stays on one thing until another is clearly nearer. The plate takes
 the free place nearest to the ring and is never cut or covered (`nearMark` in `page/src/ui/map.tsx`); an arrow at the edge stands for a thing beyond what
 is in view. The map's name says distance and direction to who does not see it. On a map of 200 or wider a drag walks, beginning 12 from where the
 finger landed.

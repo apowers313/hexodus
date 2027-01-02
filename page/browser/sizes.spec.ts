@@ -79,6 +79,28 @@ test.describe('Home with a finger', () => {
           }
         }
       });
+  for (const controls of ['joysticks', 'keyboard'] as const)
+    test(`${controls}: the body's group has room for its longest words, tilted two ways at once`, async ({ page, open }) => {
+      await open('/', 'standing', { controls });
+      await keepStanding(page);
+      for (const key of ['ArrowUp', 'ArrowRight']) await page.keyboard.down(key);
+      const title = page.locator('.group[aria-label="Body"] header');
+      await expect(title).toContainText('Tilt forward 9, right 9 deg');
+      for (const key of ['ArrowUp', 'ArrowRight']) await page.keyboard.up(key);
+      for (const [width, height] of WINDOWS) {
+        await page.setViewportSize({ width, height });
+        await laidOut(page, controls === 'keyboard', width, height);
+        const opener = page.locator('.opener', { hasText: 'Body' });
+        if (await opener.isVisible()) await opener.click();
+        await pass(150);
+        // the note that the way ahead is not in view comes with the tilt, and is not what is looked at here
+        const faults = async () =>
+          (await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).filter((fault) => !/vnote|middle of the picture/.test(fault));
+        await expect.poll(faults, `${width} x ${height}`).toEqual([]);
+        const shut = page.locator('.shut').filter({ visible: true });
+        if (await shut.count()) await shut.click();
+      }
+    });
 }); // prettier-ignore
 
 test('with a mouse a list is one line a row', async ({ page, open, server }) => {

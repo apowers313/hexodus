@@ -3,12 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Client, FakeRobot } from '../fake/robot.ts';
 import type { LiveIn } from '../src/contract/live.in.ts';
 import type { LiveHelloAnswer, State } from '../src/contract/live.out.ts';
+import { linesOf } from '../src/robot/hand.ts';
 import { History } from '../src/robot/history.ts';
 import { Live, type View } from '../src/robot/live.ts';
 import { floorInView, lookDown, measured, poseNow } from '../src/robot/moves.ts';
-import { nearest, readScan } from '../src/robot/sensors.ts';
+import { follow, type Mark, nearest, readScan, things } from '../src/robot/sensors.ts';
 import { place, readUrdf } from '../src/robot/shape.ts';
-import { tiltOf } from '../src/robot/words.ts';
+import { leaning, tiltOf } from '../src/robot/words.ts';
 import { ROSPIDER, SMALL } from './line.ts';
 
 const robot = () => {
@@ -89,21 +90,27 @@ describe('sensors', () => {
         ],
       ]),
     } as never);
-    const [angle, far] = nearest(scan, r.info.outline, 'lidar_link', r.shape, measured(r.info, r.state())) ?? [];
+    const [angle, far] =
+      nearest(things(scan, r.info.outline, 'lidar_link', r.shape, measured(r.info, r.state()))) ?? [];
     expect(far).toBeCloseTo(0.41, 1);
     expect(angle).toBeGreaterThan(0); // the box stands ahead, a little to the left
     expect(angle).toBeLessThan(Math.PI / 2);
   });
   it('does not take the robot itself for the nearest thing', () => {
     // the Python client is tested with the same points
-    const { angles, own, things } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
+    const {
+      angles,
+      own,
+      things: real,
+    } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
       angles: Record<string, number>;
       own: [number, number][];
       things: [number, number][];
     };
-    const near = (points: [number, number][]) => nearest({ points }, r.info.outline, 'lidar_link', r.shape, angles);
+    const near = (points: [number, number][]) =>
+      nearest(things({ points }, r.info.outline, 'lidar_link', r.shape, angles));
     expect(near(own)).toBeUndefined();
-    for (const p of things) expect(near([...own, p])).toEqual(p);
+    for (const p of real) expect(near([...own, p])).toEqual(p);
   });
   it('knows how thick the parts of the real robot are', () => {
     const { real } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
@@ -111,16 +118,77 @@ describe('sensors', () => {
     };
     expect(real.moments).toHaveLength(7);
     for (const { angles, own } of real.moments)
-      expect(nearest({ points: own }, r.info.outline, 'lidar_link', r.shape, angles)).toBeUndefined();
+      expect(things({ points: own }, r.info.outline, 'lidar_link', r.shape, angles)).toEqual([]);
   });
   it('knows where a link is behind a joint that follows another', () => {
     const { follower } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
       follower: { urdf: string[]; angles: Record<string, number>; own: [number, number][]; things: [number, number][] };
     };
     const shape = readUrdf(follower.urdf.join(''));
-    const near = (points: [number, number][]) => nearest({ points }, [], 'lidar_link', shape, follower.angles);
+    const near = (points: [number, number][]) => nearest(things({ points }, [], 'lidar_link', shape, follower.angles));
     expect(near(follower.own)).toBeUndefined();
     for (const p of follower.things) expect(near([...follower.own, p])).toEqual(p);
+  });
+  it('does not take the floor for a thing, which a lidar that leans with the body sees', () => {
+    type Angles = Record<string, number>;
+    const { floor } = JSON.parse(readFileSync('../tests/own_body.json', 'utf8')) as {
+      floor: { moments: { what: string; measured: Angles; ordered: Angles; floor: [number, number][]; things: [number, number][] }[] };
+    }; // prettier-ignore
+    for (const moment of floor.moments) {
+      const feet = [moment.measured, moment.ordered].map((angles) =>
+        linesOf(r.shape, r.info, angles).flatMap((leg) => leg.slice(-1)),
+      );
+      const points = [...moment.floor, ...moment.things];
+      const found = things({ points }, r.info.outline, 'lidar_link', r.shape, moment.measured, feet);
+      expect(found, moment.what).toEqual(moment.things);
+    }
+  });
+});
+
+describe('how the body leans', () => {
+  it('is said with its direction', () => {
+    expect(leaning({ roll: 0, pitch: -0.15 })).toBe('back 9');
+    expect(leaning({ roll: 0.001, pitch: 0.15 })).toBe('forward 9');
+    expect(leaning({ roll: -0.1, pitch: 0 })).toBe('left 6');
+    expect(leaning({ roll: 0.1, pitch: -0.05 })).toBe('back 3, right 6');
+    expect(leaning({ roll: 0.005, pitch: -0.005 })).toBe('0');
+  });
+});
+
+describe('the mark of the nearest thing', () => {
+  type Point = [number, number];
+  const top: [number, number, number] = [0.15, 0.1, 0.5];
+  /** Ten scans a second, each the points of that moment. */
+  const marks = (scans: Point[][]) => {
+    let last: Mark | undefined;
+    return scans.map((points, i) => (last = follow(last, points, i / 10, top)));
+  };
+  const times = <T>(n: number, of: (i: number) => T) => Array.from({ length: n }, (_, i) => of(i));
+  it('stays on one of two things that are nearly as far', () => {
+    const seen = marks(times(40, (i) => [[0, 1.5 + 0.01 * (i % 3)], [1.5, 1.5 + 0.01 * ((i + 1) % 3)]])); // prettier-ignore
+    expect(new Set(seen.map((m) => m?.angle))).toEqual(new Set([0]));
+  });
+  it('stays on a thin thing that is missing in some scans, and not on one that is gone', () => {
+    const wall: Point = [1.5, 2.1];
+    const seen = marks([...times(20, (i): Point[] => (i % 5 ? [wall] : [[0, 1.6], wall])), ...times(20, () => [wall])]);
+    expect(seen.slice(0, 20).every((m) => m?.angle === 0)).toBe(true);
+    expect(seen.slice(21).every((m) => m?.angle === 1.5)).toBe(true); // half a second after the scan that showed it last
+  });
+  it('is at once on a thing that is clearly nearer', () => {
+    const seen = marks(times(4, (i) => (i < 3 ? [[0, 1.5]] : [[0, 1.5], [2, 1.3]]))); // prettier-ignore
+    expect(seen.map((m) => m?.angle)).toEqual([0, 0, 0, 2]);
+  });
+  it('never tells of anything that comes near more than a tenth too far, however fast it comes', () => {
+    for (const speed of [0.1, 0.5, 1, 2, 4]) {
+      const scans = times(40, (i): Point[] => [[0, 1.5 + 0.02 * (i % 2)], [1.2, Math.max(0.2, 3 - (speed * i) / 10)]]); // prettier-ignore
+      marks(scans).forEach((m, i) => {
+        expect(m?.far).toBeLessThanOrEqual((nearest(scans[i] ?? [])?.[1] ?? 0) / 0.9);
+      });
+    }
+  });
+  it('begins anew after a restart of the robot, whose clock begins anew', () => {
+    const before = follow(undefined, [[0, 1]], 500, top);
+    expect(follow(before, [[2, 3]], 1, top)).toEqual({ angle: 2, far: 3, seen: 1 });
   });
 });
 

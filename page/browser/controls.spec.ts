@@ -325,7 +325,12 @@ test.describe('on Home', () => {
     await expect.poll(() => server.robot.tilt[1]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowUp');
     await rests(server);
-    await expect(page.locator('.group[aria-label="Body"] header')).toContainText(/Tilt [4-9] deg/);
+    await expect(page.locator('.group[aria-label="Body"] header')).toContainText(/Tilt forward [4-9] deg/);
+    await page.keyboard.down('ArrowDown');
+    await expect(page.locator('.vnote')).toContainText('The body tilts back 9 deg at most');
+    await page.keyboard.up('ArrowDown');
+    await rests(server);
+    await expect(page.locator('.group[aria-label="Body"] header')).toContainText('Tilt back 9 deg');
     await page.keyboard.down('ArrowRight');
     await expect.poll(() => server.robot.tilt[0]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowRight');

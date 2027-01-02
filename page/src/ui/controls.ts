@@ -10,7 +10,7 @@ import {
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
 import { limited, LOOK, speedNow, type Way } from '../robot/way.ts';
-import { deg, isDown, jointTitle, noWalking, other } from '../robot/words.ts';
+import { deg, isDown, jointTitle, leaning, noWalking, other } from '../robot/words.ts';
 import { ready, slow } from './app.ts';
 
 export type Speed = 'Slow' | 'Normal' | 'Fast';
@@ -380,7 +380,9 @@ export class Controls {
       // where the robot itself says it is, a servo's smallest step off the end is the end
       const slack = this.body ? 1e-4 : axis === 'height' ? 0.002 : 0.5 * DEG;
       if (way > 0 ? at < limits[1] - slack : at > limits[0] + slack) return '';
-      return axis === 'height' ? `The body is at its ${way > 0 ? 'highest' : 'lowest'}` : 'Body at its tilt limit';
+      if (axis === 'height') return `The body is at its ${way > 0 ? 'highest' : 'lowest'}`;
+      const end = limits[way > 0 ? 1 : 0];
+      return `The body tilts ${leaning({ roll: 0, pitch: 0, [axis]: end })} deg at most`;
     }
     const [name, to] = this.jointOf(id) ?? [];
     if (name === undefined || to === undefined) return '';
@@ -759,8 +761,10 @@ export class Controls {
     for (const [id, h] of this.held) {
       const act = this.act(id);
       const over = h.blind && isWalk(id) && now - h.since >= LEAST(id);
+      const end = this.atEnd(id);
+      if (end) this.limit(end);
       if (over && !h.up) this.robot.note(PAUSED);
-      if (!act || over || (h.up && now - h.since >= LEAST(id)) || this.atEnd(id)) {
+      if (!act || over || (h.up && now - h.since >= LEAST(id)) || end) {
         this.held.delete(id);
         continue;
       }

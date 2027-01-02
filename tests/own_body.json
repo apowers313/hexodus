@@ -121,5 +121,70 @@
     "angles": { "a": 1.6 },
     "own": [[-0.401, 0.184]],
     "things": [[0.401, 0.184], [0.812, 0.138]]
+  },
+  "floor": {
+    "what": "Where the lidar of the simulated ROSpider met the floor, and things, while the body leaned, and the angles of the legs as measured and as ordered at that moment. Ahead at 0.66 m is a wall that the robot comes to: 33 mm of it show over the floor.",
+    "moments": [
+      {
+        "what": "tilted forward",
+        "measured": {
+          "lf_hip": 0.059, "lf_upper": 1.096, "lf_lower": -0.827, "lm_hip": -0.097, "lm_upper": 0.782, "lm_lower": -0.678,
+          "lr_hip": -0.215, "lr_upper": 0.463, "lr_lower": -0.478, "rf_hip": -0.068, "rf_upper": 1.098, "rf_lower": -0.831,
+          "rm_hip": 0.086, "rm_upper": 0.778, "rm_lower": -0.68, "rr_hip": 0.218, "rr_upper": 0.464, "rr_lower": -0.488
+        },
+        "ordered": {
+          "lf_hip": 0.061, "lf_upper": 1.092, "lf_lower": -0.838, "lm_hip": -0.101, "lm_upper": 0.772, "lm_lower": -0.68,
+          "lr_hip": -0.224, "lr_upper": 0.446, "lr_lower": -0.477, "rf_hip": -0.061, "rf_upper": 1.092, "rf_lower": -0.838,
+          "rm_hip": 0.101, "rm_upper": 0.772, "rm_lower": -0.68, "rr_hip": 0.224, "rr_upper": 0.446, "rr_lower": -0.477
+        },
+        "floor": [[0.909, 1.418], [0.61, 1.062], [0.311, 0.912], [0.012, 0.87], [-0.025, 0.869], [-0.287, 0.906], [-0.586, 1.048]],
+        "things": [[0, 0.66], [1.694, 2.497], [1.52, 1.597], [-1.508, 1.477], [-1.682, 1.494]]
+      },
+      {
+        "what": "tilted left",
+        "measured": {
+          "lf_hip": 0.176, "lf_upper": 1.054, "lf_lower": -0.781, "lm_hip": -0.001, "lm_upper": 1.147, "lm_lower": -0.825,
+          "lr_hip": -0.173, "lr_upper": 1.062, "lr_lower": -0.796, "rf_hip": -0.06, "rf_upper": 0.486, "rf_lower": -0.529,
+          "rm_hip": -0.015, "rm_upper": 0.397, "rm_lower": -0.483, "rr_hip": 0.051, "rr_upper": 0.501, "rr_lower": -0.542
+        },
+        "ordered": {
+          "lf_hip": 0.176, "lf_upper": 1.048, "lf_lower": -0.794, "lm_hip": -0.0, "lm_upper": 1.137, "lm_lower": -0.83,
+          "lr_hip": -0.176, "lr_upper": 1.048, "lr_lower": -0.794, "rf_hip": -0.05, "rf_upper": 0.481, "rf_lower": -0.534,
+          "rm_hip": -0.0, "rm_upper": 0.384, "rm_lower": -0.473, "rr_hip": 0.05, "rr_upper": 0.481, "rr_lower": -0.534
+        },
+        "floor": [[1.919, 1.003], [1.782, 0.973], [1.645, 0.954], [1.545, 0.944], [1.508, 0.963], [0.909, 1.223], [0.772, 1.377]],
+        "things": [[-0.287, 1.847], [-0.947, 1.868], [-1.333, 1.544], [-1.719, 1.511]]
+      },
+      {
+        "what": "on the way from one tilt to another",
+        "measured": {
+          "lf_hip": 0.134, "lf_upper": 0.954, "lf_lower": -0.752, "lm_hip": -0.026, "lm_upper": 0.912, "lm_lower": -0.729,
+          "lr_hip": -0.169, "lr_upper": 0.915, "lr_lower": -0.734, "rf_hip": -0.089, "rf_upper": 0.679, "rf_lower": -0.63,
+          "rm_hip": 0.027, "rm_upper": 0.678, "rm_lower": -0.634, "rr_hip": 0.147, "rr_upper": 0.568, "rr_lower": -0.593
+        },
+        "ordered": {
+          "lf_hip": 0.085, "lf_upper": 0.98, "lf_lower": -0.788, "lm_hip": -0.062, "lm_upper": 0.786, "lm_lower": -0.688,
+          "lr_hip": -0.186, "lr_upper": 0.579, "lr_lower": -0.566, "rf_hip": -0.079, "rf_upper": 0.949, "rf_lower": -0.776,
+          "rm_hip": 0.063, "rm_upper": 0.743, "rm_lower": -0.668, "rr_hip": 0.178, "rr_upper": 0.546, "rr_lower": -0.548
+        },
+        "floor": [[0.949, 2.011], [0.9, 1.997], [0.85, 1.995], [0.8, 1.986], [0.75, 1.993], [0.7, 2.0], [0.426, 1.682]],
+        "things": [[-1.418, 1.502], [-1.642, 1.486]]
+      },
+      {
+        "what": "in mid-walk, level",
+        "measured": {
+          "lf_hip": 0.122, "lf_upper": 0.757, "lf_lower": -0.651, "lm_hip": 0.142, "lm_upper": 0.769, "lm_lower": -0.678,
+          "lr_hip": -0.341, "lr_upper": 0.79, "lr_lower": -0.872, "rf_hip": -0.37, "rf_upper": 0.775, "rf_lower": -0.776,
+          "rm_hip": 0.124, "rm_upper": 0.783, "rm_lower": -0.701, "rr_hip": 0.097, "rr_upper": 0.74, "rr_lower": -0.572
+        },
+        "ordered": {
+          "lf_hip": 0.218, "lf_upper": 0.763, "lf_lower": -0.692, "lm_hip": 0.061, "lm_upper": 1.019, "lm_lower": -0.856,
+          "lr_hip": -0.241, "lr_upper": 0.768, "lr_lower": -0.715, "rf_hip": -0.196, "rf_upper": 1.091, "rf_lower": -0.897,
+          "rm_hip": 0.013, "rm_upper": 0.76, "rm_lower": -0.677, "rr_hip": 0.1, "rr_upper": 0.868, "rr_lower": -0.671
+        },
+        "floor": [],
+        "things": [[1.736, 1.623], [0.689, 1.397], [-0.669, 2.365], [-1.055, 1.695]]
+      }
+    ]
   }
 }
