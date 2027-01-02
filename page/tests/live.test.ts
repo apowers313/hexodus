@@ -363,6 +363,22 @@ describe('stop', () => {
     expect(line.robot.status).toBe('stopped');
     expect(line.live.view).toMatchObject({ clearing: '', inControl: false, panel: true }); // with the reason
   });
+  it('lets the robot lie down with a press that comes while it takes hold again', async () => {
+    line.robot.standNow();
+    line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
+    await pass(300);
+    line.delay = 150;
+    void line.live.clearStop(false);
+    while (line.live.view.note?.text !== 'Stop cleared') await pass(10);
+    const last = () => line.sent.filter(({ t }) => t === 'arm' || t === 'lie_down').at(-1)?.t;
+    const lying = line.live.lieDown();
+    await pass(50);
+    expect(last()).toBe('arm'); // until that is answered the robot refuses everything else
+    await pass(1000);
+    expect((await lying).ok).toBe(true);
+    expect(last()).toBe('lie_down');
+    expect(line.robot.status).toBe('lying_down');
+  });
   it('wins over clearing, and nothing says otherwise in between', async () => {
     line.robot.standNow();
     line.robot.latch({ kind: 'page', name: 'Desk' }, 'page_stop');
