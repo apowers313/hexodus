@@ -150,7 +150,7 @@ def test_description_and_transforms(bridge: Launched, robot: SimulatedRobot, pro
     assert "gripper_tip" in description[-1].data
     for link in ("lidar_link", "camera_color", "gripper_tip", "gripper_right_link", "lf_foot"):
         wait_until(lambda link=link: buffer.can_transform("odom", link, Time()))
-    listener.unregister()
+    program.forget(listener.unregister)
 
 
 def test_sensors_are_asked_only_while_somebody_listens(
