@@ -73,7 +73,7 @@ def test_the_typed_button_stops_the_robot() -> None:
 def test_the_assistants_key_opens_the_robot() -> None:
     with Simulation(physics=False) as robot, AssistantRobot(robot.address, robot.assistant_key) as assistant:
         assert assistant.state().status == "watching"
-        with pytest.raises(Refused, match="may not do that"):
+        with pytest.raises(Refused, match="Not allowed for this client"):
             assistant.control("no assistant takes it")
 
 

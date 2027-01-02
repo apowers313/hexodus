@@ -2,6 +2,7 @@
 
 import asyncio
 import inspect
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
 
@@ -184,7 +185,8 @@ async def test_used_without_its_block(real: SimulatedRobot) -> None:
 
 async def test_a_loop_that_only_asks_for_the_state_gets_new_ones(robot: aio.Robot) -> None:
     first = (await robot.state()).round
-    for _ in range(1_000_000):
+    for _ in range(100):
+        time.sleep(0.05)  # noqa: ASYNC251  what it computes, without await
         if (await robot.state()).round > first + 2:
             return
     pytest.fail("always the same state")

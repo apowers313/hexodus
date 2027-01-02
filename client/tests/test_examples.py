@@ -30,8 +30,10 @@ Run = Callable[..., Ran]
 
 
 def _runner(tmp_path: Path) -> Run:
-    def start(name: str, *arguments: str, when: Callable[[], object] | None = None, then: object = None) -> Ran:
-        """when, then: once the first is true, the second is done: a signal for the program, or something to call."""
+    def start(
+        name: str, *arguments: str, when: Callable[[], object] = lambda: True, then: Callable[[], object] = str
+    ) -> Ran:
+        """when, then: once the first is true, the second is done."""
         command = [sys.executable, "-W", "error", str(EXAMPLES / name), *arguments]
         program = subprocess.Popen(command, cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
@@ -128,7 +130,7 @@ def test_color_and_depth(run: Run) -> None:
 
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
-@pytest.mark.usefixtures("served")
+@pytest.mark.usefixtures("real")
 def test_own_gpu_code(tmp_path: Path) -> None:
     """With C in place of CUDA: the way of the picture into the library is the same."""
     source, library = tmp_path / "mine.c", tmp_path / "libmine.so"

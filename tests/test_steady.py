@@ -41,6 +41,7 @@ EXCEPTIONS = {
     "client/tests/test_aio.py::test_a_canceled_walk_comes_to_rest_first_and_keeps_control": PROMISE,
     "client/tests/test_aio.py::test_sensors": PROMISE,
     "client/tests/test_aio.py::test_a_canceled_wait_for_a_sensor_ends_at_once_and_its_connection_later.read": PROMISE,
+    "client/tests/test_aio.py::test_a_loop_that_only_asks_for_the_state_gets_new_ones": SLOW,
     "client/tests/test_remote.py::test_closing_that_is_interrupted_leaves_no_socket_open": SLOW,
     "client/tests/test_robot.py::test_the_clock_of_a_robot_elsewhere": "waits until two clocks agree",
     "client/tests/test_robot.py::test_why_the_robot_hung_up_though_a_command_finds_the_closed_line_first": SLOW,
