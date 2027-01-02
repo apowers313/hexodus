@@ -84,6 +84,27 @@ async def test_a_video_goes_on_without_the_client_that_began_it(robot: Robot) ->
 
 
 @pytest.mark.usefixtures("recorder")
+async def test_everything_is_recorded_and_only_who_signed_in_gets_it(robot: Robot) -> None:
+    assistant, page = robot.client(ASSISTANT), await robot.page()
+    begun = http.RecordingState.model_validate_json((await assistant.post("recording", json={"seconds": 60})).content)
+    assert begun.recording
+    assert begun.recording.longest == 60
+    name = begun.recording.name
+    assert (await page.post("recording")).json()["error"]["code"] == "busy"
+    assert (await page.delete(f"media/{name}")).json()["error"]["code"] == "busy"
+    assert http.RecordingState.model_validate_json((await page.get("recording")).content).recording
+    ended = http.RecordingState.model_validate_json((await page.post("recording/end")).content)
+    assert ended == http.RecordingState(last=http.VideoEnd(name=name, why="asked"))
+    whole = await page.get(f"media/{name}")
+    assert whole.content.startswith(b"\x89MCAP0")
+    assert whole.headers["cache-control"] == "no-store"
+    for nobody in (robot.client(), assistant):
+        assert (await nobody.get(f"media/{name}")).status_code in (401, 403)
+    assert (await robot.client().post("recording")).status_code == 401
+    assert (await page.get(f"media/{name}/cover")).status_code == 404
+
+
+@pytest.mark.usefixtures("recorder")
 async def test_no_way_leads_out_of_the_folder(robot: Robot) -> None:
     (paths.media_dir().parent / "00000001-20261230T141022Z.mcap").write_bytes(b"secret")
     (paths.media_dir() / "page.html").write_bytes(b"secret")
@@ -108,3 +129,9 @@ async def test_without_the_recorder_it_says_so(robot: Robot) -> None:
     page = await robot.page()
     assert (await page.get("media")).json()["error"]["code"] == "recorder_missing"
     assert (await page.post("video", json={"seconds": 0})).status_code == 400
+
+
+async def test_a_robot_is_no_recording_that_is_played(robot: Robot) -> None:
+    page = await robot.page()
+    assert (await page.get("replay")).json()["error"]["code"] == "not_found"
+    assert (await page.post("replay", json={"paused": True})).status_code == 404

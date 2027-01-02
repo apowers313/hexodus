@@ -85,7 +85,7 @@ class Store:
         """Repairs what a power cut left behind. One bad file does not keep the others from it."""
         try:
             self._faults.mkdir(parents=True, exist_ok=True)
-            for left in self._folder.rglob("*.part"):
+            for left in (*self._folder.glob("*.part"), *self._faults.glob("*/*.part")):
                 left.unlink()
             for folder in self._faults.iterdir():  # cut off before its first file: it would take the place of a fault
                 if FAULT.fullmatch(folder.name) and not any(folder.iterdir()):
@@ -144,7 +144,7 @@ class Store:
         files, seconds = list[Path](), 0.0
         for path in reversed(self._ring()):
             files.append(path)
-            seconds += _seconds(path)
+            seconds += length(path) or 0.0
             if seconds >= FAULT_SECONDS:
                 break
         # Named after its own place in the order, for a fault may come while no file is open.
@@ -223,7 +223,8 @@ class Store:
 
     def _total(self) -> int:
         sizes = dict[int, int]()
-        for path in self._folder.rglob("*.mcap"):
+        # not those in media/, which somebody has asked for
+        for path in (*self._ring(), *self._faults.glob("*/*.mcap")):
             with contextlib.suppress(FileNotFoundError):  # called from another thread too, while old ones go
                 about = path.stat()
                 sizes[about.st_ino] = about.st_size
@@ -294,14 +295,14 @@ def _summary(path: Path) -> Summary | None:
             return None
 
 
-def _seconds(path: Path) -> float:
-    """From the first message to the last. The file being written has no statistics yet and counts as nothing."""
+def length(path: Path) -> float | None:
+    """Seconds from the first message to the last. None for a file without its end, as the one being written."""
     try:
         summary = _summary(path)
     except OSError:
-        return 0.0
+        return None
     if summary is None or summary.statistics is None:
-        return 0.0
+        return None
     return (summary.statistics.message_end_time - summary.statistics.message_start_time) / 1e9
 
 

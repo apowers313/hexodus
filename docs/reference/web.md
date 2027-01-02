@@ -29,14 +29,19 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/display` | Shows a text on the robot's small display for some seconds, in place of its name and address. | page or application key |
 | `POST /api/v1/stop` | Stop. Answered when the stop is latched, which is before the robot is at rest. | page or application key |
 | `GET /api/v1/sensors/{name}/{kind}` | The newest item of a sensor. Left out, `as` is jpeg for color, table for computed kinds, else raw. | page or application key |
-| `GET /api/v1/media` | The pictures and videos on the robot, newest first. | page or application key |
+| `GET /api/v1/media` | The pictures, videos and recordings on the robot, newest first. | page or application key |
 | `POST /api/v1/media/picture` | Takes a picture with the robot's camera and keeps it on the robot. | page or application key |
 | `GET /api/v1/video` | Whether a video is being recorded, for how long, and why the last one ended. | page or application key |
 | `POST /api/v1/video` | Begins a video. It goes on without this client, until its time is up or its end is asked for. | page or application key |
 | `POST /api/v1/video/end` | Ends the video. Answered when its file is finished; without a video nothing changes. | page or application key |
-| `GET /api/v1/media/{name}` | One picture or video. A part of it with the header Range. | page or application key |
+| `GET /api/v1/recording` | Whether everything is being recorded, for how long, and why the last recording ended. | page or application key |
+| `POST /api/v1/recording` | Begins one file with color pictures, depth, lidar, motion sensor, servos, orders and events. It goes on without this client, until its time is up or its end is asked for. | page or application key |
+| `POST /api/v1/recording/end` | Ends the recording. Answered when its file is finished; without a recording nothing changes. | page or application key |
+| `GET /api/v1/media/{name}` | One picture, video or recording. A part of it with the header Range. | page or application key |
 | `DELETE /api/v1/media/{name}` | Deletes it from the robot. It cannot be brought back. | page |
 | `GET /api/v1/media/{name}/cover` | A picture to show in a list: the picture itself, or the first one of a video. | page or application key |
+| `GET /api/v1/replay` | Where a recording is that is played in place of a robot. A robot itself answers `not_found`. | page or application key |
+| `POST /api/v1/replay` | Pauses the recording that is played, lets it go on, or sends it to another place. | page or application key |
 | `GET /api/v1/settings` | The settings in use with their origin, and the mistakes for which a file was refused. | page |
 | `POST /api/v1/settings/battery-warning` | Below which charge the robot warns. It counts from the next start of the programs, and rules nothing else. | page |
 | `POST /api/v1/settings/lie-down-after` | How long the robot stands with nobody in control before it lies down by itself. It counts at once. | page |

@@ -27,6 +27,7 @@ ALLOWED: dict[str, set[str]] = {
     "mcp": BASE,
     "lidar": BASE,
     "recorder": BASE,
+    "replay": BASE | {"recorder", "web"},  # the web program before a recording
     "sim": BASE | {"motion", "selfcheck", "web", "lidar", "recorder", "mcp"},  # starts the whole robot
 }
 # Libraries with one home.
@@ -97,6 +98,7 @@ OPENS = {
     "src/rospider_os/motion/__main__.py": "safety program: it must not wait for an event loop",
     "src/rospider_os/sim/run.py": "safety program: the judge of the simulator, which is no client to be protected",
     "src/rospider_os/recorder/media.py": "its own",
+    "src/rospider_os/replay/player.py": "its own, in place of the safety program",
     "src/rospider_os/sim/camera.py": "its own",
     "src/rospider_os/sim/pictures.py": "simulator",
     "src/rospider_os/transport/notify.py": "systemd",

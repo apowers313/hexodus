@@ -37,13 +37,23 @@ class Party:
 
 @dataclass(frozen=True)
 class Media:
-    """A picture or video kept on the robot."""
+    """A picture, video or recording kept on the robot."""
 
     name: str
-    kind: str  # picture, video
+    kind: str  # picture, video, recording
     bytes: int
     time: str | None  # when it was begun, UTC. None: the robot's clock was not set
-    seconds: float | None  # length of a finished video
+    seconds: float | None  # length of a finished video or recording
+
+
+@dataclass(frozen=True)
+class Replay:
+    """Where the recording is that is played in place of a robot."""
+
+    at: float  # seconds since its beginning
+    length: float
+    paused: bool
+    time: str  # the time of day that is played, UTC
 
 
 @dataclass(frozen=True)

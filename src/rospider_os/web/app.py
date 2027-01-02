@@ -8,7 +8,7 @@ import os
 import platform
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal, Protocol, cast
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Query, Request, Response, Security, WebSocket
@@ -30,7 +30,17 @@ from hexodus.wire.messages.sensors import Form
 from hexodus.wire.sensors import Answer
 from rospider_os import __version__, paths, robotfile, settings
 from rospider_os.messages import http as bodies
-from rospider_os.messages.media import AskVideo, DeleteMedia, EndVideo, ListMedia, RecordVideo, TakePicture
+from rospider_os.messages.media import (
+    AskRecording,
+    AskVideo,
+    DeleteMedia,
+    EndRecording,
+    EndVideo,
+    ListMedia,
+    RecordEverything,
+    RecordVideo,
+    TakePicture,
+)
 from rospider_os.messages.network import NetworkTold
 from rospider_os.messages.update import SetupResult, UpdateResult, UpdateStatus
 from rospider_os.meters import Reader as MeterReader
@@ -61,10 +71,18 @@ OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those 
 log = logging.getLogger(__name__)
 
 
+class Replay(Protocol):
+    """A recording that is played in place of a robot (python -m rospider_os.replay)."""
+
+    def state(self) -> bodies.ReplayState: ...
+    def set(self, wanted: bodies.SetReplay) -> bodies.ReplayState: ...
+
+
 class Web:
     """Everything the program holds while it runs. Settings are read once, at the start."""
 
-    def __init__(self, joined: Joined, setup: SetupResult | None = None) -> None:
+    def __init__(self, joined: Joined, setup: SetupResult | None = None, replay: Replay | None = None) -> None:
+        self.replay = replay
         own = paths.var_dir() / "web"
         own.mkdir(parents=True, exist_ok=True)
         self.secrets = paths.etc_dir() / "secrets/web"
@@ -308,6 +326,13 @@ def _address(request: Request) -> str:
 # ---------------------------------------------------------------- the addresses
 
 
+def _only_looked_at(connection: HTTPConnection) -> None:
+    """Of a recording nothing is changed, taken, stored or stopped: who tries is told that it is no robot."""
+    allowed = {f"{API}/{name}" for name in ("login", "logout", "replay")}
+    if connection.scope.get("method", "GET") not in ("GET", "HEAD") and connection.url.path not in allowed:
+        raise Refused("replay")
+
+
 def create_app(web: Web) -> FastAPI:
     app = FastAPI(
         title="Hexodus",
@@ -317,6 +342,8 @@ def create_app(web: Web) -> FastAPI:
         responses={"default": {"model": bodies.ErrorBody, "description": "Refused"}},
     )
     app.state.web = web
+    if web.replay:
+        app.router.dependencies.append(Depends(_only_looked_at))
     app.add_middleware(_Headers)
     app.add_exception_handler(Refusal, _refused)
     app.add_exception_handler(RequestValidationError, _wrong_address)
@@ -325,6 +352,7 @@ def create_app(web: Web) -> FastAPI:
     _access_routes(app, web)
     _robot_routes(app, web)
     _media_routes(app)
+    _replay_routes(app, web)
     _care_routes(app, web)
     _sockets(app, web)
     _page_files(app, web)
@@ -545,11 +573,13 @@ def _robot_routes(app: FastAPI, web: Web) -> None:
     @app.get(f"{API}/computer", response_model=bodies.ComputerInfo)
     async def get_computer(_: PageOrProgram) -> Response:
         """The computer in the robot."""
+        _not_recorded(web)
         return _json(await asyncio.to_thread(web.computer.info))
 
     @app.get(f"{API}/meters", response_model=bodies.Meters)
     async def get_meters(_: Reader) -> Response:
         """How computer, sensors and programs are doing, for finding a fault. Measured only when asked."""
+        _not_recorded(web)
         names = [sensor.name for sensor in web.robot.sensor]
         return _json(await meters.read(web.meters, web.seen, web.shared, names))
 
@@ -608,7 +638,7 @@ def _media_routes(app: FastAPI) -> None:
 
     @app.get(f"{API}/media", response_model=bodies.MediaList)
     async def get_media(_: PageOrProgram) -> Response:
-        """The pictures and videos on the robot, newest first."""
+        """The pictures, videos and recordings on the robot, newest first."""
         return _json(await ask_recorder(ListMedia(t="list"), "list"))
 
     @app.post(f"{API}/media/picture", response_model=bodies.MediaFile)
@@ -633,13 +663,38 @@ def _media_routes(app: FastAPI) -> None:
         """Ends the video. Answered when its file is finished; without a video nothing changes."""
         return _json(await ask_recorder(EndVideo(t="end_video"), "video"))
 
+    @app.get(f"{API}/recording", response_model=bodies.RecordingState)
+    async def get_recording(_: Reader) -> Response:
+        """Whether everything is being recorded, for how long, and why the last recording ended."""
+        return _json(await ask_recorder(AskRecording(t="recording_state"), "recording"))
+
+    @app.post(
+        f"{API}/recording",
+        response_model=bodies.RecordingState,
+        openapi_extra=_takes(bodies.NewRecording, required=False),
+    )
+    async def record_everything(_: Reader, request: Request) -> Response:
+        """Begins one file with color pictures, depth, lidar, motion sensor, servos, orders and events. It goes on
+        without this client, until its time is up or its end is asked for."""
+        data = await _read(request)
+        seconds = _parse(data, bodies.NewRecording).seconds if data else None
+        return _json(await ask_recorder(RecordEverything(t="recording", seconds=seconds), "recording"))
+
+    @app.post(f"{API}/recording/end", response_model=bodies.RecordingState)
+    async def end_recording(_: Reader) -> Response:
+        """Ends the recording. Answered when its file is finished; without a recording nothing changes."""
+        return _json(await ask_recorder(EndRecording(t="end_recording"), "recording"))
+
     @app.get(
         f"{API}/media/{{name}}",
         response_class=Response,
-        responses={200: {"content": {"image/jpeg": {}, "video/webm": {}}}, 206: {"description": "A part"}},
+        responses={
+            200: {"content": {"image/jpeg": {}, "video/webm": {}, "application/octet-stream": {}}},
+            206: {"description": "A part"},
+        },
     )
     async def get_media_file(_: PageOrProgram, name: MediaName) -> Response:
-        """One picture or video. A part of it with the header Range."""
+        """One picture, video or recording. A part of it with the header Range."""
         return await media_file(name)
 
     @app.get(
@@ -655,6 +710,29 @@ def _media_routes(app: FastAPI) -> None:
     async def delete_media(_: Page, name: MediaName) -> None:
         """Deletes it from the robot. It cannot be brought back."""
         await ask_recorder(DeleteMedia(t="delete", name=name))
+
+
+def _not_recorded(web: Web) -> None:
+    """What this computer measures of itself says nothing of the robot that was recorded."""
+    if web.replay:
+        raise Refused("replay", "What the robot's computer did is not in the recording.")
+
+
+def _replay_routes(app: FastAPI, web: Web) -> None:
+    def played() -> Replay:
+        if web.replay is None:
+            raise Refused("not_found", "This is the robot and not a recording.")
+        return web.replay
+
+    @app.get(f"{API}/replay", response_model=bodies.ReplayState)
+    async def get_replay(_: Reader) -> Response:
+        """Where a recording is that is played in place of a robot. A robot itself answers `not_found`."""
+        return _json(played().state())
+
+    @app.post(f"{API}/replay", response_model=bodies.ReplayState, openapi_extra=_takes(bodies.SetReplay))
+    async def set_replay(_: Reader, request: Request) -> Response:
+        """Pauses the recording that is played, lets it go on, or sends it to another place."""
+        return _json(played().set(await _body(request, bodies.SetReplay)))
 
 
 def _care_routes(app: FastAPI, web: Web) -> None:
@@ -951,6 +1029,8 @@ def _openapi(app: FastAPI) -> dict[str, Any]:
         bodies.Calibration,
         bodies.DisplayText,
         bodies.NewVideo,
+        bodies.NewRecording,
+        bodies.SetReplay,
         bodies.SetBatteryWarning,
         bodies.SetLieDownAfter,
         bodies.SetChime,
