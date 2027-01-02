@@ -398,7 +398,7 @@ export class Take {
     this.show();
   }
   private stop(jaws = true) {
-    if (this.walks) this.controls.letGo(this.walks, BY_TAKE, false);
+    if (this.walks) this.controls.quit(BY_TAKE);
     this.walks = '';
     this.letGo();
     if (jaws && (this.step === 'close' || this.step === 'open')) this.jawsTo(this.jaws());

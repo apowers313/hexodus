@@ -216,6 +216,30 @@ describe('taking from the floor', () => {
     expect(await holds()).toBe('Holding');
     expect(block?.taken).toBe(true);
   });
+  const walking = async () => {
+    await looks();
+    take.markAt([0.6, 0, 0]);
+    expect(c.press('take-hold', 'finger')).toBe(true);
+    expect(await until(() => line.live.view.motion?.way !== undefined)).toBe(true);
+  };
+  it.each<[string, () => unknown]>([
+    ['the button coming up', () => c.letGo('take-hold', 'finger')],
+    ['a second finger', () => take.second('another')],
+    ['a picture that stands still', () => c.see(false, true)],
+  ])('ends its walk at once with %s: no wish to walk is sent after that', async (_, ends) => {
+    await walking();
+    line.sent = [];
+    ends();
+    await pass(1000);
+    expect(line.sent.filter((m) => m.t === 'wish' && m.velocity?.some(Boolean))).toEqual([]);
+  });
+  it('walks slowly to the mark, whatever speed is chosen for the keys', async () => {
+    c.choose({ speed: 'Fast' });
+    await walking();
+    await pass(1000);
+    expect(line.live.view.motion?.way?.[0]).toBeCloseTo((line.robot.info.max_speed?.[0] ?? 0) / 2, 3);
+    take.release('finger');
+  });
   // twenty places before the robot, five of them so far to a side or ahead that the arm alone does not get there
   const PLACES: [number, number][] = [
     [0.16, 0], [0.18, 0.02], [0.2, -0.03], [0.22, 0.04], [0.24, -0.05], [0.26, 0.05], [0.27, -0.02], [0.17, -0.01], [0.19, 0.01], [0.21, 0],

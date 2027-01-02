@@ -132,7 +132,7 @@ the stand over a board at the height of the floor, then standing on the floor, w
 - Whether "Holding" is true with a pen, a block and something soft, and whether "Nothing taken" is said with nothing.
 - How far hand and legs still go after the button is let go, and after the Wi-Fi is switched off.
 - The four joysticks pushed to the rim: full speed of the legs and of the hand, with the gentle start, on the floor the robot will walk on. Before, a joystick began at half of it.
-  A small joystick at its ring turns its one servo by 60 degrees a second (`TURN` in `page/src/ui/controls.ts`). With the arm stretched out that is about 0.3 m/s at the hand, against 0.12 m/s where the hand is led: look whether the robot shakes, and whether that is too fast near people.
+  A small joystick at its ring turns its one servo so that the hand goes 0.12 m/s, as where it is led, and by 60 degrees a second at most (`HAND` and `TURN` in `page/src/ui/controls.ts`): look whether the robot shakes.
 
 If a movement stutters, the commit "One implementation of connection and movements, for programs that wait and for those with an event loop" can be taken back alone.
 

@@ -799,7 +799,9 @@ While a small joystick is pushed straight to one side its name says what it does
   the middle, the full speed at the rim and beyond it (`curve` in `page/src/ui/stick.tsx`). The chosen speed has no say in it; every walk still begins slowly.
   An amber band round the ring fills from the top with how fast it goes: half at most backward and with the hand near the floor, and empty at an end.
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
-- Led down, the hand keeps its direction until the floor stops it. The arm turns aside no faster than the hand moves out and in.
+- Led down, the hand keeps its direction until the floor stops it. Turned by one servo, the arm moves the hand no faster than it is led: 0.12 m/s at the rim of a small joystick,
+  so the farther the hand is from that servo the slower it turns, and never by more than 60 degrees a second.
+- When the video pauses, a pushed small joystick ends, as walking does. Pushed anew meanwhile it gives one small step. The buttons of the arm work on.
 - A finger stays with the joystick it began in, wherever it slides. Four fingers move four joysticks at once.
 - Where four do not fit, as on a phone held sideways under a line of warning, the small pair gives way; the group "Arm"
   has all its buttons at every size. While a joystick is held nothing is laid out anew.
