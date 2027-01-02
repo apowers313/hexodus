@@ -79,26 +79,55 @@ test.describe('with WebGL', () => {
     await expect.poll(() => picture(page)).not.toBe(before);
   }); // prettier-ignore
 
-  test('on Home no wheel, drag or second finger changes its view', async ({ page, open, browserName }) => {
-    await open('/', 'lying');
+  test('on Home a drag turns it, and the view goes back by itself after 10 s or at once after a double press', async ({ page, open, server }) => {
+    await open('/', 'standing', { controls: 'joysticks' });
+    await keepStanding(page);
     const first = await picture(page);
     const box = await canvas(page).boundingBox();
     if (!box) throw new Error('no picture');
     const [x, y] = [box.x + box.width / 2, box.y + box.height - 20];
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, 300);
-    await page.mouse.down();
-    await page.mouse.move(x + 60, y - 30, { steps: 5 });
-    await page.mouse.up();
-    if (browserName === 'chromium') {
-      const fingers = await glass(page);
-      await fingers.down(0, [x - 20, y]);
-      await fingers.down(1, [x + 20, y]);
-      await fingers.move(1, [x + 90, y]);
-      await fingers.lift(1);
-      await fingers.lift(0);
-    }
     expect(await picture(page)).toBe(first);
+    const turn = async () => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y - 30, { steps: 5 });
+    };
+    await turn();
+    await pass(15_000); // held: it stays
+    const aside = await picture(page);
+    expect(aside).not.toBe(first);
+    await page.mouse.up();
+    await pass(8000);
+    expect(await picture(page)).toBe(aside);
+    await pass(3000);
+    expect(await picture(page)).toBe(first);
+    await turn();
+    await page.mouse.up();
+    expect(await picture(page)).not.toBe(first);
+    await page.mouse.dblclick(x, y);
+    await pass(1000);
+    expect(await picture(page)).toBe(first);
+    expect(server.robot.status).toBe('ready'); // and the robot itself has not moved
+    expect(server.robot.stand).toMatchObject({ x: 0, y: 0 });
+  }); // prettier-ignore
+  test('on Home one finger turns it, and a second one enlarges nothing', async ({ page, open, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium lets a test use two fingers');
+    await open('/', 'lying');
+    const first = await picture(page);
+    const box = await canvas(page).boundingBox();
+    if (!box) throw new Error('no picture');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height - 20];
+    const fingers = await glass(page);
+    await fingers.down(0, [x - 20, y]);
+    await fingers.down(1, [x + 20, y]);
+    await fingers.move(1, [x + 90, y]);
+    expect(await picture(page)).toBe(first);
+    await fingers.lift(1);
+    await fingers.move(0, [x - 80, y]);
+    await fingers.lift(0);
+    expect(await picture(page)).not.toBe(first);
   });
   test('on Home it fits the robot again after the arm has reached out of it', async ({ page, open, server }) => {
     const { robot } = server;

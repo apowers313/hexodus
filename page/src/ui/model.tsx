@@ -151,7 +151,7 @@ function useServos({ shape, chosen, hand, press, small, old, ground, fail }: Com
   return { host, robot, model, there, why: no.hand === hand ? no.why : '' };
 } // prettier-ignore
 
-/** In the Robot panel: only its handle takes a touch, and why the hand goes no farther lies over its upper edge. */
+/** In the Robot panel: a drag turns it for a while, its handle leads the hand, and why the hand goes no farther lies over its upper edge. */
 export function PanelModel({ shape, leads, old, fail }: PanelModelProps) {
   const [controls, { limit, dragging }] = useControls();
   const hand = leads && controls.hand ? controls.blocked('arm-drag') : undefined;
