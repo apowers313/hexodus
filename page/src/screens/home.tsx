@@ -20,6 +20,7 @@ import {
   useControls,
   WalkGroup,
 } from '../ui/groups.tsx';
+import { useInstall } from '../ui/install.ts';
 import { DRIVING, kept } from '../ui/look.ts';
 import { LidarMap, useNear } from '../ui/map.tsx';
 import { PanelModelBox } from '../ui/model-box.tsx';
@@ -29,7 +30,6 @@ import { Posture } from '../ui/posture.tsx';
 import { Stick } from '../ui/stick.tsx';
 import { ToolSign } from '../ui/signs.tsx';
 import { Recorders, useRecorders, VideoLength } from '../ui/video.tsx';
-import { InstallLine } from './settings/install.tsx';
 import './home.css';
 
 type Shows = (typeof DRIVING.controls)[number];
@@ -64,6 +64,7 @@ function useDeck() {
 function More({ keys, show, few }: { keys: boolean; show: (next: Shows) => void; few: boolean }) {
   const { info, pop } = useApp();
   const recorders = useRecorders();
+  const install = useInstall();
   const camera = cameraOf(info) !== undefined;
   const walks = info.actions.includes('walk');
   // an iPhone has no full screen, and on an iPad a swipe down ends it, which is how the arm is moved
@@ -104,7 +105,7 @@ function More({ keys, show, few }: { keys: boolean; show: (next: Shows) => void;
           <span>Keyboard shortcuts</span>
           <i className="chev" />
         </button>
-        <InstallLine />
+        {install && line('Install app', install)}
         {full && line(document.fullscreenElement ? 'Leave full screen' : 'Full screen', whole)}
       </div>
     </div>
@@ -289,7 +290,7 @@ export function Home() {
           <div className="rows">
             <div className="foot" ref={foot}>{!tray && <NextStep />}</div>
             <div className="tools">
-              {info.actions.includes('stand') && <Posture />}
+              {info.actions.includes('stand') && <Posture look="tool" />}
               {walks && <SpeedButton />}
               {camera && !few && <Recorders />}
               {body && opener('body', 'Body')}
