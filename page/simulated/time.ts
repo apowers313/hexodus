@@ -1,14 +1,17 @@
 // One time for the browser and the simulated robot. The page judges the connection, and the robot the orders, by how long the
 // other was silent. On a busy computer each of them is late in its own way, and both would rightly end a movement. So the
-// time goes on in small steps, for both, and only when what the robot said has arrived.
+// time goes on in small steps, for both, and only when all that one has said to the other has arrived.
 import { connect, type Socket } from 'node:net';
 import type { Page } from '@playwright/test';
 
 const STEP = 50; // milliseconds
-const BEHIND = 10; // rounds that the page may be behind the robot: a third of a second, and it is told three times as often
 
-/** What `enter` in hands.ts notes in the page. */
-export type Noted = Window & { round?: number; line?: WebSocket; notes: string[] };
+/** What `enter` in hands.ts notes in the page. `line`: how many messages it has sent and got on its line to the robot. */
+export type Noted = Window & {
+  round?: number;
+  line?: { name: string; socket: WebSocket; sent: number; got: number };
+  notes: string[];
+};
 
 export class Time {
   private readonly pages = new Set<Page>();
@@ -18,9 +21,9 @@ export class Time {
   private leave: () => void = () => undefined;
   private readonly socket: Socket;
   private readonly going: Promise<void>;
-  private readonly round: () => Promise<number>;
-  constructor(hand: string, round: () => Promise<number>) {
-    this.round = round;
+  private readonly address: string;
+  constructor(hand: string, address: string) {
+    this.address = address;
     this.socket = connect(hand, () => this.socket.write('time\n'));
     this.going = this.go();
   }
@@ -63,18 +66,23 @@ export class Time {
     return new Promise((done) => this.socket.once('data', done));
   }
   private async follow(page: Page, missed: number) {
-    const now = await this.round();
     // a page that is just being replaced gives no answer, and waits for nothing
     const { clock } = page.context();
     await (missed ? clock.fastForward(missed) : clock.runFor(STEP)).catch(() => undefined);
-    const behind = () =>
-      page
-        .evaluate(() => {
-          const { round = Infinity, line } = window as unknown as Noted;
-          return line?.readyState === WebSocket.OPEN ? { round, unsent: line.bufferedAmount } : undefined;
-        })
-        .then((it) => it !== undefined && (it.round < now - BEHIND || it.unsent > 0))
-        .catch(() => false);
-    for (let late = true; late && !this.over && !this.alone;) late = await behind();
+    for (let late = true; late && !this.over && !this.alone;) late = await this.isLate(page).catch(() => false);
+  }
+  /** Something is on its way. What has arrived is asked at the robot: a browser may be wrong, see counted.py. */
+  private async isLate(page: Page) {
+    const ours = await page.evaluate(() => {
+      const { line } = window as unknown as Noted;
+      return line?.socket.readyState === WebSocket.OPEN && { name: line.name, sent: line.sent, got: line.got };
+    });
+    if (!ours) return false;
+    const lines = (await (await fetch(`${this.address}/counted`)).json()) as Record<
+      string,
+      { sent: number; got: number }
+    >;
+    const theirs = lines[ours.name]; // none: the robot has just ended it
+    return theirs !== undefined && (theirs.got !== ours.sent || theirs.sent !== ours.got);
   }
 }

@@ -109,6 +109,15 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
   air.close();
 });
 
+test('time goes on when the browser counts wrongly what it has sent', async ({ page }) => {
+  // Firefox does for ever, after a message and a ping of the robot have crossed
+  await page.evaluate(() => {
+    Object.defineProperty(WebSocket.prototype, 'bufferedAmount', { get: () => 50 });
+  });
+  const now = Number(await atRobot('round'));
+  await expect.poll(async () => Number(await atRobot('round'))).toBeGreaterThan(now + 30);
+});
+
 test('Stop wins over clearing the stop before it', async ({ page }) => {
   await goTo(page, 'Home');
   await stand(page);

@@ -33,10 +33,21 @@ export async function enter(page: Page) {
     // the round of the robot that the page was told last, and has looked at
     window.WebSocket = class extends WebSocket {
       constructor(...given: ConstructorParameters<typeof WebSocket>) {
-        super(...given);
-        if (!String(given[0]).endsWith('/live')) return;
-        Object.assign(window, { line: this, round: undefined });
+        const to = new URL(given[0], location.href);
+        const name = crypto.getRandomValues(new Uint32Array(4)).join('-');
+        const isLive = to.pathname.endsWith('/live');
+        if (isLive) to.searchParams.set('line', name);
+        super(to, given[1]);
+        if (!isLive) return;
+        const line = { name, socket: this, sent: 0, got: 0 };
+        Object.assign(window, { line, round: undefined });
+        const send = this.send.bind(this);
+        this.send = (data) => {
+          if (this.readyState === WebSocket.OPEN) line.sent += 1;
+          send(data);
+        };
         this.addEventListener('message', ({ data }) => {
+          line.got += 1;
           const { t, round } = JSON.parse(typeof data === 'string' ? data : '{}') as { t?: string; round?: number };
           if (t === 'state') Object.assign(window, { round });
         });
@@ -90,7 +101,7 @@ export const test = base.extend<{ entered: undefined }>({
       const wrong: string[] = [];
       page.on('pageerror', (error) => wrong.push(error.message));
       await atRobot('home');
-      time = new Time(PAGE_HAND, async () => Number(await atRobot('round')));
+      time = new Time(PAGE_HAND, PAGE_ADDRESS);
       await enter(page);
       await expect(state(page)).toContainText('Motors off');
       await use(undefined);
