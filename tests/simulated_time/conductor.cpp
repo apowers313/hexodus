@@ -159,26 +159,28 @@ class Conductor {
   bool step() {
     if (!all_sleep()) return false;
     Wait* next = nullptr;
+    Nanoseconds moment = kNever;
     for (Wait& wait : shared_.waits) {
       const int number = wait.thread;
-      if (number <= 0) continue;
+      if (number == 0) continue;
       const auto thread = threads_.find(number);
-      if (thread == threads_.end() || thread->second.then == Does::kEnded) {  // killed while it waited
-        wait.until = kNever;
+      if (thread == threads_.end() || thread->second.then == Does::kEnded) {
+        if (::kill(number, 0) == 0) continue;  // it began a moment ago, or is about to go
+        wait.until = kNever;                   // killed while it waited
         wait.thread = 0;
-      } else if (thread->second.then == Does::kSleep && wait.until != kNever &&
-                 (next == nullptr || wait.until < next->until)) {
+      } else if (const Nanoseconds until = wait.until; thread->second.then == Does::kSleep && until < moment) {
         next = &wait;
+        moment = until;
       }
     }
     if (next == nullptr) return false;
     if (beside_real_) {
-      const Nanoseconds late = real_time(CLOCK_MONOTONIC) - ahead_ - next->until;
+      const Nanoseconds late = real_time(CLOCK_MONOTONIC) - ahead_ - moment;
       if (late < 0) return false;
       ahead_ += std::max<Nanoseconds>(0, late - kCaughtUp);
     }
-    if (shared_.now < next->until) shared_.now = next->until.load();
-    next->over = true;
+    if (Nanoseconds still = moment; !next->until.compare_exchange_strong(still, kCome)) return false;
+    if (shared_.now < moment) shared_.now = moment;
     ::syscall(SYS_tgkill, next->process, next->thread.load(), shared_.signal);
     ++steps;
     return true;
@@ -225,7 +227,7 @@ class Conductor {
     }
     if (kernel_still_sends()) return false;
     for (const Wait& wait : shared_.waits)
-      if (wait.thread > 0 && wait.over) {
+      if (wait.until == kCome) {
         const auto thread = threads_.find(wait.thread);
         if (thread != threads_.end() && thread->second.then == Does::kSleep) return false;
       }
@@ -352,6 +354,7 @@ int main(int argc, char** argv) {
   shared->now = real_time(CLOCK_MONOTONIC);
   shared->wall = real_time(CLOCK_REALTIME) - shared->now;
   shared->signal = SIGRTMAX - 5;
+  for (Wait& wait : shared->waits) wait.until = kNever;
 
   const std::string library = fs::read_symlink("/proc/self/exe").parent_path() / "libsimulated_time.so";
   const char* others = std::getenv("LD_PRELOAD");
@@ -397,7 +400,7 @@ int main(int argc, char** argv) {
       continue;
     }
     nap(std::min(1'000'000, 10'000 * (1 + idle++ / 8)));
-    if (real_time(CLOCK_MONOTONIC) - moved > kTell) {
+    if (!shared->idle && real_time(CLOCK_MONOTONIC) - moved > kTell) {
       std::cerr
           << "simulated time: it has stood still for ten minutes, because somebody works, or all wait for ever:\n";
       conductor.tell();
