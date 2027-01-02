@@ -353,19 +353,29 @@ test.describe('a tab that is left behind while it walks', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium can be told to do this to a tab');
   const text = "document.querySelector('.bar .st strong')?.textContent ?? ''";
   async function walking(chrome: PlainChrome, server: FakeServer): Promise<Tab> {
-    server.robot.standNow();
+    const { robot } = server;
     const tab = await chrome.open(`${server.url}/`);
     await tab.value(
       `localStorage.setItem(${JSON.stringify(`used ${server.robot.info.name}`)}, 'yes'); localStorage.setItem('told', 'yes')`,
     );
     await tab.send('Page.reload');
     const keep = "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Keep standing')";
-    await expect.poll(() => tab.value(`!!${keep}`)).toBe(true);
-    await tab.value(`${keep}.click()`);
-    await expect.poll(() => tab.value(`!${keep} && !!document.querySelector('.cam img')`)).toBe(true);
     const w = { key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, text: 'w' };
-    await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...w });
-    await expect.poll(() => server.robot.stand.y).toBeGreaterThan(0); // a late computer may have ended the walk since
+    // Time passes here, and a slow computer takes long: a robot that nobody controls lies down, and a late message ends
+    // the control or the walk. Then the same is done again, as a person would.
+    await expect
+      .poll(async () => {
+        if (robot.stand.y > 0) return true;
+        if (robot.holder === undefined) {
+          robot.standNow();
+          await tab.value(`${keep}?.click()`);
+        } else if (!/moving|settling/.test(robot.status)) {
+          await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...w });
+          await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...w });
+        }
+        return false;
+      })
+      .toBe(true);
     return tab;
   }
   test('kept in the back/forward cache: the walk ends, and the page is back by itself', async ({ server, chrome }) => {
