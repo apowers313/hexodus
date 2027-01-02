@@ -44,7 +44,7 @@ A test runs on a laptop, on a small computer of GitHub and beside other work. No
 
 `tests/test_steady.py` refuses fixed sleeps, limits, deadlines and compared seconds in tests and their helpers, also in the programs that they hold as text. No comment switches it off. What may stay, as a stand-in that plays something slow, is a line with its reason in that file's `EXCEPTIONS`.
 
-**The tests in Python run in simulated time** ([how](tests/simulated_time/README.md)): the clock stands still while any program works, and jumps ahead when all wait. So the real safety program is held to its deadlines in full, on any computer, and no failure is excused or repeated. The rules above still hold for tests in a browser, in C++ and for those that `colcon` runs in the ROS sandbox, which live in real time, and they keep the others readable.
+**The tests in Python, also those of the ROS bridge, run in simulated time** ([how](tests/simulated_time/README.md)): the clock stands still while any program works, and jumps ahead when all wait. So the real safety program is held to its deadlines in full, on any computer, and no failure is excused or repeated. The rules above still hold for tests in a browser and in C++, which live in real time, and they keep the others readable.
 
 **They run side by side**, in `tools/check` up to eight at once, each run with a clock and a simulated robot of its own. By hand: `tools/dev python -m pytest -n 8 --dist worksteal`. So a test takes folders from `tmp_path` or `tempfile`, a port that is free, and leaves nothing that another one needs. The seconds that pytest tells, also with `--durations=20`, are real ones. What costs them is every simulated second with a robot and every question asked in it: wait for what you need, no longer.
 

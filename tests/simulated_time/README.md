@@ -30,10 +30,10 @@ The tests of the page on the whole simulated robot (`page/simulated`) have a bro
 `simulated-time --beside-real COMMAND...`: the time of the robot still waits for everybody who works, so no answer of the
 simulated board comes too late, but it is never ahead of the real one.
 
-Who starts `python -m hexodus_robot.sim` by hand gets real time, and so do the tests of the ROS bridge against the robot without physics, and those of the camera program with a sanitizer (`SIMULATED_TIME=no`). A browser moves the arm by its own clock; a robot
+Who starts `python -m hexodus_robot.sim` by hand gets real time, and so do those of the camera program with a sanitizer (`SIMULATED_TIME=no`). A browser moves the arm by its own clock; a robot
 with another clock would seem too fast to it.
 
-`ros/simulated.py` runs the whole simulated robot out here and the ROS programs in their sandbox, all with one clock: it
+`tools/check ros` gives this clock to all that it tests in the sandbox: `CLOCK` of `tools/sandbox/enter`. `ros/simulated.py` runs the whole simulated robot out here and the ROS programs in their sandbox, all with one clock: it
 links the shared memory into the folder that both see. In a sandbox with numbers of its own for processes, `/proc` must be
 that of this computer, because the programs note the numbers by which the conductor knows them. What it finds in the list
 and did not start itself it leaves alone, and says so.

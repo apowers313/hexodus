@@ -2,13 +2,16 @@
 # tools/sandbox/enter COMMAND...: runs a command in Ubuntu 26.04 with ROS 2 Lyrical. Needs no root.
 # The project is at /src. Made by tools/sandbox/setup in .tools/sandbox/root. tests/power/build has other trees: SANDBOX.
 # /dev/shm inside is its own, because a killed ROS program leaves its shared memory behind. SHARED: a folder of it to see.
+# CLOCK: the shared memory of the tests' clock, which then is that of the command too (tests/simulated_time/README.md).
 root=$(cd "$(dirname "$0")/../.." && pwd)
 inside=${SANDBOX:-$root/.tools/sandbox/root}
 [ -d "$inside/usr" ] || { echo "tools/sandbox/enter: run tools/sandbox/setup first" >&2; exit 1; }
-exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 TERM=dumb PROJECT="$root" INSIDE="$inside" SHARED="$SHARED" \
+exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 TERM=dumb PROJECT="$root" INSIDE="$inside" SHARED="$SHARED" CLOCK="$CLOCK" \
   unshare --map-root-user --mount --pid --fork --kill-child sh -c '
     mkdir -p "$INSIDE/src"
     mount --rbind /proc "$INSIDE/proc" && mount --rbind /dev "$INSIDE/dev" && mount --rbind "$PROJECT" "$INSIDE/src" &&
     mount -t tmpfs tmpfs "$INSIDE/dev/shm" &&
     { [ -z "$SHARED" ] || { mkdir "$INSIDE$SHARED" && mount --bind "$SHARED" "$INSIDE$SHARED"; }; } &&
+    { [ -z "$CLOCK" ] || { touch "$INSIDE$CLOCK" && mount --bind "$CLOCK" "$INSIDE$CLOCK" &&
+      set -- env SIMULATED_TIME="$CLOCK" LD_PRELOAD=/src/build/dev/tests/simulated_time/libsimulated_time.so "$@"; }; } &&
     exec chroot "$INSIDE" "$@"' sh "$@"
