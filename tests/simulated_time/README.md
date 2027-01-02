@@ -12,7 +12,8 @@ build/dev/tests/simulated_time/simulated-time COMMAND...
 ```
 
 With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, and how much here. The seconds that pytest
-tells are those of the real clock (`client/tests/session.py`). With `-n` each of the runs side by side has a clock of its own.
+tells are those of the real clock (`client/tests/session.py`). With `-n` each of the runs side by side has a clock of its own; one that has no test
+left says after ten minutes that it stands still, while it waits for the others.
 
 ## What to know when you write a test
 
