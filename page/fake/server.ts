@@ -485,7 +485,7 @@ export class FakeServer {
     const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? [];
     const [first, last] = [Number(from ?? 0), Math.min(Number(to || Infinity), bytes.length - 1)];
     answer.writeHead(from === undefined ? 200 : 206, {
-      'Content-Type': film ? 'video/webm' : 'image/jpeg',
+      'Content-Type': name.endsWith('.mcap') ? 'application/octet-stream' : film ? 'video/webm' : 'image/jpeg',
       'Content-Length': last - first + 1,
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
