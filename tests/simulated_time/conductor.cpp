@@ -2,6 +2,9 @@
 //
 // Time stands still while anybody works, and goes on to the next moment that somebody waits for when all sleep. So no
 // deadline is missed because this computer is slow or busy, and nobody waits for a moment that is only far away.
+//
+// simulated-time --beside-real COMMAND...: for programs that somebody outside uses, such as a browser. The time is
+// never ahead of the real one. It still waits for everybody who works, and is behind then.
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -35,7 +38,8 @@ namespace {
 using namespace simulated_time;
 namespace fs = std::filesystem;
 
-constexpr Nanoseconds kTell = 600 * kSecond;  // real
+constexpr Nanoseconds kTell = 600 * kSecond;     // real
+constexpr Nanoseconds kCaughtUp = kSecond / 20;  // real: what is lost beyond this stays lost, so that nothing runs fast
 
 Nanoseconds real_time(clockid_t which) {
   timespec time{};
@@ -133,7 +137,8 @@ class Thread {
 
 class Conductor {
  public:
-  explicit Conductor(Shared& shared) : shared_(shared) {
+  Conductor(Shared& shared, bool beside_real)
+      : shared_(shared), beside_real_(beside_real), ahead_(real_time(CLOCK_MONOTONIC) - shared.now) {
     for (const auto& entry : fs::directory_iterator("/proc")) {
       std::string name;
       std::ifstream(entry.path() / "comm") >> name;
@@ -158,6 +163,11 @@ class Conductor {
       }
     }
     if (next == nullptr) return false;
+    if (beside_real_) {
+      const Nanoseconds late = real_time(CLOCK_MONOTONIC) - ahead_ - next->until;
+      if (late < 0) return false;
+      ahead_ += std::max<Nanoseconds>(0, late - kCaughtUp);
+    }
     if (shared_.now < next->until) shared_.now = next->until.load();
     next->over = true;
     ::syscall(SYS_tgkill, next->process, next->thread.load(), shared_.signal);
@@ -292,6 +302,8 @@ class Conductor {
   }
 
   Shared& shared_;
+  bool beside_real_;
+  Nanoseconds ahead_;  // what the real clock is ahead of ours, without what we can still catch up
   std::map<int, Thread> threads_;
   std::vector<Thread> network_;  // the kernel's own threads that carry packets when a processor has much to do
   int last_ = 0;
@@ -302,8 +314,10 @@ class Conductor {
 
 int main(int argc, char** argv) {
   ++argv;
-  if (argc < 2) {
-    std::cerr << "simulated-time COMMAND...\n";
+  const bool beside_real = argc > 1 && std::string_view(argv[0]) == "--beside-real";
+  if (beside_real) ++argv;
+  if (argv[0] == nullptr) {
+    std::cerr << "simulated-time [--beside-real] COMMAND...\n";
     return 2;
   }
   // A file with a name, because programs in name spaces of their own must find it, too.
@@ -338,7 +352,7 @@ int main(int argc, char** argv) {
   told = child;
   for (const int number : {SIGTERM, SIGHUP}) (void)::signal(number, [](int got) { ::kill(told, got); });
 
-  Conductor conductor(*shared);
+  Conductor conductor(*shared, beside_real);
   Nanoseconds moved = real_time(CLOCK_MONOTONIC);
   const Nanoseconds begun = moved, simulated = shared->now;
   for (int idle = 0;;) {

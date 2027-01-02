@@ -25,8 +25,11 @@ With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, 
 - **It says nothing about the robot's computer.** Whether that one keeps its times is measured there: `tests/board/check.py`,
   `tests/robot/key_to_servo.py`.
 
-Who starts `python -m rospider_os.sim` by hand gets real time, and so do the tests of the page in a browser and those of the
-ROS bridge in its sandbox, and those of the camera program with a sanitizer (`SIMULATED_TIME=no`). A browser moves the arm by its own clock, and ROS has waits that this library does not see; a robot
+The tests of the page on the whole simulated robot (`page/simulated`) have a browser outside, which keeps the real clock. For them there is
+`simulated-time --beside-real COMMAND...`: the time of the robot still waits for everybody who works, so no answer of the
+simulated board comes too late, but it is never ahead of the real one.
+
+Who starts `python -m rospider_os.sim` by hand gets real time, and so do the tests of the ROS bridge in its sandbox, and those of the camera program with a sanitizer (`SIMULATED_TIME=no`). A browser moves the arm by its own clock, and ROS has waits that this library does not see; a robot
 with another clock would seem too fast to one and silent to the other.
 
 ## How it works

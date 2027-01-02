@@ -129,7 +129,9 @@ def test(what: str, physics: bool) -> int:
         command = ["npx", "playwright", "test", "--config", "simulated/playwright.config.ts", what]
         # Each half keeps its own evidence: a run empties the folder of the one before.
         command += ["--output", f"node_modules/.playwright-simulated/{what}", *sys.argv[1:]]
-        code = subprocess.run(command, cwd=PAGE, env=os.environ | told, check=False).returncode
+        # The browser and the tests keep the real clock; only the robot waits when this computer is late.
+        real = {name: value for name, value in os.environ.items() if name not in ("LD_PRELOAD", "SIMULATED_TIME")}
+        code = subprocess.run(command, cwd=PAGE, env=real | told, check=False).returncode
         for listener in listeners:
             listener.close()
     return code

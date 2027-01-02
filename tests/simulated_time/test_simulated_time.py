@@ -13,6 +13,8 @@ import tty
 
 import pytest
 
+from session import PROGRAM
+
 SOON = 1e-4  # seconds: real programs and the kernel need longer than this for every answer below
 ANSWERS = "import os, sys\nwhile data := os.read({0}, 100): sum(range(20_000)); os.write({1}, data)"
 
@@ -120,3 +122,23 @@ def test_nobody_is_overlooked_while_others_end() -> None:
         thread.join(1000)
         assert not thread.is_alive()
     assert max(slept) < 0.01
+
+
+BESIDE = """
+import time
+real = lambda: float(open("/proc/uptime").read().split()[0])
+begun, ours = real(), time.monotonic()
+time.sleep(0.5)
+sum(range(3_000_000))  # work: our clock waits for it
+time.sleep(0.5)
+print(time.monotonic() - ours, real() - begun)
+"""
+
+
+def test_beside_the_real_clock_it_waits_and_is_never_ahead() -> None:
+    outside = {name: value for name, value in os.environ.items() if name not in ("LD_PRELOAD", "SIMULATED_TIME")}
+    command = [str(PROGRAM), "--beside-real", sys.executable, "-c", BESIDE]
+    said = subprocess.run(command, env=outside, capture_output=True, text=True, check=True).stdout
+    ours, real = map(float, said.split())
+    assert ours == pytest.approx(1.0, abs=0.001)
+    assert real >= ours - 0.03  # the kernel tells its own in hundredths

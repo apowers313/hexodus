@@ -54,7 +54,7 @@ The browser tests of the website (`page/browser`) turn one clock, for the page a
 - **Only `page/hang.ts` ends a test that hangs**, after an hour. It says nothing about speed.
 - **A browser test that fails on a slow computer has found something**: in the test, in the made-up robot or in the page. Look there.
 
-`page/simulated` tries the page on the whole simulated robot, which goes by the clock of the computer. There, too, a test waits for what happens, never for a time.
+`page/simulated` tries the page on the whole simulated robot. Its clock goes with that of the computer, and waits when one of its programs is late. There, too, a test waits for what happens, never for a time.
 
 ## Change something
 

@@ -14,7 +14,7 @@
     "brand": "node tools/brand.ts",
     "check": "node tools/types.ts --check && tsc && eslint . && prettier --check . && vitest run && vite build",
     "browsers": "vite build && playwright test",
-    "simulated": "PYTHONPATH=../host ../tools/dev python simulated/robot.py"
+    "simulated": "PYTHONPATH=../host ../tools/dev ../build/dev/tests/simulated_time/simulated-time --beside-real python simulated/robot.py"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
