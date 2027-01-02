@@ -1,7 +1,7 @@
 /* every control in view; on a narrow screen each sound is three lines */
 .snd {
   display: grid;
-  grid-template-columns: minmax(6rem, 1fr) 44px 10rem auto 4.25rem;
+  grid-template-columns: minmax(6rem, 1fr) 44px 10rem auto 3.5rem;
   align-items: center;
   gap: 4px 8px;
   min-height: var(--row);
@@ -17,15 +17,14 @@
 }
 /* as wide as the two buttons under it, which the head does not know */
 .snd.head > :last-child {
-  width: 12.5rem;
+  width: 11.75rem;
 }
 .snd .play {
   display: flex;
-  gap: 4px;
-  min-width: 12.5rem;
+  gap: 8px;
+  min-width: 11.75rem;
 }
 .snd .b {
-  padding: 2px 8px;
   white-space: nowrap;
 }
 .snd select {
@@ -34,7 +33,7 @@
   height: var(--btn);
   padding: 0 4px;
   border: 1px solid var(--soft);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--panel);
 }
 .snd > :is(p, form) {

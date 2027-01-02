@@ -116,13 +116,15 @@ export interface Eye {
 }
 /** Half of the angle that the picture spans from its lower to its upper edge. */
 export const HALF_VIEW = 0.3;
-const FIRST = { around: 0.6, above: 0.42 };
-/** The whole robot in the middle, from ahead and a little to its left, turning about its own middle. */
-export function firstEye(model: Model, wide: number): Eye {
+export const FIRST = { around: 0.6, above: 0.42 };
+/** Steeper than this the middle of the robot cannot be found by moving the eye up and down. */
+export const STEEPEST = 1.2;
+/** The whole robot in the middle, from ahead and a little to its left or from `from`, turning about its own middle. */
+export function firstEye(model: Model, wide: number, from: Pick<Eye, 'around' | 'above'> = FIRST): Eye {
   const corners = model.parts.flatMap((p) =>
     [0, 1, 2, 3, 4, 5, 6, 7].map((n) => outward(p, p.half.map((h, i) => (n & (1 << i) ? h : -h)) as Vec)),
   );
-  let eye: Eye = { ...FIRST, far: 10, to: [0, 0, 0] };
+  let eye: Eye = { around: from.around, above: Math.min(STEEPEST, from.above), far: 10, to: [0, 0, 0] };
   // what is near looks larger, so the right distance and height are found step by step
   for (let step = 0; step < 6; step++) {
     const seen = corners.map((c) => seenAt(eye, wide, c) ?? ([0, 0] as const));

@@ -21,8 +21,10 @@ interface Tap extends Dims {
   submit?: boolean;
   /** what it does, where it shows only a sign */
   name?: string;
+  /** what it opens is open, or not */
+  open?: boolean;
 }
-export function Button({ children, act, look = '', why, busy, rests, submit, name }: Tap) {
+export function Button({ children, act, look = '', why, busy, rests, submit, name, open }: Tap) {
   const { live } = useApp();
   const off = why !== undefined && why !== '';
   return (
@@ -31,7 +33,9 @@ export function Button({ children, act, look = '', why, busy, rests, submit, nam
       className={`b ${look} ${off ? 'off' : ''} ${busy ? 'busy' : ''} ${rests ? 'rests' : ''}`}
       aria-disabled={off || busy || rests || undefined}
       aria-label={name}
-      title={name}
+      aria-expanded={open}
+      aria-busy={busy || undefined}
+      {...(look.startsWith('tool') ? { 'data-tip': busy ? undefined : name } : { title: name })}
       onClick={(e) => {
         if (off || busy || rests) {
           e.preventDefault();

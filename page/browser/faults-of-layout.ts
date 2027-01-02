@@ -5,10 +5,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
   const shown = (e: Element) => {
     const r = e.getBoundingClientRect();
     return (
-      r.width > 0 &&
-      r.height > 0 &&
-      getComputedStyle(e).visibility !== 'hidden' &&
-      !e.closest('[inert],.sr,.skip,details:not([open]) > :not(summary)')
+      r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert],.sr,.skip')
     );
   };
   const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40);
@@ -54,7 +51,7 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     out.add(`a word that does not belong here: ${wrong}`);
 
   // a label begins with a capital, but for the robot's own name, a name out of a file, a key, and a unit after its field
-  for (const e of document.querySelectorAll('button,[role=tab],th,dt,h1,h2,h3,summary,label,.b'))
+  for (const e of document.querySelectorAll('button,[role=tab],th,dt,h1,h2,h3,label,.b'))
     if (
       shown(e) &&
       !e.querySelector('code,kbd') &&
@@ -88,11 +85,13 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
         ? 47.5
         : e.matches('.mv')
           ? 43.5
-          : e.matches('.hold') || (finger && !small)
-            ? 43.5
+          : e.matches('.hold') || (finger && !small && e.closest('.home,.msg,.panel,#pop,.tall'))
+            ? 43.5 // it acts on the robot, or stands where that is asked
             : e.matches('p a, li a')
               ? 0
-              : 24;
+              : finger && !small
+                ? 28
+                : 24;
     if (r.width < least || r.height < least)
       out.add(`${r.width.toFixed(0)} x ${r.height.toFixed(0)} is too small a target: ${name(e)}`);
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
@@ -121,6 +120,15 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     const text = t.nodeValue?.trim().slice(0, 40);
     if (!text || !e || !shown(e) || e.closest('script,style,noscript')) continue;
     const range = document.createRange();
+    range.selectNodeContents(t);
+    // a word stands on one line; only what people or files name may be longer than its place
+    if (!e.closest('code,svg,.newkey'))
+      for (const word of (t.nodeValue ?? '').matchAll(/[A-Za-z]{3,}/g)) {
+        range.setStart(t, word.index);
+        range.setEnd(t, word.index + word[0].length);
+        const [first, ...rest] = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (first && rest.some((r) => r.top > first.top + 2)) out.add(`a word is broken: ${word[0]} in ${text}`);
+      }
     range.selectNodeContents(t);
     next: for (const r of range.getClientRects()) {
       if (r.width <= 1) continue;

@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, pass, press, test, goTo } from './setup.ts';
+import { expect, holdMouse, keepStanding, panelOf, pass, press, test, goTo } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -49,11 +49,12 @@ const drive = async (page: Page, open: (path: string, state: string) => Promise<
 test.describe('on Home', () => {
   test.beforeEach(async ({ page, open }) => {
     await drive(page, open);
+    await panelOf(page, 'Arm and gripper');
   });
 
   test('pointing at things moves nothing, and neither does coming to them with Tab', async ({ page, server }) => {
     const wishes = listen(server);
-    for (const button of await page.locator('[data-act], [data-go]').all()) {
+    for (const button of await page.locator('[data-act], [data-go]').filter({ visible: true }).all()) {
       await button.hover({ force: true });
       await button.focus();
     }
@@ -155,7 +156,9 @@ test.describe('on Home', () => {
         await press(page, 'ArrowUp', 300);
         await rests(server);
       }
+      if (id === 'body-level') await panelOf(page, 'Body');
       await go(page, id).click();
+      if (id === 'body-level') await panelOf(page, 'Arm and gripper');
       await expect(page.locator('.going')).toHaveCount(0);
       await rests(server);
       await pass(1300); // for a second after it moved Space still stops
@@ -169,12 +172,11 @@ test.describe('on Home', () => {
     await page.keyboard.press(' ');
     await expect(page.locator('.toast')).toHaveText('Space is STOP. Press Enter to use a button.');
     expect(wishes).toEqual([]);
-    const fast = page.getByRole('button', { name: 'Fast', exact: true }); // one that moves nothing
-    await fast.focus();
+    await page.getByRole('button', { name: 'Speed: Slow' }).focus(); // one that moves nothing
     await page.keyboard.press(' ');
-    await expect(fast).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: 'Speed: Slow' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(fast).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Speed: Normal' })).toBeFocused();
     await go(page, 'go-look_ahead').focus();
     for (let i = 0; i < 12; i++) await page.keyboard.down('Enter'); // held
     await expect(go(page, 'go-look_ahead')).toHaveClass(/going/);
@@ -323,7 +325,12 @@ test.describe('on Home', () => {
     await expect.poll(() => server.robot.tilt[1]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowUp');
     await rests(server);
-    await expect(page.locator('.group[aria-label="Body"] header')).toContainText(/Tilt [4-9] deg/);
+    await expect(page.locator('.group[aria-label="Body"] header')).toContainText(/Tilt forward [4-9] deg/);
+    await page.keyboard.down('ArrowDown');
+    await expect(page.locator('.vnote')).toContainText('The body tilts back 9 deg at most');
+    await page.keyboard.up('ArrowDown');
+    await rests(server);
+    await expect(page.locator('.group[aria-label="Body"] header')).toContainText('Tilt back 9 deg');
     await page.keyboard.down('ArrowRight');
     await expect.poll(() => server.robot.tilt[0]).toBeGreaterThan(0.08);
     await page.keyboard.up('ArrowRight');
@@ -422,7 +429,7 @@ for (const pop of [false, true])
       });
 
 test('a key works only where its button is, and says where that is', async ({ page, open, server }) => {
-  await drive(page, open, '/servos/limb_elbow');
+  await drive(page, open, '/robot/limb_elbow');
   const wishes = listen(server);
   for (const key of keysOf(server.robot.info).keys()) {
     await page.keyboard.press(key);
@@ -430,7 +437,7 @@ test('a key works only where its button is, and says where that is', async ({ pa
   }
   await ended(server, wishes);
   expect(wishes).toEqual([]);
-  for (const screen of ['Servos', 'Lidar', 'Media', 'Sensors', 'Logs', 'Settings']) {
+  for (const screen of ['Robot', 'Media', 'Sensors', 'Logs', 'Settings']) {
     await goTo(page, screen);
     wishes.length = 0;
     for (const key of keysOf(server.robot.info).keys()) await page.keyboard.press(key);
@@ -453,9 +460,9 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await open('/', 'aside');
     await keepStanding(page);
-    for (const screen of ['Home', 'Servos']) {
-      if (screen === 'Servos') await page.goto(new URL('/servos/limb_yaw', page.url()).href);
-      if (await page.locator('.opener').first().isVisible()) await page.locator('.opener').last().click();
+    for (const screen of ['Home', 'Robot']) {
+      if (screen === 'Robot') await page.goto(new URL('/robot/limb_yaw', page.url()).href);
+      if (screen === 'Home') await panelOf(page, 'Arm and gripper');
       await expect(page.locator(screen === 'Home' ? '.g6' : '.movers')).toBeVisible();
       const found = await page.evaluate(() => {
         const main = document.querySelector('main');
@@ -465,8 +472,7 @@ for (const [width, height] of [
           el.scrollIntoView({ block: 'nearest' });
           const box = el.getBoundingClientRect();
           const on = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-          // the knob of the speed lies on the speed that is chosen
-          if (!el.contains(on) && !on?.matches('.knob')) hidden.push(el.textContent);
+          if (!el.contains(on)) hidden.push(el.textContent);
         }
         return {
           hidden,
@@ -481,8 +487,8 @@ for (const [width, height] of [
       if (screen === 'Home' || (width >= 1024 && height > 600)) expect(faults, screen).toEqual([]);
     }
   });
-test('one joint is moved by its button on Servos', async ({ page, open, server }) => {
-  await drive(page, open, '/servos/limb_elbow');
+test('one joint is moved by its button on Robot', async ({ page, open, server }) => {
+  await drive(page, open, '/robot/limb_elbow');
   const wishes = listen(server);
   await holdMouse(page, 'Elbow, back');
   await expect.poll(() => wishes.some((w) => w.joints)).toBe(true);
@@ -498,6 +504,7 @@ test('a light button begins with the press of the mouse, and its click does noth
   const { robot } = server;
   await open('/', 'standing');
   await keepStanding(page);
+  await panelOf(page, 'Arm and gripper');
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
   const [closed, wide] = robot.info.joints[robot.index('gripper')]?.opening ?? [0, 0];
   for (const [name, end] of [

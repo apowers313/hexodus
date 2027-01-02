@@ -155,7 +155,8 @@ class Scan:
     ranges: NDArray[np.float32]                      # nan: no value
     strength: NDArray[np.float32]
     own: NDArray[np.bool_]                           # true: the ray met the robot itself, a leg for example
-    def nearest(self, start: float, end: float) -> float | None: ...   # of what is not the robot itself. None: not known
+    floor: NDArray[np.bool_]                         # true: the ray met the floor, because the body leans
+    def nearest(self, start: float, end: float) -> float | None: ...   # of what is neither the robot nor the floor. None: not known
 class Lidar:
     def scan(self, timeout: float = 2) -> Scan: ...
     def scans(self, timeout: float = 2) -> Iterator[Scan]: ...

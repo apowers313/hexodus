@@ -111,8 +111,8 @@ function aboutServo(app: App, title: string, { joint, i }: { joint: App['info'][
   const { state, live } = app;
   const heat = state?.temperature[i];
   const t = joint.temperature;
-  const to = `/servos/${joint.name}`;
-  if (!t) return { title, value: String(servosOf(app).length), text: 'These servos report no temperature.', to, name: 'Servos' }; // prettier-ignore
+  const to = `/robot/${joint.name}`;
+  if (!t) return { title, value: String(servosOf(app).length), text: 'These servos report no temperature.', to, name: 'Robot' }; // prettier-ignore
   return {
     title,
     value: heatText(app, i),
@@ -125,7 +125,7 @@ function aboutServo(app: App, title: string, { joint, i }: { joint: App['info'][
       ['Updated', ago((state?.now ?? 0) - (state?.health_taken[i] ?? 0) + live.silence)],
     ],
     to,
-    name: 'Servos',
+    name: 'Robot',
   }; // prettier-ignore
 }
 function useAbout(topic: Topic): About {

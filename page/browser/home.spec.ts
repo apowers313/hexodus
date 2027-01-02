@@ -23,7 +23,7 @@ const covered = (page: Page) =>
         const top = document.elementFromPoint(x, y);
         if (!top) continue;
         all += 1;
-        if (!top.closest('.cam') && !top.matches('.home, .sight, .dash, .pad, .mid, .trays, .rows, .rows > div')) hidden += 1;
+        if (!top.closest('.cam') && !top.matches('.home, .sight, .dash, .pad, .mid, .trays, .rows, .tools')) hidden += 1;
       }
     for (const el of clear) el.style.pointerEvents = '';
     return hidden / all;
@@ -32,13 +32,13 @@ const covered = (page: Page) =>
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
 
-  test('sideways an open group leaves half of the picture free', async ({ page, open }) => {
+  test('sideways an open group and the row leave half of the picture free, on the smallest phones a third', async ({ page, open }) => {
     await open('/', 'standing', { controls: 'joysticks', stored: bothOpen });
     await keepStanding(page);
-    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.5], [760, 320, 0.55]] as const) {
+    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.55], [760, 320, 0.65]] as const) {
       await page.setViewportSize({ width, height });
-      for (const tray of ['Body', 'Arm']) {
-        await page.locator('.opener', { hasText: tray }).click();
+      for (const tray of ['Body', 'Arm and gripper']) {
+        await page.getByRole('button', { name: tray, exact: true }).click();
         await expect(page.locator('.pan')).toHaveCount(0); // the panels wait
         expect.soft(await covered(page), `${tray} at ${width} x ${height}`).toBeLessThanOrEqual(most);
         await page.locator('.shut').filter({ visible: true }).click();
@@ -147,6 +147,41 @@ test('the corner of a panel resizes it, and moves nothing', async ({ page, open,
   expect(await page.evaluate(() => String(getSelection()))).toBe('');
 });
 
+// both in their own corners, each in the other's, and both in one
+for (const [mapAt, robotAt] of [['l', 'r'], ['r', 'l'], ['l', 'l'], ['r', 'r']] as const)
+  for (const by of ['a mouse', 'a finger'])
+    test.describe(`map ${mapAt}, robot ${robotAt}`, () => {
+      test.use({ hasTouch: by === 'a finger', viewport: { width: 1366, height: 768 } });
+      test(`each panel is resized by its corner and by its button, laid out for ${by}`, async ({ page, open }) => {
+        const at = (corner: string, n: number) => JSON.stringify({ open: true, corner, at: n });
+        await open('/', 'standing', { controls: 'joysticks', stored: { 'panel map': at(mapAt, 1), 'panel robot': at(robotAt, 2) } });
+        await keepStanding(page);
+        for (const [panel, what, corner] of [[map(page), 'map', mapAt], [model(page), 'robot model', robotAt]] as const) {
+          const size = async () => { await pass(200); const b = await panel.boundingBox(); return b ? [b.width, b.height] as const : ([0, 0] as const); };
+          for (const way of [-1, 1]) { // smaller, then larger
+            const before = await size();
+            const grip = await panel.locator('.grip').boundingBox();
+            if (!grip) throw new Error('no corner');
+            const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+            expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [x, y] as const)).toBe('grip'); // nothing lies over it
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + (corner === 'l' ? 40 : -40) * way, y + 30 * way, { steps: 5 });
+            await page.mouse.up();
+            const after = await size();
+            expect((after[0] - before[0]) * way, `${what}, width`).toBeGreaterThan(20);
+            expect((after[1] - before[1]) * way, `${what}, height`).toBeGreaterThan(15);
+          }
+          const heights = new Set<number>();
+          for (let i = 0; i < 3; i++) {
+            await press(page, `Resize ${what}`);
+            heights.add(Math.round((await size())[1]));
+          }
+          expect(heights.size, `${what}, by its button`).toBe(3);
+        }
+      });
+    }); // prettier-ignore
+
 test('a panel keeps its new size when the browser was too busy to draw it before the corner was let go', async ({ page, open }) => {
   await open('/', 'lying');
   const before = await width(model(page));
@@ -187,17 +222,62 @@ test('a touch on the map does not walk, and on a small map a drag says what to d
   await expect.poll(() => server.robot.status).toBe('ready');
 });
 
-test('with Keyboard every key is on the screen from 1000 x 600', async ({ page, open }) => {
+test('with Keyboard the keys of walking are in sight, and those of body and arm in their panels', async ({ page, open }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await open('/', 'standing', { controls: 'keyboard' });
   await keepStanding(page);
   await expect(page.locator('.stick')).toHaveCount(0);
-  const keys = () => page.locator('.dash kbd').filter({ visible: true }).evaluateAll((all) => new Set(all.map((k) => k.textContent || k.ariaLabel)).size); // prettier-ignore
-  await expect.poll(keys).toBeGreaterThanOrEqual(31);
+  const keys = () => page.locator('.dash kbd').filter({ visible: true }).evaluateAll((all) => new Set(all.map((k) => k.textContent || k.ariaLabel)).size);
+  await expect.poll(keys).toBe(6);
+  await page.getByRole('button', { name: 'Body', exact: true }).click();
+  await expect.poll(keys).toBe(6 + 7);
+  await page.getByRole('button', { name: 'Arm and gripper', exact: true }).click();
+  await expect.poll(keys).toBe(6 + 18);
+  await expect(page.locator('.dash .group').filter({ visible: true })).toHaveCount(2); // the one takes the place of the other
+  await page.getByRole('button', { name: 'Close arm' }).click();
   await page.mouse.move(...(await middle(page, 'Walk backward')));
   await page.mouse.down();
   await expect(page.locator('.vnote')).toContainText('No rear view');
   await page.mouse.up();
   await page.mouse.move(1, 1);
   await expect(page.locator('.vnote')).toHaveCount(0);
+}); // prettier-ignore
+
+for (const [width, height, hasTouch] of [[1440, 900, false], [1366, 768, false], [844, 390, true], [390, 844, true], [390, 664, true]] as const)
+  test.describe(`at ${width} x ${height}`, () => {
+    test.use({ hasTouch, viewport: { width, height } });
+    test('everything at the bottom is one row of signs, each with a name and a tip', async ({ page, open }) => {
+      await open('/', 'standing', { controls: 'joysticks' });
+      await keepStanding(page);
+      const tools = page.locator('.tools > *');
+      await expect(tools).toHaveCount(7);
+      const boxes = await tools.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+      expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
+      for (const b of boxes) expect([b.width, b.height]).toEqual(hasTouch ? [44, 44] : [36, 36]);
+      expect(await page.locator('.dash .group').filter({ visible: true }).count()).toBe(0);
+      for (const name of ['Lie down', 'Speed: Slow', 'Take photo', 'Record video', 'Body', 'Arm and gripper', 'More'])
+        await expect(page.locator('.tools').getByRole('button', { name, exact: true })).toHaveAttribute('data-tip', name);
+      // the tip comes with the keyboard, too
+      const tip = () => page.locator('.tools [data-tip="Take photo"]').evaluate((e) => getComputedStyle(e, '::after').display);
+      expect(await tip()).toBe('none');
+      await page.locator('.tools [data-tip="Take photo"]').focus();
+      await page.keyboard.press('Shift');
+      expect(await tip()).toBe('block');
+    });
+  }); // prettier-ignore
+
+test('behind the three dots: how long a video becomes, and this computer keeps it', async ({ page, open, server }) => {
+  await open('/', 'lying');
+  await press(page, 'More');
+  const lengths = page.getByRole('group', { name: 'Video length' });
+  await expect(lengths.getByRole('button', { name: 'Until stopped' })).toHaveAttribute('aria-pressed', 'true');
+  await lengths.getByRole('button', { name: '1 min' }).click();
+  await page.reload();
+  await press(page, 'More');
+  await expect(lengths.getByRole('button', { name: '1 min' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await press(page, 'Record video');
+  await expect.poll(() => server.video?.longest).toBe(60);
+  await pass(61_000);
+  await expect(page.getByRole('button', { name: 'Record video' })).toBeVisible(); // it has ended by itself
 });

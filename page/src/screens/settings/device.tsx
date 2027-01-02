@@ -4,11 +4,11 @@ import { api } from '../../robot/api.ts';
 import { upper } from '../../robot/words.ts';
 import { useApp } from '../../ui/app.ts';
 import { useAsked } from '../../ui/asked.ts';
-import { Seg } from '../../ui/buttons.tsx';
+import { Button, Seg } from '../../ui/buttons.tsx';
 import { Box, Row, Rows, SwitchRow, TypedRow } from '../../ui/form.tsx';
 import { awakeOn, DRIVING, kept, type Look, look, setAwake, setLook } from '../../ui/look.ts';
 import { setSound, soundOn } from '../../ui/sound.ts';
-import { InstallRow } from './install.tsx';
+import { useInstall } from '../../ui/install.ts';
 
 export const askSession = () => api.session();
 const DRIVES = [
@@ -21,6 +21,7 @@ export function Device() {
   const { view, info } = useApp();
   const [, draw] = useState(0);
   const [session, again] = useAsked(askSession);
+  const install = useInstall();
   const now = look();
   const then = (change: () => void) => {
     change();
@@ -74,7 +75,11 @@ export function Device() {
             </Row>
           ))}
         <SwitchRow label="Keep screen awake" on={awakeOn()} set={(on) => then(() => setAwake(on))} />
-        <InstallRow />
+        {install && (
+          <Row name="Install as an app">
+            <Button act={install}>Install...</Button>
+          </Row>
+        )}
       </Rows>
     </Box>
   );

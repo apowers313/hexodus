@@ -9,6 +9,7 @@ import { useApp } from '../../ui/app.ts';
 import { said, useAsked } from '../../ui/asked.ts';
 import { Button, Open } from '../../ui/buttons.tsx';
 import { Box, Mistake } from '../../ui/form.tsx';
+import { otherSensors } from '../../ui/screens.ts';
 import { FarEnd, Result, Table } from '../../ui/table.tsx';
 import { temps } from '../../ui/temp.tsx';
 import { CheckServos } from './check-servos.tsx';
@@ -25,7 +26,7 @@ export const Maintenance = () => (
 
 const SERIOUS = new Set(['guard', 'board', 'joints', 'settings', 'motion', 'battery', 'storage']);
 const WHERE: Record<string, string> = {
-  joints: '/servos',
+  joints: '/robot',
   settings: '/settings/robot',
   release: '/settings/system',
   host: '/settings/system',
@@ -45,13 +46,11 @@ function SystemCheck() {
   const [seen, setSeen] = useState<CheckReport>();
   const checking = report === seen && !wrong;
   const to = ({ name }: CheckItem) =>
-    name === 'sensor_scan'
-      ? '/lidar'
-      : name.startsWith('sensor_')
-        ? info.sensors.find((s) => `sensor_${s.name}` === name)?.kinds.includes('color')
-          ? '/'
-          : `/sensors/${name.slice(7)}`
-        : WHERE[name];
+    !name.startsWith('sensor_')
+      ? WHERE[name]
+      : otherSensors(info).some((s) => `sensor_${s.name}` === name)
+        ? `/sensors/${name.slice(7)}`
+        : '/';
   const bad = report ? problems(report) : 0;
   const worst = report?.items.some((i) => wordOf(i) === 'Failed') ? 'Failed' : bad ? 'Warning' : 'OK';
   return (

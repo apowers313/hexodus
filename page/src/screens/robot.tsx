@@ -1,4 +1,4 @@
-// Servos: all of them at once on the robot in three dimensions and in tables, and one of them in detail.
+// Robot: all servos at once on the robot in three dimensions and in tables, and one of them in detail.
 import { useEffect, useRef, useState } from 'react';
 import type { JointInfo } from '../contract/http.ts';
 import { bodyUnknown, jointOf, linkOf } from '../robot/words.ts';
@@ -11,7 +11,7 @@ import { angleOf, levelOf, ServoDetail, short } from '../ui/servo.tsx';
 import { LIMITS, TempCell, temps } from '../ui/temp.tsx';
 import { heatText, limbOf, servosOf, warmest } from '../ui/values.tsx';
 import { useMeters } from './computer.tsx';
-import './servos.css';
+import './robot.css';
 
 /** What the tables show, and what stands in their heads. */
 const SHOWS = {
@@ -26,9 +26,9 @@ interface One {
   i: number;
 }
 
-export function Servos({ joint: wanted }: { joint: string }) {
+export function Robot({ joint: wanted }: { joint: string }) {
   const app = useApp();
-  const { info, state, view, faultList, go } = app;
+  const { info, state, view, go } = app;
   const [controls] = useControls();
   const [meters] = useMeters();
   const hot = info.joints.some((j) => j.temperature);
@@ -39,12 +39,9 @@ export function Servos({ joint: wanted }: { joint: string }) {
   const all: One[] = info.joints.map((joint, i) => ({ joint, i }));
   const [legs, arm] = [servosOf(app), limbOf(app)];
   const named = (name: string | undefined) => all.find((s) => s.joint.name === name);
-  // somebody chose it, or a fault names it: then it is marked on the robot. Without either the facts are those of the one
-  // that was the warmest when the screen was opened
-  const marked = named(wanted) ?? named(faultList.flatMap((f) => f.parts).find((name) => jointOf(info, name)));
-  const [first, setFirst] = useState<string>();
-  if (first === undefined && state) setFirst(warmest(app)?.joint.name ?? '');
-  const one = marked ?? named(first) ?? all[0];
+  const one = named(wanted);
+  /** A press on the chosen one, or beside the robot, chooses none. */
+  const choose = (name: string | undefined) => go(name && name !== wanted ? linkOf(name) : '/robot');
 
   const heats = heatsOf(app);
   const dead = bodyUnknown(view);
@@ -68,7 +65,7 @@ export function Servos({ joint: wanted }: { joint: string }) {
     const value = text(servo);
     const level = levelOf(app, joint, i);
     const button = (
-      <button type="button" aria-pressed={joint === one?.joint} onClick={() => go(linkOf(joint.name))}
+      <button type="button" aria-pressed={joint === one?.joint} onClick={() => choose(joint.name)}
         aria-label={`${joint.title}, ${value === '?' || value === '-' ? 'no data' : value + unit}`}>
         {level && <Mark level={level.level} word={false} />}
         {value}
@@ -84,9 +81,9 @@ export function Servos({ joint: wanted }: { joint: string }) {
   const columns = info.legs.toSorted((a, b) => b.joints.length - a.joints.length)[0];
 
   return (
-    <div className="servos24">
+    <div className="robotscreen">
       <div className="headrow">
-        <h1>Servos</h1>
+        <h1>Robot</h1>
         {hot && top && (
           <p>
             <small>Warmest</small> {top.joint.title} {temps(heatText(app, top.i), top.joint.temperature?.[1])}
@@ -100,14 +97,14 @@ export function Servos({ joint: wanted }: { joint: string }) {
       </div>
       <div className="sgrid">
         <section className="box robotbox" aria-label="Robot model">
-          <ServosModelBox chosen={marked?.joint.name}>
-            {marked && (
+          <ServosModelBox chosen={one?.joint.name} choose={choose}>
+            {one && (
               <button type="button" className="pickline" onClick={() => {
                   detail.current?.scrollIntoView({ block: 'start' });
                   detail.current?.querySelector('h2')?.focus({ preventScroll: true });
                 }}>
-                <span>{marked.joint.title}</span>
-                {hot && temps(heatText(app, marked.i), marked.joint.temperature?.[1])}
+                <span>{one.joint.title}</span>
+                {hot && temps(heatText(app, one.i), one.joint.temperature?.[1])}
                 <i className="chev" />
               </button>
             )}
@@ -182,13 +179,15 @@ export function Servos({ joint: wanted }: { joint: string }) {
               </table>
             </section>
           )}
-          {one && (
+          {one ? (
             <section className="box detail24" ref={detail} aria-label="Chosen servo">
               <ServoDetail joint={one.joint} i={one.i} lost={meters?.lost && (meters.lost[one.joint.name] ?? 0)}
                 more={info.actions.includes('walk') && (
                   <button type="button" className="way" onClick={() => go('/')}>Arm controls<i className="chev" /></button>
                 )} />
             </section>
+          ) : (
+            <p className="none24">Select a servo for details</p>
           )}
         </div>
       </div>

@@ -38,7 +38,7 @@ it('of two things one at a time: the way out of the middle holds until the knob 
 
 const room = (size: string, more: Partial<Room> = {}): Room => {
   const [w = 0, h = 0] = size.split('x').map(Number);
-  return { w, h, room: h - 48, finger: true, keys: false, arm: true, ...more };
+  return { w, h, room: h - 48, finger: true, arm: true, ...more };
 };
 it("four joysticks where they fit; where they do not, the arm's pair gives way", () => {
   for (const size of ['1024x768', '844x390', '667x375', '390x844', '390x664', '375x667', '360x640', '768x1024'])
@@ -55,14 +55,14 @@ it('larger text takes more of the room, so that the small pair gives way sooner'
   expect(deckOf(room('390x664', { text: 2, room: 664 - 96 })).four).toBe(false);
 });
 it('the layout of a window', () => {
-  const as = (size: string, more = {}) => deckOf(room(size, more)).layout;
-  expect(as('1440x900')).toBe('wide');
-  expect(as('1280x720')).toBe('over');
-  expect(as('1024x768')).toBe('over');
-  for (const size of ['1024x768', '1280x720', '1366x650']) expect(as(size, { keys: true }), size).toBe('wide');
+  const as = (size: string) => deckOf(room(size)).layout;
+  for (const size of ['1440x900', '1280x720', '1024x768']) expect(as(size), size).toBe('over');
   expect(as('844x390')).toBe('low');
-  expect(as('844x390', { keys: true })).toBe('low');
   for (const size of ['390x844', '768x1024', '320x256']) expect(as(size), size).toBe('upright');
+});
+it('photo and video leave the row only on the narrowest phones', () => {
+  expect(deckOf(room('360x640')).few).toBe(false);
+  expect(deckOf(room('320x568')).few).toBe(true);
 });
 
 it('the picture goes up until it ends above what covers its middle, and never under the line across the top', () => {

@@ -23,6 +23,11 @@ export interface Fault {
 }
 
 export const deg = (radians: number) => Math.round((radians * 180) / Math.PI);
+/** How the body leans, in degrees: `back 9`, `forward 3, left 6`, or 0. */
+export const leaning = ({ roll, pitch }: { roll: number; pitch: number }) =>
+  ([[deg(pitch), 'forward', 'back'], [deg(roll), 'right', 'left']] as const)
+    .flatMap(([by, more, less]) => (by ? [`${by > 0 ? more : less} ${Math.abs(by)}`] : []))
+    .join(', ') || '0'; // prettier-ignore
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 /** `look_ahead` as people read it */
@@ -61,7 +66,7 @@ export const numbered = (joint: { title: string; servo?: number }) =>
   joint.servo === undefined ? joint.title : `${joint.title} (servo ${joint.servo})`;
 /** Joints that may be moved one by one: the arm and its gripper. */
 export const isLimb = (info: RobotInfo, joint: string) => jointOf(info, joint)?.direct === true;
-export const linkOf = (joint: string) => `/servos/${joint}`;
+export const linkOf = (joint: string) => `/robot/${joint}`;
 
 // ---------------------------------------------------------------- who
 
@@ -84,7 +89,7 @@ const holderName = (holder: Party, me: string | undefined) =>
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
   | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'
-  | 'size' | 'aside'; // prettier-ignore
+  | 'size' | 'aside' | 'square'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
@@ -367,9 +372,12 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       }
     }
   }
-  for (const { name, title, kinds } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
-    const [link, view] = kinds.includes('scan') ? ['/lidar', 'Open Lidar'] : ['/', 'Open Home'];
-    add(`silent ${name}`, 'caution', `${title}: no data`, 'Check its cable.', { parts: [name], link, view });
+  for (const { name, title } of info.sensors.filter((s) => around.silent?.includes(s.name))) {
+    add(`silent ${name}`, 'caution', `${title}: no data`, 'Check its cable.', {
+      parts: [name],
+      link: '/',
+      view: 'Open Home',
+    });
   }
   if (view.weak)
     add('weak', 'caution', view.delay > 500 ? 'Connection too slow to drive' : 'Connection keeps dropping', 'Move closer to the robot or your Wi-Fi router.', {

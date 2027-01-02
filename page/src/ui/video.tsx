@@ -4,10 +4,19 @@ import { api } from '../robot/api.ts';
 import { blind } from '../robot/words.ts';
 import { useApp } from './app.ts';
 import { said } from './asked.ts';
-import { Button } from './buttons.tsx';
+import { Button, Seg } from './buttons.tsx';
+import { kept } from './look.ts';
 import { Sign } from './signs.tsx';
 
-export function EndVideo({ done, look = 'main' }: { done?: () => void; look?: string }) {
+export function EndVideo({ done }: { done?: () => void }) {
+  const { busy, end, why } = useEnd(done);
+  return (
+    <Button look="main" why={why} busy={busy} act={end}>
+      Stop recording
+    </Button>
+  );
+}
+function useEnd(done?: () => void) {
   const { recorder, live, view } = useApp();
   const [busy, setBusy] = useState(false);
   const end = () => {
@@ -24,11 +33,20 @@ export function EndVideo({ done, look = 'main' }: { done?: () => void; look?: st
       )
       .finally(() => setBusy(false));
   };
+  return { busy, end, why: blind(view) ? 'No connection' : '' };
+}
+
+/** In seconds; the first is how it is delivered. The longest is what the robot allows (messages/http.py). */
+const LENGTHS = ['', '60', '300', '1800'] as const;
+const longest = () => kept('videoLength', LENGTHS);
+/** How long a video becomes that nobody stops. This computer keeps it. */
+export function VideoLength() {
+  const [now, setNow] = useState(longest);
   return (
-    <Button look={look} why={blind(view) ? 'No connection' : ''} busy={busy} act={end}>
-      {look.startsWith('rec') && <Sign name="dot" />} Stop recording
-    </Button>
-  );
+    <Seg label="Video length" now={now}
+      choose={(next) => { localStorage.setItem('videoLength', next); setNow(next); }}
+      list={LENGTHS.map((value) => ({ value, text: value ? `${Number(value) / 60} min` : 'Until stopped' }))} />
+  ); // prettier-ignore
 }
 
 function useRecord(say: (trouble: string) => void) {
@@ -37,7 +55,7 @@ function useRecord(say: (trouble: string) => void) {
   const begin = () => {
     setBusy(true);
     void api
-      .recordVideo()
+      .recordVideo(longest() ? Number(longest()) : undefined)
       .then(
         (state) => {
           recorder.tell(state);
@@ -65,25 +83,25 @@ function useShot(say: (trouble: string) => void) {
   };
   return { busy, take };
 }
-/** Both in the rows of Home, where a short note says what went wrong. They keep their place, also without a connection. */
-export function Recorders() {
+/** Photo and video, with the connection or dimmed without it. A short note says what went wrong. */
+export function useRecorders() {
   const { live, view } = useApp();
   const note = (text: string) => live.note(text);
   const shot = useShot(note);
-  const { busy, begin, video } = useRecord(note);
+  const record = useRecord(note);
+  const ending = useEnd();
   const why = blind(view) ? 'No connection' : '';
-  return (
-    <>
-      <Button look="rec" why={why} busy={shot.busy} act={shot.take}>
-        <Sign name="camera" /> Take photo
-      </Button>
-      {video ? (
-        <EndVideo look="rec on" />
-      ) : (
-        <Button look="rec" why={why} busy={busy} act={begin}>
-          <Sign name="dot" /> Record video
-        </Button>
-      )}
-    </>
-  );
+  return [
+    { name: 'Take photo', sign: 'camera' as const, look: '', why, busy: shot.busy, act: shot.take },
+    record.video
+      ? { name: 'Stop recording', sign: 'square' as const, look: 'on', why, busy: ending.busy, act: ending.end }
+      : { name: 'Record video', sign: 'dot' as const, look: 'rec', why, busy: record.busy, act: record.begin },
+  ];
 }
+/** In the row of Home. They keep their place, also without a connection. */
+export const Recorders = () =>
+  useRecorders().map(({ name, sign, look, ...rest }, i) => (
+    <Button key={i} look={`tool ${look}`} name={name} {...rest}>
+      {!rest.busy && <Sign name={sign} />}
+    </Button>
+  ));

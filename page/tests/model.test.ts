@@ -272,6 +272,14 @@ describe('the robot as it looks', () => {
     expect(inSight(m, eye, 1.6, servo('lf_lower'))).toBeGreaterThan(0.5);
     expect(inSight(m, eye, 1.6, servo('limb_yaw'))).toBeLessThan(0.2); // inside the body
   });
+  it('fits into the picture from every side', () => {
+    for (let around = 0; around < 6.3; around += 0.3)
+      for (const above of [0, 0.4, 0.8, 1.55]) {
+        const eye = firstEye(m, 1.3, { around, above });
+        for (const p of m.parts)
+          for (const far of seenAt(eye, 1.3, p.at) ?? [9]) expect(Math.abs(far)).toBeLessThan(0.86);
+      }
+  });
   it('meets a part wherever one of its triangles is', () => {
     const eye = firstEye(m, 1.6);
     const one = { ...m, parts: [servo('lf_lower')] };

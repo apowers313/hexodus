@@ -7,7 +7,7 @@ import {
   aimAt, type Aim, type Angles, type Around, chain, type Hand, handOf, landing, lead, standing, tipOf,
 } from '../robot/hand.ts'; // prettier-ignore
 import {
-  dragged, type Eye, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
+  dragged, type Eye, FIRST, firstEye, inSight, looksOther, type Model, modelOf, nearer, type Part, partAt, seenAt, turned,
 } from '../robot/model.ts'; // prettier-ignore
 import { angle } from '../robot/moves.ts';
 import { Clock, LAG, Play, READ } from '../robot/play.ts';
@@ -28,8 +28,8 @@ export interface Shows {
   chosen?: string;
   /** whether the hand can be led: '' yes, a sentence says why not, undefined: there is no handle */
   hand?: string;
-  /** for a small panel: no floor, no word, and the robot fills the picture. Nobody turns or enlarges it, and it fits the robot again
-   * whenever that comes to rest */
+  /** for a small panel: no floor, no word, and the robot fills the picture from every side. Nobody enlarges it. Turned, it goes
+   * back to its first side when nobody has touched it for a while, or after a double press */
   small?: boolean;
   /** what is under the mouse gets the line, too */
   points?: boolean;
@@ -66,6 +66,7 @@ const AHEAD = 0.03; // meters that the robot's arm is led along the way, so that
 const TIRED = 6; // milliseconds of a picture that the arm's way may take to work out
 const SEEN = { little: 0.25, enough: 0.4 }; // of the chosen servo: between them nothing changes, so nothing flickers
 const REST = 1; // seconds after the last report of a movement: then nothing is drawn until the next
+const BACK = { after: 10_000, takes: 400, twice: 400 }; // milliseconds: a small picture that was turned, and a double press
 const NEAR = 14; // pixels: a servo this close to a finger is meant
 
 function put<K extends keyof HTMLElementTagNameMap>(into: HTMLElement, tag: K, name: string): HTMLElementTagNameMap[K] {
@@ -115,6 +116,11 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   /** where the handle stands, of SIDES: while the hand is led it stays there */
   let side = 0;
   let own: Eye | undefined;
+  /** from where a small picture is seen, once somebody has turned it, and the way back from there */
+  let aside: Pick<Eye, 'around' | 'above'> | undefined;
+  let glide: { from: Pick<Eye, 'around' | 'above'>; began: number } | undefined;
+  let back: ReturnType<typeof setTimeout> | undefined;
+  let pressed = -Infinity;
   let over: Part | undefined;
   let hidden = false;
   /** the fingers that turn the picture; a second one enlarges it */
@@ -298,9 +304,10 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       if (plays && play.last) pose(play.at(clock.go(performance.now() / 1000, play.last.now + LAG)));
       const more = follow() || plays;
       tellLed();
+      const glides = goesBack();
       const eye = eyeNow();
       if (shows?.small) {
-        if (!led && !plays) fit();
+        if (!led && (!plays || glides)) fit();
       } else if (keeps && eye && !turns.size) {
         const kept = keepHand(eye);
         if (kept !== eye) {
@@ -311,8 +318,33 @@ export function robot3d(host: HTMLElement, tells: Tells) {
         keeps = !!led;
       }
       paint();
-      if (more) again();
+      if (more || glide) again();
     });
+  };
+  /** A small picture on its way back to its first side, one picture farther. */
+  const goesBack = () => {
+    if (!glide) return false;
+    const part = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, (performance.now() - glide.began) / BACK.takes); // prettier-ignore
+    const left = (1 + Math.cos(Math.PI * part)) / 2;
+    const { around, above } = glide.from;
+    aside = part < 1 ? { around: FIRST.around + around * left, above: FIRST.above + above * left } : undefined;
+    if (!aside) glide = undefined;
+    return true;
+  };
+  const goBack = () => {
+    if (!aside || led || turns.size) return;
+    const around = aside.around - FIRST.around;
+    glide = { from: { around: Math.atan2(Math.sin(around), Math.cos(around)), above: aside.above - FIRST.above }, began: performance.now() }; // prettier-ignore
+    again();
+  };
+  /** Somebody holds the small picture: it stays as it is. */
+  const holds = () => {
+    clearTimeout(back);
+    glide = undefined;
+  };
+  const rests = () => {
+    clearTimeout(back);
+    if (aside && !led && !turns.size) back = setTimeout(goBack, BACK.after);
   };
   const look = (change: (eye: Eye, first: Eye) => Eye) => {
     if (!first) return;
@@ -322,7 +354,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
   };
   const fit = () => {
     if (!model || !wide) return;
-    first = firstEye(model, wide);
+    first = firstEye(model, wide, aside);
     if (shows?.small) first = { ...first, far: first.far * 0.9 };
     fitted = first;
     first = keepHand(first);
@@ -354,7 +386,8 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (shows?.points) again();
   };
   stage.addEventListener('pointerdown', (e) => {
-    if (shows?.small || e.button || turns.size > 1) return;
+    if (e.button || turns.size > 1 || (shows?.small && (led || turns.size))) return;
+    holds();
     stage.setPointerCapture(e.pointerId);
     turns.set(e.pointerId, { x: e.clientX, y: e.clientY, far: turns.size > 0 });
     if (turns.size > 1) for (const t of turns.values()) t.far = true;
@@ -374,7 +407,13 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (other) {
       const apart = (x: number, y: number) => Math.max(20, Math.hypot(x - other.x, y - other.y));
       look((eye, first) => nearer(eye, apart(e.clientX, e.clientY) / apart(from.x, from.y), first));
-    } else look((eye) => turned(eye, -dx / 120, dy / 120));
+    } else if (!shows?.small) look((eye) => turned(eye, -dx / 120, dy / 120));
+    else if (!led && first) {
+      const { around, above } = turned(first, -dx / 120, dy / 120);
+      aside = { around, above };
+      fit();
+      again();
+    }
   });
   const up = (e: PointerEvent, click: boolean) => {
     const from = turns.get(e.pointerId);
@@ -382,6 +421,11 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     turns.delete(e.pointerId);
     if (!turns.size) stage.classList.remove('dragged');
     if (click && !from.far) tells.press?.(under(e));
+    if (!shows?.small) return;
+    const now = click && !from.far ? performance.now() : -Infinity;
+    if (now - pressed < BACK.twice) goBack();
+    else rests();
+    pressed = now;
   };
   stage.addEventListener('pointerup', (e) => up(e, true));
   stage.addEventListener('pointercancel', (e) => up(e, false));
@@ -409,6 +453,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
       return;
     }
     grip.setPointerCapture(e.pointerId);
+    holds();
     led = { by: e, off: tip.map((v, k) => v - (at[k] ?? 0)) as Vec, at: tip, f: chain(hand, q).f, q, way: [q], to: '', why: '', around }; // prettier-ignore
     keeps = true;
     point(undefined);
@@ -429,6 +474,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     if (led?.by.pointerId !== e.pointerId) return;
     led = undefined;
     tells.let?.(e);
+    rests();
     again();
   }
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) grip.addEventListener(kind, end);
@@ -489,6 +535,7 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     },
     end: () => {
       cancelAnimationFrame(frame);
+      clearTimeout(back);
       watch.disconnect();
       picture.end();
       for (const el of [stage, ahead, lines, grip]) el.remove();

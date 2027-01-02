@@ -1,6 +1,6 @@
 // What the page says about motors, stops, faults, control and the record, as somebody reads it.
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, goTo, keepStanding, menuOf, pass, posture, slide, test } from './setup.ts';
+import { expect, goTo, keepStanding, menuOf, pass, posture, turn, test } from './setup.ts';
 
 test('after a reload the place of the controls says how to get them', async ({ page, open }) => {
   await open('/', 'standing');
@@ -20,7 +20,7 @@ test('over a connection too slow to drive, the place of the controls says so', a
 test('a robot that was halted while it stood up is not said to have its motors off', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/', 'lying');
-  await slide(page, 'stand up');
+  await turn(page, 'Stand up');
   await expect.poll(() => robot.playing).toBe('stand');
   await page.locator('#stop').click();
   await page.getByRole('button', { name: 'Details' }).click();
@@ -30,8 +30,7 @@ test('a robot that was halted while it stood up is not said to have its motors o
   await expect(page.locator('.bar .st strong')).toHaveText('Motors on');
   expect(robot.posture).toBe('lying');
   await expect(posture(page)).toBeEnabled();
-  await expect(posture(page)).not.toBeChecked();
-  await expect(page.locator('.next')).toHaveText('Motors on. Slide to stand up.');
+  await expect(posture(page)).toHaveAccessibleName('Stand up');
 });
 test('the robot stops for a blocked joint: what to do is in sight, on every page', async ({ page, open, server }) => {
   await open('/', 'standing');

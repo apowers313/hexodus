@@ -34,8 +34,8 @@ python3 -m venv ~/hexodus
 ```
 
 `tools/setup` and `tools/wheels` fetch the tools into this folder and make the packages, because there are none to download yet.
-The last line starts the robot and prints the address of the page and its password. Open the page, sign in, and slide the
-switch to **Standing**. When the robot stands, hold the key W.
+The last line starts the robot and prints the address of the page and its password. Open the page, sign in, and press
+**Stand up**, the first sign in the row at the bottom. When the robot stands, hold the key W.
 
 [First walk in the simulator](docs/tutorials/simulator.md) goes on from here.
 

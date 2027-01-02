@@ -1,6 +1,6 @@
-/* Servos. The robot is as high as the window allows; the tables and the chosen servo stand beside it, in a column that
+/* The screen Robot. The robot is as high as the window allows; the tables and the chosen servo stand beside it, in a column that
  scrolls by itself. */
-.servos24 {
+.robotscreen {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -63,7 +63,6 @@
 .views .b {
   justify-content: center;
   min-width: var(--btn);
-  padding: 2px 8px;
 }
 .robotbox > .heatlegend {
   padding: 8px;
@@ -97,6 +96,9 @@
 .side24 > .box {
   width: 100%;
 }
+.none24 {
+  color: var(--soft);
+}
 .grid {
   table-layout: fixed;
 }
@@ -114,12 +116,16 @@
 }
 .grid.arm :is(thead, tbody) tr > :first-child {
   width: 58px;
+  padding-right: 2px;
   white-space: normal;
   line-height: 1.15;
 }
+/* a column is as wide as its longest word, which never breaks */
+.grid.arm {
+  table-layout: auto;
+}
 .grid.arm thead .n {
   padding-inline: 1px;
-  overflow-wrap: anywhere;
   letter-spacing: -0.02em;
 }
 .grid tbody td {
@@ -168,10 +174,11 @@
 /* the chosen servo */
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); /* larger text: one under the other */
+  overflow: hidden;
 }
-.pair > .kv + .kv {
-  border-left: 1px solid var(--line);
+.pair > .kv {
+  box-shadow: -1px -1px var(--line);
 }
 .graphbox {
   padding: 8px;
@@ -200,7 +207,7 @@
 }
 /* a phone held sideways: the screen scrolls, and the tables stay beside the robot */
 @media (max-height: 500px) and (min-width: 761px) {
-  .servos24 {
+  .robotscreen {
     display: block;
     height: auto;
   }
@@ -214,7 +221,7 @@
 }
 /* narrow: the robot, the chosen servo in one line, the buttons for the view, the tables, the facts, and last the scales */
 @media (max-width: 760px) {
-  .servos24 {
+  .robotscreen {
     display: block;
     height: auto;
     padding: 8px;
@@ -224,6 +231,9 @@
     flex-direction: column;
     gap: 12px;
   }
+  .none24 {
+    display: none;
+  }
   .robotbox {
     display: contents;
     overflow: visible;
@@ -231,7 +241,7 @@
   .robotbox > * {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
   .stagebox {
     flex: none;
@@ -247,14 +257,5 @@
   }
   .robotbox > .heatlegend {
     order: 2;
-  }
-}
-@media (max-width: 520px) {
-  .pair {
-    grid-template-columns: 1fr;
-  }
-  .pair > .kv + .kv {
-    border-top: 1px solid var(--line);
-    border-left: 0;
   }
 }

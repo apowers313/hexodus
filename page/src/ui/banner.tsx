@@ -32,8 +32,8 @@ import { temps } from './temp.tsx';
 
 // ---------------------------------------------------------------- actions
 
-/** The switch Lying / Standing where it can go to an end. On Home it stands in the rows, in every state. */
-export function PostureSwitch() {
+/** Stands up or lies down, where it can. On Home it stands in the row, in every state. */
+export function PostureButton() {
   const app = useApp();
   const { state, path } = app;
   const no = (action: 'stand' | 'lie_down') => refusal(state, action) !== undefined;
@@ -62,7 +62,7 @@ export function MotorsOffButton({
   const why = state && isDown(state) ? 'Motors are off already' : state?.status !== 'stopped' || refusal(state, 'motors_off') !== undefined ? 'Stop the robot first' : ''; // prettier-ignore
   if (why && !stays) return null;
   return (
-    <FarEnd><Button look="danger" why={why} act={(el) =>
+    <FarEnd><Button look="danger tall" why={why} act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
           if (!ok || !code) return;
           const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the arm will fall. Use this only if something is caught.' };
@@ -233,14 +233,14 @@ export function bannerNow(app: App): Banner | null {
       ),
       acts: lies ? (
         <>
-          <PostureSwitch />
+          <PostureButton />
           <MotorsOffButton />
         </>
       ) : (
         <>
           <FreeButton />
           {stop.link && <Open to={stop.link.to}>{stop.link.label}</Open>}
-          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <PostureSwitch />}
+          {!isDown(state) && state.cannot.clear_stop !== 'tilted' && <PostureButton />}
           {state.cannot.clear_stop !== 'tilted' && <MotorsOffButton />}
         </>
       ),
@@ -439,12 +439,17 @@ function Next() {
     if (why === 'settings_refused') return <Card><Open to="/settings/robot">Open Settings</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
-    if (why === undefined && !view.inControl && !foldsFirst) return <Card text="This browser is not in control."><TakeButton /></Card>; // prettier-ignore
-    if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'} />;
+    if (why === undefined && !view.inControl && !foldsFirst)
+      return (
+        <Card>
+          <TakeButton />
+        </Card>
+      );
+    if (why === undefined) return foldsFirst ? <Card text={foldsFirst} /> : null;
     return <Card text={sentence({ error: why }, info)} />;
   }
   // standing up was stopped halfway
-  if (state.posture !== 'standing') return <Card text={foldsFirst ?? 'Motors on. Slide to stand up.'} />;
+  if (state.posture !== 'standing') return foldsFirst ? <Card text={foldsFirst} /> : null;
   if (view.inControl) {
     const no = noWalking(state, info);
     return no ? <Card text={temps(no, faultList.find((f) => f.key.startsWith('servo_warm'))?.limit)} /> : null; // the controls are there

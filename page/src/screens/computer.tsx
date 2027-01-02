@@ -164,7 +164,7 @@ export function Computer({ m, wrong }: { m: Meters | undefined; wrong: string })
                 <h3>Safety program</h3>
                 <Table label="Safety program" keyOf={(r) => r.name} rows={counters(m)}
                   columns={[{ head: 'Counter', of: (r) => r.name }, { head: 'Count', number: true, of: (r) => r.count }]} />
-                <button type="button" className="way" onClick={() => go('/servos')}>Timeouts by servo<i className="chev" /></button>
+                <button type="button" className="way" onClick={() => go('/robot')}>Timeouts by servo<i className="chev" /></button>
               </section>
             )}
             {networks(m).map(({ name, facts }, _, all) => (

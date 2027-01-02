@@ -1,6 +1,6 @@
 import { PASSWORD } from '../fake/server.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, goTo, keepStanding, slide, test, pass } from './setup.ts';
+import { expect, goTo, keepStanding, turn, test, pass } from './setup.ts';
 
 test('signs in, and explains Stop once', async ({ page, open, server }) => {
   await open('/', 'lying', { first: true });
@@ -164,7 +164,7 @@ test('stands up by itself when the legs are out of place, and says that it folds
   await open('/', 'lying');
   server.robot.posture = 'other'; // limp, and somebody moved the legs
   await expect(page.getByText('The robot will fold its arm and draw in its legs, then stand up.')).toBeVisible();
-  await slide(page, 'stand up');
+  await turn(page, 'Stand up');
   await expect(page.locator('.bar .st strong')).toHaveText('Folding legs...');
   await expect(page.locator('.next')).toContainText('Then it stands up.');
   await expect(page.locator('.bar .st strong')).toHaveText('Standing up...');
@@ -385,15 +385,10 @@ test('six groups are six tabs; what cannot be done now is dimmed and says why', 
   const [left, right] = [await restart.boundingBox(), await off.boundingBox()];
   expect((right?.x ?? 0) - (left?.x ?? 0) - (left?.width ?? 0)).toBeGreaterThanOrEqual(24);
 });
-test('what is long stands closed: the ranges of the joints and the settings file', async ({ page, open }) => {
+test('what is long stands open too: the ranges of the joints and the settings file', async ({ page, open }) => {
   await open('/settings/safety', 'lying');
-  const joint = page.getByText('Left front hip (servo 5)');
-  await expect(joint).toBeHidden();
-  await page.getByText('Joint ranges').click();
-  await expect(joint).toBeVisible();
+  await expect(page.getByText('Left front hip (servo 5)')).toBeVisible();
   await page.getByRole('tab', { name: 'Robot' }).click();
-  await expect(page.getByText('speed.x')).toBeHidden();
-  await page.getByText('Settings file (read only)').click();
   await expect(page.getByText('speed.x')).toBeVisible();
   await expect(page.getByText(/^limits\.joints/)).toHaveCount(1); // one row, not one of each joint
 });

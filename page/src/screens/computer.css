@@ -28,14 +28,19 @@
   align-content: start;
   align-items: center;
   gap: 4px 8px;
-  padding: 8px;
+  padding: 4px 8px 8px;
   text-align: left;
+}
+/* its name stands at the height of the title of any other box */
+.meter > span:first-child {
+  font-weight: 600;
 }
 .meter:hover {
   border-color: var(--accent);
 }
 .meter > b {
   font-size: var(--fs-t);
+  line-height: 1;
 }
 .meter > .sign {
   width: 15px;

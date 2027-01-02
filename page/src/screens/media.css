@@ -26,7 +26,7 @@
 .thumbs > li {
   position: relative;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--panel);
   overflow: hidden;
 }
@@ -65,7 +65,7 @@
   align-items: center;
   gap: 4px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: #10181dd6;
   color: #fff;
   font-size: var(--fs-s);
@@ -98,7 +98,7 @@
 .shot {
   max-height: max(160px, calc(100dvh - 330px));
   width: 100%;
-  border-radius: 5px 5px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   overflow: hidden;
 }
 .media .box {

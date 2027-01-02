@@ -87,11 +87,11 @@ years; the system check on the website tells it 60 days before, and the robot th
 
 ## Install the page as an app
 
-It then has an icon and a window of its own, and says so when the robot is switched off. On the website: **Settings**, **This device**, **Install as an app**.
+It then has an icon and a window of its own, and says so when the robot is switched off.
 
 | Browser | Steps |
 |---|---|
-| Chrome, Edge | The button **Install...** on the website |
+| Chrome, Edge | **Install app** behind the three dots on **Home**, or **Install...** under **Settings**, **This device**. Both are there only while the browser offers it |
 | Safari on a Mac, from macOS 14 | "File", "Add to Dock", "Add" |
 | Firefox on Windows | The web apps icon in the address bar, "Add to taskbar" |
 | Firefox on a Mac or Linux | Not possible. Make a bookmark, or use another browser |

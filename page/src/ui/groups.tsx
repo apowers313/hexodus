@@ -1,14 +1,14 @@
 // The three groups of controls, for walking, the body and the arm, and what belongs to them. The buttons carry only their
 // mark: press.ts finds them by it, for the mouse and for their key.
-import { type ReactNode, useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { landing, looksAside } from '../robot/hand.ts';
 import { floorInView, lookDown, measured, poseNow, poseTitle } from '../robot/moves.ts';
 import type { RobotInfo } from '../contract/http.ts';
 import { speedNow } from '../robot/way.ts';
-import { bodyUnknown, deg } from '../robot/words.ts';
+import { bodyUnknown, leaning } from '../robot/words.ts';
 import { type Action, ready, slow, useApp } from './app.ts';
 import { Button, Seg } from './buttons.tsx';
-import { ACTS, digitOf, GOES, goPose, isWalk, pointerOf, SHARE, type Speed } from './controls.ts';
+import { ACTS, digitOf, GOES, goPose, isWalk, SHARE } from './controls.ts';
 import { ActSign, Sign } from './signs.tsx';
 import { Table } from './table.tsx';
 
@@ -154,7 +154,7 @@ export function WalkGroup({ hidden, corner }: Card) {
   ); // prettier-ignore
 }
 
-export function BodyGroup({ hidden, close, corner }: Card) {
+export function BodyGroup({ hidden, close }: Card) {
   const { info, view } = useApp();
   const [controls] = useControls();
   const { height, roll, pitch } = info.pose_limits;
@@ -164,11 +164,10 @@ export function BodyGroup({ hidden, close, corner }: Card) {
       name="Body"
       hidden={hidden}
       close={close}
-      corner={corner}
       facts={
         <>
           <Fact name="Height" value={at ? Math.round(at.height * 1000) : '-'} unit="mm" />
-          <Fact name="Tilt" value={at ? Math.abs(deg(Math.hypot(at.roll, at.pitch))) : '-'} unit="deg" />
+          <Fact name="Tilt" value={at ? leaning(at) : '-'} unit="deg" />
         </>
       }
     >
@@ -243,45 +242,36 @@ export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card)
 }
 
 const SPEEDS = ['Slow', 'Normal', 'Fast'] as const;
-/** A slider with three stops. One is chosen by a tap on it, or by dragging the knob; a finger that only lands sets nothing. */
-export function SpeedSlider() {
+/** Three steps, one after the other. What it is now shows in how many arrows are lit. */
+export function SpeedButton() {
+  const { live } = useApp();
+  const [controls, { chosen }] = useControls();
+  const at = SPEEDS.indexOf(chosen);
+  return (
+    <Button
+      look="tool"
+      name={`Speed: ${chosen}`}
+      act={() => {
+        controls.choose({ speed: SPEEDS[(at + 1) % 3] });
+        const now = controls.get();
+        live.note(SHARE[now.chosen] > SHARE[now.speed] ? `${now.chosen} from the next push` : `Speed: ${now.chosen}`);
+      }}
+    >
+      <svg className="toolsign" viewBox="0 0 24 24" aria-hidden="true">
+        {[2, 9, 16].map((x, i) => (
+          <path key={x} className="thin" d={`M${x} 5l6 7l-6 7`} opacity={i > at ? 0.3 : 1} />
+        ))}
+      </svg>
+    </Button>
+  );
+}
+/** How fast it walks now, as the robot measures it, and how fast it may at the chosen speed. */
+export function SpeedNow() {
   const { info, state, view } = useApp();
-  const [controls, { speed, chosen }] = useControls();
-  const box = useRef<HTMLDivElement>(null);
-  const finger = useRef('');
-  const choose = (speed: Speed | undefined) => {
-    if (speed) controls.choose({ speed });
-  };
+  const [, { speed }] = useControls();
   const [ahead = 0, left = 0] = speedNow(state) ?? view.motion?.way ?? [];
   const cm = (v: number) => (Math.round(v * 1000 + 1e-6) / 10).toFixed(1);
-  const waits = SHARE[chosen] > SHARE[speed];
-  return (
-    <div className="speed" role="group" aria-label="Speed" ref={box}>
-      {SPEEDS.map((stop) => (
-        <button type="button" key={stop} aria-pressed={stop === chosen} onClick={() => { choose(stop); }}>
-          {stop}
-        </button>
-      ))}
-      <i
-        className="knob"
-        style={{ left: `calc(${((SPEEDS.indexOf(chosen) + 0.5) * 100) / 3}% - 7px)` }}
-        onPointerDown={(e) => {
-          if (e.button || finger.current) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          finger.current = pointerOf(e);
-        }}
-        onPointerMove={(e) => {
-          if (!box.current || finger.current !== pointerOf(e)) return;
-          const { left, width } = box.current.getBoundingClientRect();
-          choose(SPEEDS[Math.max(0, Math.min(2, Math.floor((3 * (e.clientX - left)) / width)))]);
-        }}
-        onLostPointerCapture={() => { finger.current = ''; }}
-      />
-      <small>
-        {waits ? `${chosen} from the next push` : `${cm(Math.hypot(ahead, left))} of ${cm(SHARE[speed] * (info.max_speed?.[0] ?? 0))} cm/s`}
-      </small>
-    </div>
-  ); // prettier-ignore
+  return <>{`${cm(Math.hypot(ahead, left))} of ${cm(SHARE[speed] * (info.max_speed?.[0] ?? 0))} cm/s`}</>;
 }
 
 /** Four tables of key and action. Keys that belong together share a row. */

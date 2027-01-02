@@ -66,7 +66,7 @@ with Robot() as robot, robot.control("approach") as c:
 `drive()` is a wish that holds for half a second. The loop repeats it with every turn of the lidar, about ten times a second. If your program crashes or hangs, the
 wishes end, and the robot stands still by itself.
 
-`nearest()` says `None` when it is not known what is ahead, for example because the arm is in front of the lidar. Then this program does not walk.
+`nearest()` says `None` when it is not known what is ahead, for example because the arm is in front of the lidar, or because the body leans and the lidar meets the floor there. Then this program does not walk.
 Standing up ends with the arm folded, out of the way. Keep that in mind when your program moves the arm.
 
 The lidar sees one flat slice of the room. It does not see stairs, table edges or low things.

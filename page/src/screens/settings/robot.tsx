@@ -103,8 +103,7 @@ export function shown(values: SettingRow[]): SettingRow[] {
 /** A text of the file without its quotes. */
 const bare = (value: string | undefined) => value?.replace(/^"(.*)"$/, '$1');
 const SettingsFile = ({ rows }: { rows: SettingRow[] }) => (
-  <details className="box wide">
-    <summary>Settings file (read only)</summary>
+  <Box title="Settings file (read only)" wide>
     <Table
       label="Settings file"
       columns={[
@@ -123,5 +122,5 @@ const SettingsFile = ({ rows }: { rows: SettingRow[] }) => (
     <p>
       <code>/etc/rospider/robot.toml</code> on the robot. Changes to the file take effect after the programs restart.
     </p>
-  </details>
+  </Box>
 ); // prettier-ignore

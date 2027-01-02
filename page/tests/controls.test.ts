@@ -408,6 +408,19 @@ describe('height and tilt', () => {
     const top = line.robot.info.pose_limits.height?.[1] ?? 0;
     expect(Math.max(...wishes().map((w) => w.pose?.height ?? 0))).toBeLessThanOrEqual(top);
   });
+  it('tilts from the front over level to the back, and says at each end why it goes no farther', async () => {
+    for (const [id, way, end] of [['body-forward', 1, 'forward'], ['body-back', -1, 'back'], ['body-left', -1, 'left'], ['body-right', 1, 'right']] as const) {
+      c.press(id, 'key');
+      while (c.shown.on.length) await pass(50);
+      expect(c.shown.limit).toBe(`The body tilts ${end} 9 deg at most`);
+      expect(c.shown.on).toEqual([]);
+      c.letGo(id, 'key');
+      await rests();
+      expect(c.standsNow()?.[ACTS[id]?.axis as 'pitch' | 'roll']).toBeCloseTo(way * 0.15, 2);
+      c.press(id, 'key');
+      expect(note()).toBe(`The body tilts ${end} 9 deg at most`);
+    }
+  }); // prettier-ignore
   it('counts as at its end where the servos end up a hair before it', () => {
     const { height = 0 } = c.bodyNow() ?? {};
     line.robot.info.pose_limits.height = [height - 0.0015, 1];

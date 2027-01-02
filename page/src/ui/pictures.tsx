@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import type { RobotInfo } from '../contract/http.ts';
 import type { Lens } from '../contract/sensors.out.ts';
-import { landing } from '../robot/hand.ts';
-import { measured } from '../robot/moves.ts';
-import { type Item, nearest, readScan, type Reading } from '../robot/sensors.ts';
+import { landing, linesOf } from '../robot/hand.ts';
+import { angle, measured } from '../robot/moves.ts';
+import { follow, type Item, type Mark, readScan, type Reading, things } from '../robot/sensors.ts';
 import { inward, place, type Shape, type Turn, type Vec } from '../robot/shape.ts';
 import { LOOK, placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
@@ -27,8 +27,20 @@ export function Why({ reading, of = 'Sensor' }: { reading: Reading; of: string |
 export const seconds = (reading: Reading) => Math.round(reading.age ?? 0);
 
 export const cameraOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('color'));
-export const nearestTo = ({ info, shape, state }: Pick<App, 'info' | 'shape' | 'state'>, item: Item) =>
-  nearest(readScan(item), info.outline, item.head.frame, shape, measured(info, state));
+let last: { item: Item; mark: Mark | undefined } | undefined;
+/** The mark of this scan, the same for all who ask: it follows from the scan before, and from the legs as they were then. */
+export function nearestTo({ info, shape, state }: Pick<App, 'info' | 'shape' | 'state'>, item: Item): Mark | undefined {
+  if (last?.item !== item) {
+    const now = measured(info, state);
+    const ordered = Object.fromEntries(info.joints.map(({ name }) => [name, angle(info, state, name) ?? NaN]));
+    const feetOf = (s: Shape) =>
+      [{ ...ordered, ...now }, ordered].map((q) => linesOf(s, info, q).flatMap((leg) => leg.slice(-1)));
+    const feet = shape && state?.posture === 'standing' ? feetOf(shape) : [];
+    const points = things(readScan(item), info.outline, item.head.frame, shape, now, feet);
+    last = { item, mark: follow(last?.mark, points, item.head.taken, info.max_speed) };
+  }
+  return last.mark;
+}
 export const scannerOf = (info: RobotInfo) => info.sensors.find((s) => s.kinds.includes('scan'));
 
 // ---------------------------------------------------------------- where a walk leads

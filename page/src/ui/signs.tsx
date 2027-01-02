@@ -38,6 +38,7 @@ const PATHS: Record<Name, React.ReactNode> = {
   video: <path d="M1.500 4h8.500v3l4.500-2.500v7L10 9v3H1.500z" fill="currentColor" />,
   ring: <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="2.4" />,
   dot: <circle cx="8" cy="8" r="5.6" fill="currentColor" />,
+  square: <path d="M3 3h10v10H3z" fill="currentColor" />,
   arrow: <path d="M4 2.5 L13.5 8 L4 13.5 Z" fill="currentColor" />,
   octagon: <path d="M5.3 1.5h5.4l3.8 3.8v5.4l-3.8 3.8H5.3l-3.8-3.8V5.3z" fill="currentColor" />,
   warning: (
@@ -129,6 +130,20 @@ const ACT: Record<string, React.ReactNode> = {
   'grip:1': line('M12 21v-5M12 16L4 10l3-7M12 16l8-6-3-7'),
   'grip:-1': line('M12 21v-5M12 16L7 10l4-7M12 16l5-6-4-7'),
 }; // prettier-ignore
+const legs = (d: string) => <path d={d} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />; // prettier-ignore
+/** What stands in the row at the bottom of Home beside the signs of photo and video. */
+const TOOL = {
+  lying: <><rect x="6" y="14" width="12" height="5" rx="1.5" fill="currentColor" />{legs('M6 16.5L3.500 11.500L1.500 19M18 16.500l2.500-5l2 7.500')}</>,
+  standing: <><rect x="6" y="5" width="12" height="5" rx="1.5" fill="currentColor" />{legs('M6 7.500L2.500 11v9M18 7.500l3.500 3.500v9')}</>,
+  body: <><rect x="3" y="9.500" width="18" height="5" rx="1.5" fill="currentColor" />{legs('M12 6V2.500M9.500 4.500L12 2l2.500 2.500M12 18v3.500M9.500 19.500L12 22l2.500-2.500')}</>,
+  arm: <><path d="M2 18.500h9V22H2z" fill="currentColor" />{legs('M6.500 18V11L13.500 7M20.500 2.500L15.500 2.500L13.500 7L17.500 10.500L21.500 8.500')}</>,
+  more: <path d="M3 9.500h5v5H3zM9.500 9.500h5v5h-5zM16 9.500h5v5h-5z" fill="currentColor" />,
+}; // prettier-ignore
+export const ToolSign = ({ name }: { name: keyof typeof TOOL }) => (
+  <svg className="toolsign" viewBox="0 0 24 24" aria-hidden="true">
+    {TOOL[name]}
+  </svg>
+);
 /** The gripper has one sign, and one pair of keys, whichever control moves it. */
 export const signOf = (id: string) => id.replace(/^joint:.*:(-?)1$/, (_, less) => (less ? 'grip-close' : 'grip-open'));
 export const ActSign = ({ id }: { id: string }) => (

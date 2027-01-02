@@ -2,6 +2,7 @@
 
 import json
 import math
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -77,9 +78,25 @@ def test_a_link_behind_a_joint_that_follows_another() -> None:
 
 def test_nearest_leaves_the_robot_out() -> None:
     flat = np.zeros(3, np.float32)
-    seen = Scan(1, 0.0, 0.1, flat, np.array([0.1, np.nan, 2], np.float32), flat, np.array([True, False, False]))
-    assert seen.nearest(-1, 1) == 2
-    assert Scan(1, 0.0, 0.1, flat, seen.ranges, flat, ~np.isnan(seen.ranges)).nearest(-1, 1) is None
+    ranges, none = np.array([0.1, np.nan, 2], np.float32), np.zeros(3, np.bool_)
+    assert Scan(1, 0.0, 0.1, flat, ranges, flat, np.array([True, False, False]), none).nearest(-1, 1) == 2
+    assert Scan(1, 0.0, 0.1, flat, ranges, flat, ~np.isnan(ranges), none).nearest(-1, 1) is None
+
+
+def test_the_floor_is_no_thing() -> None:
+    """A lidar that leans with the body meets it."""
+    moments = json.loads((TREE / "tests/own_body.json").read_text(encoding="ascii"))["floor"]["moments"]
+    about = json.loads((TREE / "robots/rospider/robot.json").read_text(encoding="ascii"))
+    legs = [leg["joints"] for leg in tomllib.loads((TREE / "robots/rospider/robot.toml").read_text())["leg"]]
+    body = OwnBody(about["body"]["outline"], urdf_text("rospider"), legs)
+    for moment in moments:
+        angles, ranges = np.array(moment["floor"] + moment["things"], np.float32).T
+        found = body.on_floor(angles, ranges, "lidar_link", moment["measured"], moment["ordered"])
+        assert found.tolist() == [True] * len(moment["floor"]) + [False] * len(moment["things"]), moment["what"]
+        assert not body.on_floor(angles, ranges, "lidar_link").any()  # it does not stand
+        flat = np.zeros(len(ranges), np.float32)
+        scan = Scan(1, 0.0, 0.1, angles, ranges, flat, np.zeros(len(ranges), np.bool_), found)
+        assert scan.nearest(-math.pi, math.pi) == pytest.approx(min(far for _, far in moment["things"]))
 
 
 def test_a_scan_knows_where_the_legs_are_now(real: SimulatedRobot) -> None:

@@ -1,6 +1,6 @@
 .codefield {
   width: 12.5rem;
-  min-height: 44px;
+  min-height: 2rem;
   font-size: var(--fs-t) !important;
   letter-spacing: 0.08em;
 }

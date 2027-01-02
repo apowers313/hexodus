@@ -1,7 +1,8 @@
-"""Which points of a scan are the robot itself: the same rule as on the page (page/src/robot/sensors.ts).
+"""Which points of a scan are the robot itself, or the floor: the same rule as on the page (page/src/robot/sensors.ts).
 
 Both are tested with tests/own_body.json."""
 
+import itertools
 import math
 from collections.abc import Mapping, Sequence
 from xml.etree import ElementTree as ET
@@ -11,12 +12,15 @@ from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 SELF = 0.085  # meters: so near to the lidar, or to the middle line of a part, is the robot itself
+FLOOR = 0.03  # meters: closer than this to the floor, a point is the floor. The page's file says how it was measured
 
 
 class OwnBody:
-    """outline: of the body, seen from above. urdf: the drawing, which says where every part sits."""
+    """outline: of the body, seen from above. urdf: the drawing, which says where every part sits.
 
-    def __init__(self, outline: Sequence[Sequence[float]], urdf: str) -> None:
+    legs: the joints of each, from the body to the foot."""
+
+    def __init__(self, outline: Sequence[Sequence[float]], urdf: str, legs: Sequence[Sequence[str]] = ()) -> None:
         self._outline = outline
         joints = {_text(j, "child", "link", ""): j for j in ET.fromstring(urdf).iter("joint")}
         waiting = [(_text(joint, "parent", "link", ""), child) for child, joint in joints.items()]
@@ -27,6 +31,11 @@ class OwnBody:
             waiting = [pair for pair in waiting if pair[0] not in places]
             places.update(child for _, child in ready)
             self._parts += [_Part(parent, child, joints[child]) for parent, child in ready]
+        # a foot is what hangs on the last link that a joint of the leg moves
+        last = {_text(joint, "parent", "link", ""): child for child, joint in joints.items()}
+        moved = {joint.get("name", ""): child for child, joint in joints.items()}
+        self._bends = {name for leg in legs for name in leg}
+        self._feet = [last.get(moved.get(leg[-1], ""), "") for leg in legs]
 
     def among(
         self, angles: NDArray[np.float32], ranges: NDArray[np.float32], frame: str, joints: Mapping[str, float]
@@ -43,6 +52,31 @@ class OwnBody:
             lines = [(places[p.parent][:3, 3], places[p.child][:3, 3]) for p in self._parts if p.child != frame]
             own |= _near_a_line(points, np.array(lines).reshape(-1, 2, 3))
         return own
+
+    def on_floor(
+        self,
+        angles: NDArray[np.float32],
+        ranges: NDArray[np.float32],
+        frame: str,
+        *joints: Mapping[str, float],
+    ) -> NDArray[np.bool_]:
+        """True where a point is the floor on which the robot stands: a lidar that leans with the body meets it.
+
+        joints: their angles as measured, and as ordered. While the body moves the truth lies between."""
+        flat = np.stack([np.cos(angles), np.sin(angles), np.zeros(len(angles))], 1) * ranges[:, None]
+        heights: list[Array] = []
+        for known in joints:
+            places = self._places(known)
+            if frame in places and self._bends <= known.keys() and all(foot in places for foot in self._feet):
+                points = flat @ places[frame][:3, :3].T + places[frame][:3, 3]
+                feet = np.array([places[foot][:3, 3] for foot in self._feet]).reshape(-1, 3)
+                if over := _over_feet(feet):
+                    normal, at = over
+                    heights.append((points - at) @ normal)
+        if not heights:
+            return np.zeros(len(angles), np.bool_)
+        floor: NDArray[np.bool_] = (np.min(heights, 0) <= FLOOR) & (np.max(heights, 0) >= -FLOOR)
+        return floor
 
     def _on_body(self, points: Array) -> NDArray[np.bool_]:
         """Seen from above."""
@@ -82,6 +116,22 @@ class _Part:
         own = self._still.copy()
         own[:3, :3] @= _turn(self._axis, angle * self._factor)
         return own
+
+
+def _over_feet(feet: Array) -> tuple[Array, Array] | None:
+    """The floor: a direction straight up from it and a point of it. None: these feet carry nothing.
+
+    It is the plane through three feet with no foot under it and the middle of the robot over it."""
+    for three in itertools.combinations(feet, 3):
+        a, b, c = three
+        normal = np.cross(b - a, c - a)
+        up = math.copysign(1, normal[2])
+        sides = [(p[0] * q[1] - p[1] * q[0]) * up for p, q in ((a, b), (b, c), (c, a))]
+        if normal[2] and min(sides) >= 0:
+            normal = normal * up / np.linalg.norm(normal)
+            if ((feet - a) @ normal).min() > -0.001:
+                return normal, a
+    return None
 
 
 def _near_a_line(points: Array, lines: Array) -> NDArray[np.bool_]:

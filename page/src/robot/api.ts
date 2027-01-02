@@ -79,7 +79,8 @@ export const api = {
   takePicture: async () => (await (await post('media/picture', undefined, 30)).json()) as Http.MediaFile,
   deleteMedia: (name: string) => ask(`media/${name}`, { method: 'DELETE' }, 30),
   video: () => read<Http.VideoState>('video'),
-  recordVideo: async () => (await (await post('video', undefined, 30)).json()) as Http.VideoState,
+  recordVideo: async (seconds?: number) =>
+    (await (await post('video', seconds === undefined ? undefined : { seconds }, 30)).json()) as Http.VideoState,
   endVideo: async () => (await (await post('video/end', undefined, 30)).json()) as Http.VideoState,
   batteryWarning: (percent: number) => post('settings/battery-warning', { percent }),
   lieDownAfter: (seconds: number) => post('settings/lie-down-after', { seconds }),

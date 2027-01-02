@@ -31,9 +31,22 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 ## To measure on the robot
 
+- Tilt the standing body farther than 8.6 degrees. By the geometry of the legs the limit is small: forward or back alone 18 to 25 degrees are possible, to the side 18 to 29. With a reserve of 0.1 rad in every joint, 10 mm under the body and 30 mm of balance with the arm anywhere, this is left (calculated, in degrees):
+
+  | Height | Forward, back | Left, right | Both at once, together |
+  |---|---|---|---|
+  | 60 mm | 14 | 15 | 12 |
+  | 70 mm | 18 | 20 | 16 |
+  | 80 mm | 21 | 23 | 20 |
+  | 92 mm | 20 | 28 | 23 |
+  | 110 mm | 17 | 22 | 19 |
+  | 125 mm | 16 | 17 | 15 |
+
+  Joints end it, or the floor under a low body; balance never does. Today both limits at once are 12 degrees together, which is all there is at 60 mm. One limit for every height could be 10 degrees from 70 mm up, or 14 for one direction alone. Not calculated: what the servos on the low side have to hold, whether feet slip, and whether legs touch each other or the body. So first on the robot: 10, 12, then 14 degrees in each direction at 92 mm, one hand at the power switch, and watch load, temperature and feet. Then change `pose` in the robot file.
+- Calibrate the tilt sensor of the robot that was measured on 2026-12-30 and 2026-12-31: standing level by its legs, it said 2.0 to 2.5 degrees to the right in every recording.
 - Whether hips and upper legs can be measured well enough to store what their ends say: two checks on two floors must agree within 1 degree. And whether the free way of the check may be faster than 20 degrees a second: nobody has measured how far a free joint is behind at 40. An upper leg that sits off by less than a whole tooth is not named by the check.
 - Joints pushed by hand while the robot stands on the floor: that a leg gives way without a stop after about 2.4 s, that the robot stays up on the other five, and that the foot steps back without catching when the next walk begins. Then a short knock against a leg while it walks: nothing may stop. Tried only in the simulator.
-- How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Servos** screen, under **Angle**, before a Stop, and again after **Clear stop** and arming: no target may have moved.
+- How far each leg servo stands from its target on the floor, also after an hour of standing and with a low battery. Up to `blocked_at`, 0.087 rad, arming keeps the target; 0.070 was the most seen. Look on the **Robot** screen, under **Angle**, before a Stop, and again after **Clear stop** and arming: no target may have moved.
 - One joint led to its own metal (`touch`), in the order given above for **Check servos**: how hard a knee presses when its target is 6 degrees past the metal, whether the plastic gives, whether less than 3 degrees past it, where only heat ends the press, is harmless, and whether the joint really rests within a degree after a Stop. Three touches in turn may not be stopped with `joint_blocked`, also where readings are late. And with the foot 18 cm up: does the robot lie down and stand up from there without tipping? Leg positions were up to 0.58 s old on the real wire, so the joint may be slower than the 10 degrees a second. Tried only in the simulator.
 - Whether a restarted safety program finishes a step on the floor, with a foot in the air: end `rospider-guard` hard while the robot walks. Tried only in the simulator. Restarted while the robot stands, it knows no targets: then the next arming takes the joints where they are, and the body sinks once by what the servos give way. Measure whether that is worth keeping the targets.
 - Whether every leg goes back to its target after button K2 was held for a moment, on the stand. A joint that K2 left less than `blocked_at` from its target gets that target again only while another one is farther away; arming keeps it as it is.

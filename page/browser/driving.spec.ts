@@ -1,5 +1,18 @@
 import type { Page } from '@playwright/test';
-import { expect, hide, holdMouse, keepStanding, middle, pass, shows, test, slide, posture, goTo } from './setup.ts';
+import {
+  expect,
+  hide,
+  holdMouse,
+  keepStanding,
+  middle,
+  panelOf,
+  pass,
+  shows,
+  test,
+  turn,
+  posture,
+  goTo,
+} from './setup.ts';
 
 test('taking control does not interrupt the video', async ({ page, open }) => {
   const cameras: string[] = [];
@@ -153,17 +166,6 @@ test.describe('driving', () => {
     await page.keyboard.down('w'); // still the same press, now only a repeat
     await pass(300);
     expect(moving(server.robot.status)).toBe(false);
-  });
-  test('a slide to lie down outlives a moment in which the robot is busy', async ({ page, server }) => {
-    await slide(page, 'lie down', 0.5, true);
-    server.robot.waiting = true; // a command of this page waits for the servos
-    await pass(250);
-    server.robot.waiting = false;
-    await pass(250);
-    const track = await page.locator('.psw .track').boundingBox();
-    await page.mouse.move((track?.x ?? 0) - 10, track?.y ?? 0);
-    await page.mouse.up();
-    await expect(page.locator('.bar .st')).toContainText('Lying down');
   });
   test('the wish ends when the tab is hidden, and control goes back', async ({ page, server }) => {
     await page.keyboard.down('w');
@@ -355,14 +357,13 @@ test.describe('Stop', () => {
     await page.keyboard.press('Enter');
     await expect.poll(() => server.robot.status).toBe('stopped');
   });
-  test('works while a question is open, and closes it', async ({ page, open, server }) => {
+  test('works while something lies over the screen, and closes it', async ({ page, open, server }) => {
     await open('/', 'standing');
     await keepStanding(page);
     await expect.poll(() => server.robot.status).toBe('ready');
     await pass(300);
-    await posture(page).focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog')).toContainText('Lie down?');
+    await page.locator('.bar .st strong').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
     await page.locator('#stop').click();
     await expect.poll(() => server.robot.status).toBe('stopped');
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -414,41 +415,49 @@ test.describe('Stop', () => {
   });
 });
 
-test('the switch stands the robot up and lays it down; a touch or a short slide does nothing', async ({
+test('one press stands the robot up, and one lays it down; meanwhile the button is busy', async ({
   page,
   open,
   server,
 }) => {
   const { robot } = server;
   await open('/', 'lying');
-  const note = page.locator('.toast');
-  await posture(page).getByText('Standing').click();
-  await expect(note).toHaveText('Slide right to stand up');
-  for (const part of [0, 0.5, 0.8]) {
-    await slide(page, 'stand up', part);
-    await expect(note).toHaveText(part ? 'Slide all the way to stand up' : 'Slide right to stand up');
-  }
-  await slide(page, 'stand up', 1, true); // there and back again
-  await page.mouse.move(10, 300, { steps: 5 });
-  await page.mouse.up();
-  await pass(300);
-  expect(robot.playing).toBeUndefined();
-  await expect(posture(page)).not.toBeChecked();
-  await slide(page, 'stand up');
+  const button = posture(page);
+  await expect(button).toHaveAccessibleName('Stand up');
+  await expect(button).toHaveText(''); // a sign, no word
+  await expect(button).toHaveAttribute('data-tip', 'Stand up');
+  await button.click();
   await expect(page.locator('.bar')).toContainText('Standing up');
+  await expect(button).toHaveAttribute('aria-busy', 'true');
+  await expect(button).not.toHaveAttribute('data-tip'); // only the note says it
+  await button.click({ force: true }); // a nervous second press does nothing
   await expect.poll(() => robot.posture).toBe('standing');
-  await expect(posture(page)).toBeChecked();
-  await slide(page, 'lie down', 0.8);
-  await expect(note).toHaveText('Slide all the way to lie down');
-  expect(robot.playing).toBeUndefined();
-  await slide(page, 'lie down');
+  await expect(button).toHaveAccessibleName('Lie down');
+  await expect(button).toHaveClass(/ up /);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.bar')).toContainText('Lying down');
+  await expect(button).toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => robot.state().force).toBe('limp');
   await expect(page.locator('.bar')).toContainText('Motors off');
+  await expect(button).toHaveAccessibleName('Stand up');
+  await expect(button).not.toHaveClass(/ up /);
 });
-test('a page that is hidden right after the slide does not make the robot stand up', async ({ page, open, server }) => {
+test('the button of the posture says why it does nothing', async ({ page, open, server }) => {
+  const note = page.locator('.toast');
+  for (const [state, why] of [['other', 'Laptop is in control'], ['stopped', /stop/i], ['batteryTooLow', /battery/i]] as const) {
+    await open('/', state);
+    if (await posture(page).getAttribute('aria-disabled')) {
+      await posture(page).click({ force: true });
+      await expect(note, state).toContainText(why);
+    }
+    expect(server.robot.playing, state).toBeUndefined();
+  }
+}); // prettier-ignore
+test('a page that is hidden right after the press does not make the robot stand up', async ({ page, open, server }) => {
   await open('/', 'lying');
   server.delay = 1000;
-  await slide(page, 'stand up');
+  await turn(page, 'Stand up');
   await hide(page);
   await pass(4000);
   expect(server.robot.playing).toBeUndefined();
@@ -529,9 +538,9 @@ test('a robot that stays away is asked without a WebSocket, and the page comes b
   await expect(retry).toHaveCount(0);
   await expect(page.locator('.cam img')).toBeVisible();
 });
-test('opens and closes the gripper on Servos', async ({ page, open, server }) => {
+test('opens and closes the gripper on Robot', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/servos/gripper', 'standing');
+  await open('/robot/gripper', 'standing');
   await keepStanding(page);
   await expect(page.locator('.movers .mv')).toHaveText(['Open', 'Close']);
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
@@ -557,7 +566,7 @@ test('opens and closes the gripper on Servos', async ({ page, open, server }) =>
 });
 test('moves the arm and the body', async ({ page, open, server }) => {
   const { robot } = server;
-  await open('/servos/limb_shoulder', 'standing');
+  await open('/robot/limb_shoulder', 'standing');
   await keepStanding(page);
   const before = robot.measured[robot.index('limb_shoulder')] ?? 0;
   await holdMouse(page, 'Shoulder, forward'); // back, the folded arm soon meets the top plate
@@ -566,6 +575,7 @@ test('moves the arm and the body', async ({ page, open, server }) => {
   await expect.poll(() => robot.status).toBe('ready');
   await goTo(page, 'Home');
   const height = robot.stand.height;
+  await panelOf(page, 'Body');
   await holdMouse(page, 'Lower the body');
   await expect.poll(() => robot.stand.height).toBeLessThan(height - 0.004);
   await page.mouse.up();
