@@ -89,13 +89,14 @@ def test_what_a_killed_simulator_left_in_memory_goes() -> None:
     assert not robot.run.exists()
 
 
-def test_memory_that_is_full(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_memory_that_is_full(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Killed programs of ROS fill /dev/shm with what they leave there."""
 
     def full(_: Path) -> SimpleNamespace:
         return SimpleNamespace(free=1000)
 
     monkeypatch.setattr("shutil.disk_usage", full)
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))  # it looks through all of it, and /tmp may hold millions
     robot = Simulation(physics=False, programs=set())
     assert robot.run.parent == Path(tempfile.gettempdir())
     robot.close()
