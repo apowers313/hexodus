@@ -275,6 +275,9 @@ export class Live {
   }
   async lieDown(): Promise<Result> {
     this.endMotion(false);
+    const { era } = this;
+    await this.arming; // the robot refuses everything else until it holds
+    if (era !== this.era) return VOID; // Stop was pressed meanwhile, and wins
     const lease = this.lease ? { lease: this.lease } : {};
     const result = await this.command({ t: 'lie_down', seen: this.seen(), ...lease });
     return result.ok ? result : this.refused(result);
