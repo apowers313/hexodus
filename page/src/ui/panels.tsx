@@ -19,6 +19,8 @@ export interface Kept {
   h?: number | undefined;
   /** the later one waits where there is room for one */
   at: number;
+  /** when its size was changed: of two in one corner the later one gets its height */
+  sized?: number | undefined;
 }
 /** In pixels from the top left corner of the stage: what lies under the strip and the line, upright also above the controls. */
 export interface Rect {
@@ -97,14 +99,23 @@ export function arrange(list: Kept[], around: Around): Places {
     const mine = list.filter((p) => p.corner === corner).sort(byTurn);
     let shown = wait ? [] : mine.filter((p) => p.open && (!tall || p === first));
     if (shown.length === 2 && (room - 8) / 2 < TWO) shown = shown.slice(0, 1);
-    const most = (room - 8 * (shown.length - 1)) / Math.max(1, shown.length);
+    // upright the middle of the picture stays free beside it
+    const fits = (v: number) => clamp(v, leastWide(finger), tall ? width / 2 - 14 : width * 0.47 - inset);
+    const of = (size: Size) => fits(widthOf(size, width, finger));
+    const wide = (p: Kept) => (p.w === undefined ? of(p.size) : fits(p.w));
+    const high = (p: Kept) => p.h ?? wide(p) * 0.8 + 28;
+    // one below the other: the one whose size was changed last gets its height, and the other what is left
+    const most = (p: Kept): number => {
+      const other = shown.find((q) => q !== p);
+      if (!other) return room;
+      const first = (p.sized ?? 0) - (other.sized ?? 0);
+      const its = first > 0 ? Math.min(TWO, high(other)) : first < 0 ? clamp(high(other), LEAST, most(other)) : Math.min((room - 8) / 2, high(other));
+      return room - 8 - its;
+    };
     let [x, y] = [0, TOP];
     for (const p of shown) {
-      // upright the middle of the picture stays free beside it
-      const fits = (v: number) => clamp(v, leastWide(finger), tall ? width / 2 - 14 : width * 0.47 - inset);
-      const of = (size: Size) => fits(widthOf(size, width, finger));
-      const w = p.w === undefined ? of(p.size) : fits(p.w);
-      const h = clamp(p.h ?? w * 0.8 + 28, LEAST, most);
+      const w = wide(p);
+      const h = clamp(high(p), LEAST, most(p));
       places.panels[p.name] = { side, inset: base, top: y, width: w, height: h, widths: { s: of('s'), m: of('m'), l: of('l') } };
       y += h + 8;
       x = Math.max(x, w + 6);
@@ -290,7 +301,7 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
           <button type="button" className="word" onClick={link.act}>{link.text}<i className="chev" /></button>
         )}
         <button type="button" aria-label={`Resize ${what}`} title="Resize"
-          onClick={() => { change(name, { size: is.w ? 'm' : nextSize(is, at.widths), w: undefined, h: undefined }); }}>
+          onClick={() => { change(name, { size: is.w ? 'm' : nextSize(is, at.widths), w: undefined, h: undefined, sized: Date.now() }); }}>
           <Sign name="size" />
         </button>
         <button type="button" className="move" aria-label={`Move ${what} to the ${to}`} title={`Move to the ${to}`} onClick={() => { move(name); }}>
@@ -307,7 +318,7 @@ export function Panel({ name, title, what, chip, said, age, link, panels, childr
           const from = by(e);
           if (!from) return;
           const wider = (is.corner === 'l' ? 1 : -1) * (e.clientX - from.x);
-          change(name, { w: Math.max(leastWide(around.finger), from.w + wider), h: Math.max(LEAST, from.h + e.clientY - from.y) }, false);
+          change(name, { w: Math.max(leastWide(around.finger), from.w + wider), h: Math.max(LEAST, from.h + e.clientY - from.y), sized: Date.now() }, false);
         }}
         onLostPointerCapture={() => {
           end();
