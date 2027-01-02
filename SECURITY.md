@@ -22,7 +22,7 @@ The newest release only. There is no release yet.
 | The robot's own Wi-Fi | only while it has no password and no other network, for an hour at most. It is encrypted with the 12 signs on the display. One plain page answers there, and nothing else |
 | The page | one password, over HTTPS, with a certificate made by the robot |
 | Programs | a key, made on the page. It can drive the robot, but not clear a stop or change the password |
-| An assistant | comes in over SSH with a key that opens nothing but its tools. It moves the robot only while you allow it |
+| An assistant | comes in over SSH with a key that opens nothing but its tools. It moves the robot only while you allow it, and with that it can also lay it down and shut it down. Nobody can turn it on again from afar |
 | Updates | from the page only what GitHub has built and signed from the public source of this project. **Settings**, **System** shows from which commit. There is no release yet. You can put an own build on the robot [over SSH](docs/how-to/own-release.md); it is shown as not signed |
 
 - **Whoever holds the memory card holds the robot.** It is not encrypted. The Wi-Fi password stands on it in readable form.

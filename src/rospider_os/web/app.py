@@ -57,6 +57,8 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 
+LAID_DOWN = 10.0  # seconds after which the assistant's permission to lay the robot down no longer shuts it down
+OFF_WITHIN = 90.0  # seconds: systemd then ends a program that does not end by itself
 OWN_BUILD = "HEXODUS_OWN_BUILD"  # set by whoever puts changed files over those of the release (section 18)
 log = logging.getLogger(__name__)
 
@@ -789,11 +791,25 @@ def _care_routes(app: FastAPI, web: Web) -> None:
         body = await _body(request, bodies.InstallUpdate)
         return _json(await updates.act(web.update_socket, "install", body.version))
 
+    @app.post(f"{API}/update/power-off", response_model=bodies.ShutDown)
+    async def power_off(who: Reader) -> Response:
+        """Shuts the robot's computer down; only somebody at the robot can turn it on again. The robot must lie with its
+        motors off, and nobody be in control. The assistant may do it only right after it had control and laid the robot
+        down."""
+        state = await web.shared.nobody("Somebody is in control of the robot. It was not shut down.")
+        if who.kind == "assistant":  # its permission ends as the robot lies, so what it did with it counts
+            end = state.last_end
+            if not (end and (end.who, end.reason) == (who.party, "lay_down") and state.now - end.now < LAID_DOWN):
+                raise Refused("not_allowed", "The assistant needs permission, and lays the robot down first.")
+        await updates.act(web.update_socket, "power_off")  # the host asks the guard whether all motors are off
+        log.warning("The %s %s shuts the computer down", who.kind, who.name)
+        return _json(bodies.ShutDown(within=OFF_WITHIN))
+
     @app.post(f"{API}/update/{{action}}", response_model=UpdateResult)
-    async def update(_: Page, action: Literal["check", "go-back", "restart", "power-off"]) -> Response:
-        """Look for a release; try the one before; restart the programs; shut the computer down."""
-        known: dict[str, Literal["check", "go_back", "restart", "power_off"]] = {
-            "check": "check", "go-back": "go_back", "restart": "restart", "power-off": "power_off",
+    async def update(_: Page, action: Literal["check", "go-back", "restart"]) -> Response:
+        """Look for a release; try the one before; restart the programs."""
+        known: dict[str, Literal["check", "go_back", "restart"]] = {
+            "check": "check", "go-back": "go_back", "restart": "restart",
         }  # fmt: skip
         return _json(await updates.act(web.update_socket, known[action]))
 

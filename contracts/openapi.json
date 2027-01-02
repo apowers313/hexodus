@@ -1756,10 +1756,47 @@
     ]
    }
   },
+  "/api/v1/update/power-off": {
+   "post": {
+    "summary": "Power Off",
+    "description": "Shuts the robot's computer down; only somebody at the robot can turn it on again. The robot must lie with its\nmotors off, and nobody be in control. The assistant may do it only right after it had control and laid the robot\ndown.",
+    "operationId": "power_off_api_v1_update_power_off_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShutDown"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Refused",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "page": []
+     },
+     {
+      "key": []
+     }
+    ]
+   }
+  },
   "/api/v1/update/{action}": {
    "post": {
     "summary": "Update",
-    "description": "Look for a release; try the one before; restart the programs; shut the computer down.",
+    "description": "Look for a release; try the one before; restart the programs.",
     "operationId": "update_api_v1_update__action__post",
     "security": [
      {
@@ -1775,8 +1812,7 @@
        "enum": [
         "check",
         "go-back",
-        "restart",
-        "power-off"
+        "restart"
        ],
        "type": "string",
        "title": "Action"
@@ -4007,6 +4043,21 @@
     ],
     "title": "SetupInfo",
     "type": "object"
+   },
+   "ShutDown": {
+    "properties": {
+     "within": {
+      "type": "number",
+      "exclusiveMinimum": 0.0,
+      "title": "Within"
+     }
+    },
+    "type": "object",
+    "required": [
+     "within"
+    ],
+    "title": "ShutDown",
+    "description": "The computer shuts down now. Only somebody at the robot can turn it on again."
    },
    "Sides": {
     "properties": {

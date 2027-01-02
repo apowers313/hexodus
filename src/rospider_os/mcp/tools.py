@@ -59,11 +59,13 @@ A move lasts at most 10 seconds, longer where feet slip on the way to a distance
 distance, an angle, steps or seconds. The answer says whether the way was measured with the lidar or calculated from the
 legs, where slipping feet are not noticed. Look again after each move.
 The robot sees nothing behind it, and no stairs or table edges.
+shut_down turns the robot off, and nobody can turn it on from afar: only when a person asks for it.
 Only a person can clear a stop. stop asks software to act; it is not an emergency stop."""
 
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 KEEPS = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 MOVES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+ENDS = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 
 Speed = Annotated[float, Field(allow_inf_nan=False)]
 # Told to the assistant, but checked by us: the answer to a wrong one is then a sentence, not that of the checker.
@@ -240,6 +242,16 @@ class Assistant:
         control.lie_down()
         self._control = None
         return "The robot lies, and its motors are off. The permission has ended with it."
+
+    def shut_down(self) -> str:
+        self.control()
+        seconds = self.robot().shut_down()
+        self._control = None
+        return (
+            f"The robot lies, and its computer is shutting down. Tell the person: wait {seconds:.0f} seconds, then "
+            "turn off the power switch. Only somebody at the robot can turn it on again, with that switch. You cannot, "
+            "and until then no tool works."
+        )
 
     def release_control(self) -> str:
         if self._control is None:
@@ -433,6 +445,15 @@ def make_server() -> MCPServer[None]:
     async def posture(to: Literal["stand", "lie_down"]) -> str:
         """Stands up or lies down. After lying down the motors are off and the permission has ended."""
         return await or_else(lambda: session.posture(to), session.release_control)
+
+    @server.tool(annotations=ENDS)
+    async def shut_down() -> str:
+        """Lays the robot down and shuts its computer down. Use it only when a person asks you to turn the robot off,
+        never on your own, and not to end a task or a fault. Needs control, as moving does.
+
+        Only somebody at the robot can turn it on again. When it cannot lie down, as after a stop, nothing is shut
+        down, and the answer says why."""
+        return await or_else(session.shut_down, session.release_control)
 
     @server.tool(annotations=MOVES)
     async def release_control() -> str:

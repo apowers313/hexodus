@@ -2,6 +2,7 @@
 
 import json
 import os
+import pty
 import re
 import runpy
 import shutil
@@ -17,6 +18,7 @@ from tests.host.test_releases import make_release
 from rospider_host.files import Place
 from rospider_host.setup import PAGE_RULES, SHORT_RULES
 from rospider_os.paths import TREE
+from rospider_os.sim.packets import packet
 
 UNITS = sorted((TREE / "deploy/units").iterdir())
 SERVICES = [unit for unit in UNITS if unit.suffix == ".service"]
@@ -88,6 +90,19 @@ def test_everything_is_in_its_place(root: Path) -> None:
     assert "nano-power.service" in about["services"]  # for the log
     assert (root / "etc/systemd/system/sockets.target.wants/rospider-update.socket").is_symlink()
     assert (root / "usr/lib/rospider-host/rospider_host/__main__.py").exists()
+
+
+def test_the_last_text_on_the_display_is_a_packet_of_the_board(root: Path) -> None:
+    assert install(root, "--power", "lipo-3s", "--owner", "someone").returncode == 0
+    file = root / "usr/lib/systemd/system-shutdown/rospider-display"
+    assert os.access(file, os.X_OK), "systemd passes over what cannot be run"
+    board, port = pty.openpty()
+    try:
+        runpy.run_path(str(file))["show"](os.ttyname(port))
+        assert os.read(board, 100) == packet(0x0A, b"\x02\x12Safe to switch off")
+    finally:
+        os.close(board)
+        os.close(port)
 
 
 def test_a_second_run_changes_nothing_and_keeps_the_owners_files(root: Path) -> None:

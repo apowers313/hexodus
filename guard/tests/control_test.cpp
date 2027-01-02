@@ -329,6 +329,15 @@ TEST_CASE("the assistant: allowed by a page, heard before it moves, 10 s at most
     CHECK(world.page.state()["last_end"]["reason"] == "permission_ended");
     CHECK(assistant.ask({{"t", "take"}})["error"] == "not_allowed");
   }
+  SUBCASE("it lay down, which ends control and permission for that reason and no other") {
+    world.wish_for(assistant, 3, json::object());
+    assistant.tell({{"t", "lie_down"}, {"lease", assistant.lease}});
+    REQUIRE(world.until([&] { return world.page.state()["force"] == "limp"; }, 20));
+    world.run(0.1);
+    CHECK(world.page.state()["last_end"]["reason"] == "lay_down");
+    CHECK(world.page.state()["last_end"]["who"]["kind"] == "assistant");
+    CHECK_FALSE(world.page.state().contains("permission"));
+  }
   SUBCASE("a stop ends it") {
     world.page.tell({{"t", "stop"}});
     world.run(1);

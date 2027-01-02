@@ -129,6 +129,40 @@ def test_battery_computer_and_display(scripted: Robot, script: Script) -> None:
     assert script.asked[-1] == ("display", {"text": "Hello", "seconds": 3})
 
 
+def test_it_lies_down_and_then_shuts_down(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    """With the control that this program has. That of another ends nothing."""
+    with Robot() as other, pytest.raises(HeldByOther):
+        other.shut_down()
+    assert real.state["force"] == "holding" and not real.host.off.is_set()
+    assert robot.shut_down() > 0
+    assert real.state["force"] == "limp" and real.host.off.is_set()
+
+
+def test_one_that_lies_shuts_down_and_one_on_its_feet_takes_control_for_it(robot: Robot, real: SimulatedRobot) -> None:
+    real.lie_down()
+    with robot.control("idle"):  # of no use to it, and in the way
+        robot.shut_down()
+    assert real.host.off.is_set()
+    real.host.start_again()
+    with robot.control("stands up") as c:
+        c.arm()
+        c.stand()
+    robot.shut_down()
+    assert real.state["force"] == "limp" and real.host.off.is_set()
+
+
+def test_a_stop_while_it_lies_down_shuts_nothing_down(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    def stop() -> None:
+        until(lambda: real.status == "lying_down")
+        real.press_stop()
+
+    with meanwhile(stop), pytest.raises(Stopped):
+        robot.shut_down()
+    with pytest.raises(Stopped):  # a person looks first
+        robot.shut_down()
+    assert real.state["force"] == "holding" and not real.host.off.is_set()
+
+
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
 def test_which_states_come_at_the_rate_asked(rate: float, rounds: int) -> None:
     """Out of a second of the robot."""

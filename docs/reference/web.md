@@ -56,7 +56,8 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/self-check/undo` | Takes back everything that the robot set by itself, with the motors off. Then the programs restart. | page |
 | `GET /api/v1/update` | The releases on the card, and how an action goes on. | page |
 | `POST /api/v1/update/install` | Fetches, checks and tries a newer release. | page |
-| `POST /api/v1/update/{action}` | Look for a release; try the one before; restart the programs; shut the computer down. | page |
+| `POST /api/v1/update/power-off` | Shuts the robot's computer down; only somebody at the robot can turn it on again. The robot must lie with its motors off, and nobody be in control. The assistant may do it only right after it had control and laid the robot down. | page or application key |
+| `POST /api/v1/update/{action}` | Look for a release; try the one before; restart the programs. | page |
 
 ## WebSocket `/api/v1/live`: messages to the robot
 

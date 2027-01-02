@@ -76,6 +76,7 @@ def update_service(robot: Simulation, place: Place, connection: socket.socket) -
     service = Service(place, connection)
     service.releases.stop = lambda: None
     service.releases.boot = lambda: restart(robot)
+    service._power_off = service._accept  # never this computer  # pyright: ignore[reportPrivateUsage]
     service.serve()
 
 

@@ -38,6 +38,7 @@ const PATHS: Record<Name, React.ReactNode> = {
   video: <path d="M1.500 4h8.500v3l4.500-2.500v7L10 9v3H1.500z" fill="currentColor" />,
   ring: <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="2.4" />,
   dot: <circle cx="8" cy="8" r="5.6" fill="currentColor" />,
+  power: <path d="M5 3.200a6 6 0 1 0 6 0M8 1v6.500" fill="none" stroke="currentColor" strokeWidth="1.900" />,
   square: <path d="M3 3h10v10H3z" fill="currentColor" />,
   arrow: <path d="M4 2.5 L13.5 8 L4 13.5 Z" fill="currentColor" />,
   octagon: <path d="M5.3 1.5h5.4l3.8 3.8v5.4l-3.8 3.8H5.3l-3.8-3.8V5.3z" fill="currentColor" />,

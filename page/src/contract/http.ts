@@ -588,6 +588,12 @@ export interface WifiNetwork {
   signal: number;
   kind: 'password' | 'open' | 'user_name' | 'other';
 }
+/**
+ * The computer shuts down now. Only somebody at the robot can turn it on again.
+ */
+export interface ShutDown {
+  within: number;
+}
 export interface State {
   now: number;
   t: 'state';

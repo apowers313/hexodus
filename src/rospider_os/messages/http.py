@@ -533,6 +533,12 @@ class SelfCheck(Message):
     servos: list[SelfCheckServo]
 
 
+class ShutDown(Message):
+    """The computer shuts down now. Only somebody at the robot can turn it on again."""
+
+    within: Annotated[float, Field(gt=0)]  # seconds. Who still answers after that did not shut down
+
+
 class InstallUpdate(Request):
     """POST update/install."""
 

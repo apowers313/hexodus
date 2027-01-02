@@ -396,7 +396,7 @@ test.describe('a robot with eight servos and nothing else', () => {
   test('shows what it has and no more', async ({ page, open }) => {
     await open('/', 'standing');
     const names = await (await menuOf(page)).getByRole('button').allInnerTexts();
-    expect(names).toEqual(['Home', 'Robot', 'Sensors', 'Logs', expect.stringMatching(/^Settings/)]);
+    expect(names).toEqual(['Home', 'Robot', 'Sensors', 'Logs', expect.stringMatching(/^Settings/), 'Shut down...']);
     await expect(page.locator('.bar .bt')).toHaveCount(0);
     await keepStanding(page);
     await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
@@ -515,7 +515,7 @@ test('an old address leads to the screen that took its place', async ({ page, op
 test('Media stands at the top level of the menu, and no screen Camera or Lidar is left', async ({ page, open }) => {
   await open('/media', 'media');
   const entries = page.getByRole('navigation', { name: 'Screens' }).getByRole('button');
-  await expect(entries).toHaveText(['Home', 'Robot', 'Media', 'Sensors', 'Logs', /^Settings/]); // where an update is there, it says so
+  await expect(entries).toHaveText(['Home', 'Robot', 'Media', 'Sensors', 'Logs', /^Settings/, 'Shut down...']); // where an update is there, it says so
   const left = await entries.locator('span').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().left));
   expect(new Set(left).size).toBe(1);
   await expect(page.getByRole('tab')).toHaveCount(0);
@@ -568,7 +568,7 @@ for (const [width, height, path] of [
     ]) {
       await button.click();
       await expect(button).toHaveAttribute('aria-expanded', 'true');
-      await expect(menu.getByRole('button')).toHaveCount(6);
+      await expect(menu.getByRole('button')).toHaveCount(7);
       for (const entry of await menu.getByRole('button').all()) await expect(entry).toBeInViewport({ ratio: 1 });
       const [line, list] = [await page.locator('.msg').boundingBox(), await menu.boundingBox()];
       expect(list?.y).toBeCloseTo((line?.y ?? 0) + (line?.height ?? 0), 0);

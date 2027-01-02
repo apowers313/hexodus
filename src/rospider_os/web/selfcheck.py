@@ -73,13 +73,9 @@ class SelfCheck:
     async def _start(self) -> None:
         if self._check:
             raise Refused("busy", "The self-check runs already.")
-        for _ in range(10):  # a page that has just given control back is still named for a round or two
-            if self._shared.state.holder:
-                await asyncio.sleep(ROUND)
-        state = self._shared.state
-        if state.holder:
-            text = "Somebody is in control of the robot. Release it first, then start the self-check."
-            raise Refused("held_by_other", text, holder=state.holder)
+        state = await self._shared.nobody(
+            "Somebody is in control of the robot. Release it first, then start the self-check."
+        )
         if state.status == "stopped":
             raise Refused("stopped", "The robot is stopped. Clear the stop first.")
         if state.status == "settling":

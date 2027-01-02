@@ -187,6 +187,14 @@ class Robot:
         Needs no control. Not for the assistant's key."""
         self._wait(self._robot.display(text, seconds))
 
+    def shut_down(self) -> float:
+        """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
+        it on again. Returns the seconds after which it is off; only then use the power switch.
+
+        Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
+        Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
+        return self._wait(self._robot.shut_down())
+
     # ------------------------------------------------------------ sensors: they wait in the thread that asks
 
     def sensor(self, name: str) -> Sensor:
