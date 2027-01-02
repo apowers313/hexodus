@@ -27,6 +27,7 @@
 #include <map>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +51,15 @@ Nanoseconds real_time(clockid_t which) {
 void nap(Nanoseconds time) {
   const timespec asked{time / kSecond, time % kSecond};
   ::nanosleep(&asked, nullptr);
+}
+
+// The kernel refuses to tell about a thread also when it has ended between two of our questions. Only if it still
+// exists, this computer, or a program with the rights of another user, does not let us see it.
+void must_be_gone(int number, const std::string& what) {
+  if (::kill(number, 0) != 0 && errno == ESRCH) return;
+  std::string name;
+  std::ifstream("/proc/" + std::to_string(number) + "/comm") >> name;
+  throw std::runtime_error("this computer does not let us see " + what + " " + std::to_string(number) + " " + name);
 }
 
 // A file of the kernel that is read again and again.
@@ -80,7 +90,10 @@ enum class Does : std::uint8_t { kWork, kSleep, kStandStill, kEnded, kGone };
 class Thread {
  public:
   explicit Thread(const std::string& folder)
-      : state_(folder + "/stat"), turns_(folder + "/schedstat"), call_(folder + "/syscall") {}
+      : number_(std::stoi(folder.substr(folder.rfind('/') + 1))),
+        state_(folder + "/stat"),
+        turns_(folder + "/schedstat"),
+        call_(folder + "/syscall") {}
 
   Does does() {
     const std::string_view text = state_.read();
@@ -117,10 +130,7 @@ class Thread {
     then = does();
     if (then == Does::kSleep && !(certain_ && now == before)) {
       const std::string_view call = call_.read();
-      if (call.empty() && (errno == EPERM || errno == EACCES)) {
-        std::cerr << "simulated time: this computer does not let us see what a program waits for\n";
-        std::exit(125);
-      }
+      if (call.empty() && (errno == EPERM || errno == EACCES)) must_be_gone(number_, "what a program waits for:");
       if (call.empty() || call.starts_with("running")) then = Does::kWork;
     }
     certain_ = then == Does::kSleep;
@@ -140,6 +150,7 @@ class Thread {
   Does then = Does::kWork;
 
  private:
+  int number_;
   bool certain_ = false;
   Source state_, turns_, call_;
 };
@@ -306,10 +317,7 @@ class Conductor {
       const int handle = static_cast<int>(::syscall(SYS_pidfd_open, process, 0));
       for (const int end : terminal.ends) {
         const int file = static_cast<int>(::syscall(SYS_pidfd_getfd, handle, end, 0));
-        if (file < 0 && errno == EPERM) {
-          std::perror("simulated time: this computer does not let us see a terminal");
-          std::exit(125);
-        }
+        if (file < 0 && errno == EPERM) must_be_gone(process, "the terminal of");
         pollfd entry{file, POLLIN, 0};
         ::poll(&entry, 1, 0);
         if (file >= 0) ::close(file);
@@ -378,33 +386,40 @@ int main(int argc, char** argv) {
   Conductor conductor(*shared, beside_real);
   Nanoseconds moved = real_time(CLOCK_MONOTONIC);
   const Nanoseconds begun = moved, simulated = shared->now;
-  for (int idle = 0;;) {
-    int status = 0;
-    if (conductor.looks % 64 == 0 && ::waitpid(-1, &status, WNOHANG) == child) {
-      if (std::getenv("SIMULATED_TIME_TELL") != nullptr)
-        std::cerr << "simulated " << static_cast<double>(shared->now - simulated) * 1e-9 << " s in "
-                  << static_cast<double>(real_time(CLOCK_MONOTONIC) - begun) * 1e-9 << " s, steps " << conductor.steps
-                  << ", looks " << conductor.looks << "\n";
-      ::unlink(place.c_str());
-      for (const int left : shared->processes)  // nobody moves their clock any more: they would wait for ever
-        if (left != 0 && left != child) ::kill(left, SIGKILL);
-      if (WIFSIGNALED(status)) {
-        (void)::signal(WTERMSIG(status), SIG_DFL);
-        (void)::raise(WTERMSIG(status));
+  const auto end = [&](int gone) {
+    ::unlink(place.c_str());
+    for (const int left : shared->processes)  // nobody moves their clock any more: they would wait for ever
+      if (left != 0 && left != gone) ::kill(left, SIGKILL);
+  };
+  for (int idle = 0;;) try {
+      int status = 0;
+      if (conductor.looks % 64 == 0 && ::waitpid(-1, &status, WNOHANG) == child) {
+        if (std::getenv("SIMULATED_TIME_TELL") != nullptr)
+          std::cerr << "simulated " << static_cast<double>(shared->now - simulated) * 1e-9 << " s in "
+                    << static_cast<double>(real_time(CLOCK_MONOTONIC) - begun) * 1e-9 << " s, steps " << conductor.steps
+                    << ", looks " << conductor.looks << "\n";
+        end(child);
+        if (WIFSIGNALED(status)) {
+          (void)::signal(WTERMSIG(status), SIG_DFL);
+          (void)::raise(WTERMSIG(status));
+        }
+        return WEXITSTATUS(status);
       }
-      return WEXITSTATUS(status);
+      if (conductor.step()) {
+        idle = 0;
+        moved = real_time(CLOCK_MONOTONIC);
+        continue;
+      }
+      nap(std::min(1'000'000, 10'000 * (1 + idle++ / 8)));
+      if (!shared->idle && real_time(CLOCK_MONOTONIC) - moved > kTell) {
+        std::cerr
+            << "simulated time: it has stood still for ten minutes, because somebody works, or all wait for ever:\n";
+        conductor.tell();
+        moved = real_time(CLOCK_MONOTONIC);
+      }
+    } catch (const std::runtime_error& problem) {
+      std::cerr << "simulated time: " << problem.what() << "\n";
+      end(0);
+      return 125;
     }
-    if (conductor.step()) {
-      idle = 0;
-      moved = real_time(CLOCK_MONOTONIC);
-      continue;
-    }
-    nap(std::min(1'000'000, 10'000 * (1 + idle++ / 8)));
-    if (!shared->idle && real_time(CLOCK_MONOTONIC) - moved > kTell) {
-      std::cerr
-          << "simulated time: it has stood still for ten minutes, because somebody works, or all wait for ever:\n";
-      conductor.tell();
-      moved = real_time(CLOCK_MONOTONIC);
-    }
-  }
 }

@@ -152,9 +152,10 @@ if child := os.fork():
 os.close(1)  # else who asked would wait for more
 with open(sys.argv[1], "r+b") as shared:
     until = memoryview(mmap.mmap(shared.fileno(), 0))[int(sys.argv[2]) :][:8].cast("q")
-while True:
+for _ in range(1_000_000):
     until[0] = 1
     until[0] = 2**63 - 1  # never
+until[0] = 1  # else who waits now would do so for ever
 """
 
 
@@ -170,10 +171,11 @@ def test_a_wait_that_something_real_ends_does_not_move_the_time() -> None:
     """A timer of the kernel or the graphics card may end a wait while the conductor is about to do so. Once it then
     took "never" for the moment to go to, and the clock stood at its last number for the rest of the run."""
     seen: list[float] = []
+    program: list[Path] = []
     begun = time.monotonic()
 
     def wait() -> None:  # alone: the moment of somebody else would put the clock right again
-        while len(seen) < 300:
+        while not (program and not program[0].exists()):
             select.select([], [], [], 0.001)
             seen.append(time.monotonic() - begun)
 
@@ -186,10 +188,8 @@ def test_a_wait_that_something_real_ends_does_not_move_the_time() -> None:
     seen.clear()
     command = [sys.executable, "-c", COMES_AND_GOES, name, str(place)]
     told = subprocess.run(command, env=_outside(), stdout=subprocess.PIPE, check=True).stdout
-    try:
-        waiting.join()
-    finally:
-        os.kill(int(told), signal.SIGKILL)
+    program.append(Path(f"/proc/{int(told)}"))
+    waiting.join()
     assert min(seen) >= 0 and max(seen) < 1000
 
 
@@ -216,6 +216,29 @@ def test_a_moment_comes_while_another_one_holds_the_lock_and_sleeps() -> None:
     system.pthread_mutex_unlock(lock)
     waiting.join(HANG)
     assert found == [(errno.ETIMEDOUT, pytest.approx(1.5, abs=0.01))]
+
+
+ENDS = """
+import os, pathlib, subprocess, sys
+NAMED = "import os, pathlib, time; pathlib.Path('/proc/self/comm').write_text(%r); %s; time.sleep(1e6)"
+WRITES = "ours, theirs = os.openpty(); os.write(theirs, b'!')"
+command = [sys.executable, "-c", NAMED % (sys.argv[1], WRITES if sys.argv[2] == "terminal" else "pass")]
+print(subprocess.run(command).returncode)
+"""
+
+
+@pytest.mark.parametrize("asked", ["call", "terminal"])
+@pytest.mark.parametrize("name", ["ends", "hidden"])
+def test_a_program_that_ends_while_it_is_looked_at_is_not_taken_for_a_hidden_one(name: str, asked: str) -> None:
+    """The kernel refuses to tell about either. Once that ended a whole run, after hours of programs that end."""
+    command = [str(PROGRAM), sys.executable, "-c", ENDS, name, asked]
+    between = _outside() | {"LD_PRELOAD": str(PROGRAM.with_name("libends_between.so"))}
+    done = subprocess.run(command, env=between, capture_output=True, text=True, check=False)
+    if name == "ends":
+        assert (done.returncode, done.stdout, done.stderr) == (0, f"{-signal.SIGKILL}\n", "")
+    else:
+        assert done.returncode == 125
+        assert "does not let us see" in done.stderr and "hidden" in done.stderr
 
 
 BESIDE = """
