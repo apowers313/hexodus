@@ -300,22 +300,14 @@ test('a joystick follows the mouse, faster the farther it is pushed, and a speed
   await page.mouse.move(...toward(at, 0, 28), { steps: 3 });
   await expect.poll(() => walks(wishes.at(-1))).toBe(true);
   const slow = wishes.at(-1)?.velocity?.[0] ?? 0;
-  expect(slow).toBeLessThan(most / 2);
+  expect(slow).toBeLessThan(most / 4);
   await page.mouse.move(...toward(at, 0, 90), { steps: 3 });
-  await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most / 2, 9); // Slow, pushed all the way
-  for (const now of ['Slow', 'Normal'])
-    await page.getByRole('button', { name: `Speed: ${now}` }).evaluate((b: HTMLElement) => b.click());
-  await expect(page.locator('.toast')).toHaveText('Fast from the next push');
-  await pass(200);
-  expect(wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most / 2, 9);
+  // pushed all the way, and beyond the ring, it is all that the robot can do: no sign of the row limits it
+  await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most, 9);
+  await expect(page.getByRole('button', { name: /^Speed/ })).toHaveCount(0);
   await page.mouse.up();
   await expect(heldSticks(page)).toHaveCount(0);
   await expect.poll(() => walks(wishes.at(-1))).toBe(false);
-  await page.mouse.move(...at);
-  await page.mouse.down();
-  await page.mouse.move(...toward(at, 0, 90), { steps: 3 });
-  await expect.poll(() => wishes.at(-1)?.velocity?.[0]).toBeCloseTo(most, 9);
-  await page.mouse.up();
   await expect.poll(() => server.robot.status).toBe('ready');
 });
 
@@ -411,11 +403,13 @@ test.describe('four joysticks', () => {
     const turned = await push('turn', 50, 45);
     expect(turned.every((w) => walks(w) && !w.pose)).toBe(true);
     const [from, before] = [joint(server, 'gripper'), arm(server)];
-    await push('lift', 30, 26); // up, and the thumb drifts: the gripper stays as it is
-    expect(joint(server, 'gripper')).toBeCloseTo(from, 2);
+    const wrist = joint(server, 'limb_roll');
+    await push('lift', 30, 26); // up, and the thumb drifts: the wrist stays as it is
+    expect(joint(server, 'limb_roll')).toBeCloseTo(wrist, 2);
     expect(arm(server)).not.toEqual(before);
     await push('lift', -60, 26);
-    expect(joint(server, 'gripper')).toBeGreaterThan(from + 0.03); // to the left opens, as fast as it is pushed
+    expect(Math.abs(joint(server, 'limb_roll') - wrist)).toBeGreaterThan(0.01);
+    expect(joint(server, 'gripper')).toBeCloseTo(from, 2); // no joystick moves the jaws
     const yaw = joint(server, 'limb_yaw');
     expect((await push('reach', -90, 26)).some(walks)).toBe(false);
     expect(joint(server, 'limb_yaw')).toBeGreaterThan(yaw + 0.01); // to the left
@@ -444,11 +438,7 @@ test.describe('four joysticks', () => {
       };
       const reachDown = async () => {
         const button = page.getByRole('button', { name: 'Reach down', exact: true });
-        const opener = page.locator('.tools [data-tip="Arm and gripper"]');
-        if (!(await button.isVisible())) {
-          await expect(opener).not.toHaveAttribute('aria-disabled');
-          await tap(opener);
-        }
+        if (!(await button.isVisible())) await panelOf(page, 'Arm and gripper');
         await tap(button);
         await expect.poll(() => poseNow(robot.info, robot.state())).toBe('reach_down');
         await expect(page.locator('.going')).toHaveCount(0);
@@ -465,7 +455,8 @@ test.describe('four joysticks', () => {
           was = low();
           return same > 30 && low() + robot.stand.height < 0.045; // by itself it stops over the floor
         }, 'The hand is at the floor');
-        await thumb('lift', 90, 26, () => robot.gripped);
+        await tap(page.locator('.tools').getByRole('button', { name: 'Close gripper' }));
+        await expect.poll(() => robot.gripped).toBe(true);
         await thumb('lift', 0, 26, () => (robot.blocks[0]?.place.at[2] ?? 0) > 0.1);
         expect(robot.gripped).toBe(true);
       };
@@ -597,18 +588,14 @@ test.describe('four joysticks', () => {
     await expect(page.locator('.stick').filter({ visible: true })).toHaveCount(2);
     await still(server);
   });
-  test('a second finger opens groups and chooses the speed while a joystick is held', async ({ page, server }) => {
+  test('a second finger opens a group and the gripper while a joystick is held', async ({ page, server }) => {
     const at = await center(page, 'walk');
     await finger.down(1, at);
     await finger.move(1, toward(at, 0, 40));
     await expect.poll(() => walks(wishes.at(-1))).toBe(true);
-    await finger.down(2, await middle(page, 'Speed: Slow'));
-    await pass(150);
-    await expect(page.getByRole('button', { name: 'Speed: Slow' })).toBeVisible(); // a finger that only lands sets nothing
-    await finger.lift(2);
-    await expect(page.locator('.toast')).toHaveText('Normal from the next push');
     await finger.tap(2, await middle(page, 'Arm and gripper'));
-    await finger.tap(2, await middle(page, 'Open gripper'));
+    await finger.down(2, await middle(page, 'Open gripper'));
+    await finger.lift(2);
     await expect.poll(() => joint(server, 'gripper')).toBeGreaterThan(0.6);
     await finger.tap(2, await middle(page, 'Close arm'));
     await expect(page.locator('.group').filter({ visible: true })).toHaveCount(0);

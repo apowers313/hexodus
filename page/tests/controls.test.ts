@@ -1117,7 +1117,7 @@ describe('joysticks that turn one servo each', () => {
     ['lift', -1, 0, 'limb_elbow', (was, is) => long(was) - long(is)],
   ])('%s pushed by %d, %d', async (stick, right, up, joint, goes) => {
     line.robot.poseNow('reach_forward');
-    c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now(), 'servos');
+    c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, now, 'servos');
     const ends = c.start();
     await pass(300);
     const [was, angles] = [tip(), [...line.robot.commanded]];

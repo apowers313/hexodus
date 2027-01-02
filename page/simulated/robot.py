@@ -111,7 +111,7 @@ def listen(path: Path, answer: Callable[[socket.socket], None]) -> socket.socket
     return listener
 
 
-def test(what: str, physics: bool) -> int:
+def test(*what: str, physics: bool) -> int:
     with Simulation(physics=physics) as robot:
         place = Place(robot.folder / "host")
         place.run = robot.run
@@ -126,9 +126,9 @@ def test(what: str, physics: bool) -> int:
             listen(hands, lambda c: hand(robot, c)),
         ]
         told = {"PAGE_ADDRESS": robot.address, "PAGE_PASSWORD": robot.password, "PAGE_HAND": str(hands)}
-        command = ["npx", "playwright", "test", "--config", "simulated/playwright.config.ts", what]
+        command = ["npx", "playwright", "test", "--config", "simulated/playwright.config.ts", *what]
         # Each half keeps its own evidence: a run empties the folder of the one before.
-        command += ["--output", f"node_modules/.playwright-simulated/{what}", *sys.argv[1:]]
+        command += ["--output", f"node_modules/.playwright-simulated/{what[0]}", *sys.argv[1:]]
         # The browser and the tests keep the real clock; only the robot waits when this computer is late.
         real = {name: value for name, value in os.environ.items() if name not in ("LD_PRELOAD", "SIMULATED_TIME")}
         code = subprocess.run(command, cwd=PAGE, env=real | told, check=False).returncode
@@ -138,7 +138,7 @@ def test(what: str, physics: bool) -> int:
 
 
 def main() -> int:
-    return max(test("walking", physics=True), test("service", physics=False))
+    return max(test("walking", "pickup", physics=True), test("service", physics=False))
 
 
 if __name__ == "__main__":

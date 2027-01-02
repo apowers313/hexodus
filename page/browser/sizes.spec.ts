@@ -3,7 +3,7 @@ import { deckOf } from '../src/ui/deck.ts';
 import { GROUPS } from '../src/ui/screens.ts';
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, pass, test } from './setup.ts';
+import { expect, keepStanding, panelOf, pass, test } from './setup.ts';
 
 const SCREENS: [path: string, state: string][] = [
   ['/', 'lying'],
@@ -44,15 +44,14 @@ async function laidOut(page: Page, w: number, h: number) {
       const home = document.querySelector('.home');
       return {
         layout: home?.getAttribute('data-layout'),
-        few: !document.querySelector('.tools [data-tip="Take photo"]'),
         room: home?.parentElement?.clientHeight ?? 0,
       };
     });
   await expect
     .poll(async () => {
-      const { layout, few, room } = await drawn();
+      const { layout, room } = await drawn();
       const deck = deckOf({ w, h, room, finger: true, arm: true });
-      return layout === deck.layout && few === deck.few;
+      return layout === deck.layout;
     })
     .toBe(true);
 }
@@ -69,9 +68,9 @@ test.describe('Home with a finger', () => {
         for (const [width, height] of WINDOWS) {
           await page.setViewportSize({ width, height });
           await laidOut(page, width, height);
-          for (const tray of ['', 'Body', 'Arm and gripper']) {
+          for (const tray of ['', 'Body', 'Arm and gripper'] as const) {
             if (tray && state !== 'standing') continue;
-            if (tray) await page.getByRole('button', { name: tray, exact: true }).click();
+            if (tray) await panelOf(page, tray);
             await pass(150); // what was pressed is drawn
             const faults = () => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false });
             await expect.poll(faults, `${width} x ${height} ${tray}`).toEqual([]);

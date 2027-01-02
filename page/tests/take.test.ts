@@ -6,28 +6,32 @@ import { Controls } from '../src/ui/controls.ts';
 import { seenAt, type Take } from '../src/ui/take.ts';
 import { draw, HEIGHT, LENS, WIDTH } from '../fake/room.ts';
 import { type Laid, lay } from '../fake/mockup/things.ts';
-import { Line, pass } from './line.ts';
+import { Line, now, pass as passes } from './line.ts';
 
 let line: Line;
 let c: Controls;
 let take: Take;
 let end: () => void;
-let ticks: ReturnType<typeof setInterval>;
+/** As on the page, where it looks at what goes on every 50 ms. */
+const pass = async (ms: number) => {
+  for (let k = 0; k < ms; k += 50) {
+    await passes(Math.min(50, ms - k));
+    take.tick();
+  }
+};
 beforeEach(async () => {
   vi.useFakeTimers();
   line = new Line();
   line.robot.standNow();
   line.robot.poseNow('look_ahead');
-  c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now());
+  c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, now);
   end = c.start();
   take = c.take;
-  ticks = setInterval(() => take.tick(), 50);
   await pass(300);
   void line.live.take();
   await pass(300);
 });
 afterEach(() => {
-  clearInterval(ticks);
   end();
   line.end();
   vi.useRealTimers();
@@ -99,6 +103,17 @@ describe('taking from the floor', () => {
     expect(at?.[1]).toBeCloseTo(0, 2);
     expect(take.get().does).toBe('take');
   });
+  it.each(['carry', 'straight_up', 'reach_forward', 'scan'])('gets there from %s, where the hand was tilted by hand', async (pose) => {
+    line.robot.poseNow(pose);
+    await pass(300);
+    c.press('arm-tilt-down', 'key');
+    await pass(500);
+    c.letGo('arm-tilt-down', 'key', false);
+    await pass(500);
+    await looks();
+    expect(take.get().at?.[0]).toBeCloseTo(0.2, 2);
+    expect(take.get().does).toBe('take');
+  }); // prettier-ignore
   it.each([[0.2, 0], [0.16, 0.01], [0.26, 0.03], [0.24, -0.05]])('takes a block %f ahead and %f to the left by one hold', async (ahead, left) => {
     const [block] = things([{ kind: 'block', at: [ahead, left] }]);
     await looks();
@@ -300,9 +315,9 @@ describe('taking from the floor', () => {
   };
   const stands = async () => {
     await pass(600);
-    const was = over();
+    const was = [...line.robot.commanded];
     await pass(2000);
-    expect(over()).toBeCloseTo(was, 3);
+    expect(line.robot.commanded).toEqual(was);
     expect(take.get().held).toBe(false);
     expect(line.live.view.motion).toBeNull();
   };
@@ -311,6 +326,8 @@ describe('taking from the floor', () => {
     ['the finger gone', () => c.lift('finger')],
     ['STOP, a hidden tab or another screen', () => c.letGoAll()],
     ['another control', () => { c.press('arm-up', 'key'); c.letGo('arm-up', 'key', false); }],
+    ['a second finger anywhere', () => take.second('another')],
+    ['a picture that stands still', () => c.see(false, true)],
     ['a finger on a joystick', () => { c.hold('walk', 'thumb'); c.lift('thumb'); }],
     ['a lost connection', () => line.cut()],
   ])('ends a hold at once with %s, and it begins no more by itself', async (_, ends) => {

@@ -318,7 +318,7 @@ export class Take {
   /** The arm goes to where the hand looks at the floor from above, and opens its jaws unless they hold something. */
   look() {
     if (this.goes) return;
-    const no = this.controls.blocked('arm-drag');
+    const no = this.controls.blocked('arm-drag') || (this.controls.seeing ? '' : 'Video paused');
     if (no) {
       this.controls.robot.note(no);
       return;
@@ -349,7 +349,10 @@ export class Take {
   /** The button is down; false when nothing comes of it. */
   hold(from = ''): boolean {
     if (this.busy) return false;
-    const no = this.controls.blocked('arm-drag') || (this.shown.does ? '' : this.shown.why);
+    const no =
+      this.controls.blocked('arm-drag') ||
+      (this.controls.seeing ? '' : 'Video paused') ||
+      (this.shown.does ? '' : this.shown.why);
     if (no) {
       this.controls.robot.note(no);
       return false;
@@ -375,6 +378,10 @@ export class Take {
     this.held = false;
     this.stop();
     this.show();
+  }
+  /** Another finger, or the mouse, came down somewhere while the button is held: that ends it. */
+  second(from: string) {
+    if (this.held && from !== this.from) this.cancel();
   }
   /**
    * Stop, another control or finger, or no control of the robot any more. What still holds the button does nothing until
@@ -470,6 +477,13 @@ export class Take {
     const { tip } = chain(hand, q);
     return Math.hypot(tip.r - to.r, tip.z - to.z) + Math.abs((q[hand.yaw] ?? 0) - turn) * Math.abs(tip.r);
   }
+  /** The hand goes over the place, and then tilts there until it points down the line: it may have been tilted before. */
+  private above(hand: Hand, q: Angles, { turn, top, f }: Descent, roll: { roll?: number }): boolean {
+    const turned = roll.roll === undefined || Math.abs((q[hand.roll ?? ''] ?? 0) - roll.roll) < DEG;
+    if (turned && this.apart(hand, q, top, turn) < 0.001 && Math.abs(chain(hand, q).f - f) > DEG / 2)
+      return this.lead({ what: 'tilt', to: f });
+    return this.lead({ what: 'hand', turn, r: top.r, z: top.z, ...roll });
+  }
   private toLook(hand: Hand, q: Angles, is: Angles, fresh: boolean) {
     const around = this.controls.aroundNow();
     const plan = around && descent(hand, q, HOME, around, HOVER);
@@ -477,12 +491,14 @@ export class Take {
     if (!this.gripped && this.jaws() < 0.9 && this.first) this.jawsTo(1);
     // empty jaws go back to lying square to the robot
     const roll = this.gripped ? undefined : plan.turn;
-    const ok = this.lead({ what: 'hand', turn: plan.turn, r: plan.top.r, z: plan.top.z, ...(roll !== undefined && { roll }) });
+    const ok = this.above(hand, q, plan, roll === undefined ? {} : { roll });
     this.first = false;
+    // led all the way, and with the direction of the hand: what the servos report comes one after the other
+    const led = this.apart(hand, q, plan.top, plan.turn) < 0.001 && Math.abs(chain(hand, q).f - plan.f) < DEG;
     const far = this.apart(hand, is, plan.top, plan.turn);
     const turned = roll === undefined || Math.abs((q[hand.roll ?? ''] ?? roll) - roll) < DEG;
     const still = this.stalled(is, fresh);
-    if (!ok || (turned && far < THERE * 2) || still) {
+    if (!ok || (led && turned && far < THERE * 2) || still) {
       this.goes = false;
       this.letGo();
     }
@@ -550,14 +566,14 @@ export class Take {
     if (this.step === 'over') {
       // over the mark first, unless the hand is on its line already
       const turned = this.roll === undefined || Math.abs((q[hand.roll ?? ''] ?? 0) - this.roll) < 2 * DEG;
-      if (turned && (this.onLine(plan, q) || this.apart(hand, is, plan.top, plan.turn) < THERE || there(plan.top))) { this.next(this.puts || this.jaws() > 0.9 ? 'down' : 'open'); return; }
+      if (turned && (this.onLine(plan, q) || (Math.abs(chain(hand, q).f - plan.f) < DEG && (this.apart(hand, is, plan.top, plan.turn) < THERE || there(plan.top))))) { this.next(this.puts || this.jaws() > 0.9 ? 'down' : 'open'); return; }
       // what is held goes up first and then over, so that it comes from above whatever stands there
       const { tip } = chain(hand, q);
       const low = this.puts && !this.up && tip.z < plan.top.z - 0.02;
       if (!low) this.up = true;
       const ok = low
         ? this.lead({ what: 'hand', turn: q[hand.yaw] ?? 0, r: tip.r, z: plan.top.z })
-        : this.lead({ what: 'hand', turn: plan.turn, r: plan.top.r, z: plan.top.z, ...roll });
+        : this.above(hand, q, plan, roll);
       this.first = false;
       if (low && still) {
         this.up = true;

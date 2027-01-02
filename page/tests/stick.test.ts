@@ -67,10 +67,6 @@ it('the layout of a window', () => {
   expect(as('844x390')).toBe('low');
   for (const size of ['390x844', '768x1024', '320x256']) expect(as(size), size).toBe('upright');
 });
-it('photo and video leave the row only on the narrowest phones', () => {
-  expect(deckOf(room('360x640')).few).toBe(false);
-  expect(deckOf(room('320x568')).few).toBe(true);
-});
 
 it('the picture goes up until it ends above what covers its middle, and never under the line across the top', () => {
   const sight = { left: 0, top: 48, width: 844, height: 342 };

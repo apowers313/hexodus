@@ -590,6 +590,7 @@ export class Controls {
   /** What was begun with a fresh picture, or a fresh scan, does not go on without it. */
   see(seeing: boolean, scanning: boolean) {
     this.seeing = seeing;
+    if (!seeing) this.take.cancel('Video paused');
     this.scanning = scanning;
   }
   setFocus(focus: boolean) {

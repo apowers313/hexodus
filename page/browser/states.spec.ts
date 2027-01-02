@@ -1,7 +1,7 @@
 // What Home keeps in every state of the robot: its rows, both STOP buttons, and whatever still works.
 import type { Locator, Page } from '@playwright/test';
 import type { FakeServer } from '../fake/server.ts';
-import { expect, keepStanding, test } from './setup.ts';
+import { expect, keepStanding, panelOf, test } from './setup.ts';
 
 /** Five points of it, none of them under something else. */
 const free = (of: Locator) =>
@@ -114,7 +114,7 @@ for (const [state, says] of [
       await expect(page.locator(`[data-stick=${stick}]`)).toBeVisible();
       await expect(page.locator(`[data-stick=${stick}]`)).not.toHaveClass(/off/);
     }
-    await page.getByRole('button', { name: 'Body', exact: true }).click();
+    await panelOf(page, 'Body');
     const height = page.getByRole('region', { name: 'Body' }).locator('header');
     const before = await height.textContent();
     await page.getByRole('button', { name: 'Lower the body' }).click();
