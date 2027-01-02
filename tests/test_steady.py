@@ -53,6 +53,7 @@ EXCEPTIONS = {
     "tests/board": MEASURED,
     "tests/camera/test_program.py::test_the_simulator_sends_pictures.simulator": RHYTHM,
     "tests/client/test_direct.py::test_a_program_that_stood_still_itself_keeps_its_connection": SLOW,
+    "tests/client/test_direct.py::test_a_program_that_stood_still_before_its_walk_walks": SLOW,
     "tests/client/test_direct.py::test_lying_down_is_finished_also_when_canceled_before_its_answer": MOMENTS,
     "tests/client/test_whole_robot.py::page_that_allows.stay": RHYTHM,
     "tests/guard/test_program.py::LATE_AT_THE_START": SLOW,
