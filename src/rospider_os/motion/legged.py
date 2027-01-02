@@ -58,6 +58,7 @@ POSE_RATE = (0.04, 0.25, 0.25)  # m/s, rad/s, rad/s
 SPEED_USED = 0.85  # part of a joint's speed that walking may ask for; the rest is for changes
 ROOM = 0.02  # radians kept to the limits of a joint
 WALK_ROOM = 0.1  # radians that a steady walk keeps, so that starting and turning still fit
+CALMER = 0.6  # how fast the clock of the legs goes for a round that would ask too much of a knee
 LANDED = 1e-3  # meters: a foot below this height carries the robot
 SPARE = 0.015  # meters at least from the center of mass to the edge of what carries the robot
 AROUND = np.array([[math.cos(a), math.sin(a)] for a in np.linspace(0, 2 * math.pi, 72)]).T
@@ -99,6 +100,7 @@ class _Stance:
     skips: Sequence[bool] = ()  # stays down this once
     lifts: Sequence[int] = ()  # how often each leg was lifted since the order of steps came
     flies: Sequence[bool] = ()  # in the air: not a matter of height, which is small just after lifting. Empty: none
+    rises: Sequence[tuple[float, float]] = ()  # of each foot's height: the part of the lift, and of the height before
 
 
 class Body:
@@ -329,22 +331,28 @@ class Body:
             times, reached = [self._dt, 2 * self._dt], not velocity.any()
             return self._send(self._joined(now, joints, wish, rows, times, np.zeros(3), reached))
         # If everything together is too much: without the change of the pose, then with a lower lift, as feet may need
-        # it that leave their first place late; then only steps that bring the feet back, then a pose in which every
-        # leg has room. A body on its way keeps that room, also in its endings, so that every foot can still be lifted
-        # afterward: over a tilted body a lift asks for a little more of the hip.
+        # it that leave their first place late; then only steps that bring the feet back. Then, on its way, with slower
+        # legs for this round, for a foot that comes back from farther away than in a steady walk; else it would halt.
+        # At rest, a pose in which every leg has room. A body on its way keeps that room, also in its endings, so that
+        # every foot can still be lifted afterward: over a tilted body a lift asks for a little more of the hip.
         still, zero = self._stance.pose, np.zeros(3)
         slow_room = ROOM if self._stance.velocity.any() else 0.0
-        ways: list[tuple[Array | None, Array, float, float]] = [(None, goal, lift, 0.0)]
+        ways: list[tuple[Array | None, Array, float, float, float]] = [(None, goal, lift, 0.0, 1.0)]
         if self._mode is _Mode.WALK or speed.any():
-            ways = [(speed, goal, lift, ROOM)]
+            ways = [(speed, goal, lift, ROOM, 1.0)]
             if np.abs(goal - still).max() > 1e-6:
-                ways.append((speed, still, lift, ROOM))
+                ways.append((speed, still, lift, ROOM, 1.0))
             if lift > LIFTS[-1]:
-                ways.append((speed, still, LIFTS[-1], ROOM))
-            ways.append((zero, still, LIFTS[-1], slow_room))
+                ways.append((speed, still, LIFTS[-1], ROOM, 1.0))
+            ways.append((zero, still, LIFTS[-1], slow_room, 1.0))
+            if self._mode is _Mode.WALK:
+                ways.append((speed, still, lift, ROOM, CALMER))
             if self._mode is _Mode.REST:
-                ways.append((None, self._easy, lift, 0.0))
-        for pace, pose, height, room in ways:
+                ways.append((None, self._easy, lift, 0.0, 1.0))
+        # What two ways share is not calculated again: on the smallest computer the longest plan has no time to spare.
+        # The limb may even plan only once a round, as it goes on a little with each plan.
+        limb, walked, first, second = None, None, self._stance, self._stance
+        for pace, pose, height, room, clock in ways:
             stance = self._stance
             if pace is None:
                 first = replace(stance, pose=self._lean(stance.pose, pose))
@@ -353,16 +361,23 @@ class Body:
             else:
                 if self._mode is _Mode.REST:
                     stance = self._begin(stance, speed, pace)
-                first = self._step(stance, pace, pose, height)
-                second = self._step(first, pace, pose, height)
+                if walked == (pace is zero, clock):  # only the pose or the lift is another
+                    first = self._lifted_to(height, stance, first, pose)
+                    second = self._lifted_to(height, first, second, pose)
+                else:
+                    first = self._step(stance, pace, pose, height, clock)
+                    second = self._step(first, pace, pose, height, clock)
+                walked = pace is zero, clock
                 times, ending = self._ending_times, self._ending(second)
             feet = np.array([first.feet, second.feet, *ending])
             poses = np.array([first.pose, second.pose, *[second.pose] * len(ending)])
             if pace is not None and not self._stands(feet[:2], poses[:2]):
                 continue
             legs = self._legs.angles(into_body(feet, poses))
-            plan = self._joined(now, joints, wish, legs, times, first.velocity, reached=False)
-            if self._allowed(joints, plan, room):
+            if limb is None or len(limb.ending) != len(times) or limb.ending[0].seconds != times[0]:
+                limb = self._limb.plan(now, wish, times)
+            if self._allowed(joints, self._with_legs(limb, legs), room):
+                plan = self._joined(now, joints, wish, legs, times, first.velocity, reached=False, limb=limb)
                 self._mode, self._stance = _Mode.REST if pace is None else _Mode.WALK, first
                 self._joints = plan.first[self._leg_joints]
                 x, y, turn = speed.tolist()
@@ -480,13 +495,15 @@ class Body:
         feet[leg] = foot
         return self._legs.angles(into_body(feet, self._stance.pose))[leg]
 
-    def _step(self, was: _Stance, goal: Array, pose: Array, lift: float) -> _Stance:
-        """The next round of a walk. Leg by leg in plain numbers: for so few, arrays take several times as long."""
+    def _step(self, was: _Stance, goal: Array, pose: Array, lift: float, clock: float = 1.0) -> _Stance:
+        """The next round of a walk. clock: how fast that of the legs goes.
+
+        Leg by leg in plain numbers: for so few, arrays take several times as long."""
         dt, asked = self._dt, self._foot_speed(goal)
         # the clock, and the share that the speed asks for
         share = max(_share(asked, *self._shares), was.share * (1 - SHARE_RATE * dt))
         share = min(share, was.share * (1 + SHARE_RATE * dt))
-        turned = share / AIR * dt + min(0.0, 2 * (share - was.share) / LAG)
+        turned = clock * share / AIR * dt + min(0.0, 2 * (share - was.share) / LAG)
         cycle = AIR / share
         before = [(was.phase - rank * was.share / LAG - half) % 1.0 for rank, half in self._order]
         after = [
@@ -511,7 +528,7 @@ class Body:
                 rest = max(rest, to_come * cycle if n < self._most_lifts or flies[leg] else 0.0)
         for leg, (x, y, _) in enumerate(feet):
             if not flies[leg]:
-                (middle_x, middle_y), left = self._middles[leg], (1 - after[leg]) * cycle
+                (middle_x, middle_y), left = self._middles[leg], (1 - after[leg]) * cycle / clock
                 if lifted[leg] >= self._most_lifts:
                     left = rest
                 part = min(part, _longest(x - middle_x, y - middle_y, aims[leg][0] * left, aims[leg][1] * left, STRAY))
@@ -529,6 +546,7 @@ class Body:
             return c * x + s * y, c * y - s * x
 
         speeds, landing = self._foot_speeds(velocity), was.landing.tolist()
+        rises = [(0.0, 1.0)] * len(feet)
         for leg, ((x, y, z), (land_x, land_y)) in enumerate(zip(feet, landing, strict=True)):
             # feet on the floor go back as one rigid body; so do the others, and they catch up from there
             (x, y), (land_x, land_y) = back(x, y), back(land_x, land_y)
@@ -549,13 +567,29 @@ class Body:
                 done = 1 - (1 - _across(s1)) / max(1 - _across(s0), 1e-12)
                 x, y = x + (land_x - x) * done, y + (land_y - y) * done
                 left = (1 - s1) / max(1 - s0, 1e-12)
-                z = max(lift * _up(s1) + (z - lift * _up(s0)) * left, 0.0)
+                rise = _up(s1) - _up(s0) * left
+                z, rises[leg] = max(lift * rise + z * left, 0.0), (rise, left)
             feet[leg], landing[leg] = (x, y, z), (land_x, land_y)
         skips = [(skip or stay) and place < share for skip, stay, place in zip(was.skips, stays, after, strict=True)]
         phase = (was.phase + turned) % 1.0
         return _Stance(
-            np.array(feet), self._lean(was.pose, pose), velocity, np.array(landing), phase, share, skips, lifted, flies
+            np.array(feet),
+            self._lean(was.pose, pose),
+            velocity,
+            np.array(landing),
+            phase,
+            share,
+            skips,
+            lifted,
+            flies,
+            rises,
         )
+
+    def _lifted_to(self, lift: float, was: _Stance, step: _Stance, pose: Array) -> _Stance:
+        """The same step from `was`, with another lift and another pose."""
+        feet, (rise, left) = step.feet.copy(), np.array(step.rises).T
+        feet[:, 2] = np.maximum(lift * rise + was.feet[:, 2] * left, np.where(left != 1, 0.0, was.feet[:, 2]))
+        return replace(step, feet=feet, pose=self._lean(was.pose, pose))
 
     def _begin(self, stance: _Stance, goal: Array, pace: Array) -> _Stance:
         """From rest: chooses which foot lifts first, so that none is left behind too far, and the worst goes first."""
@@ -727,15 +761,19 @@ class Body:
         velocity: Array,
         reached: bool,
         held: bool = False,
+        limb: Plan | None = None,
     ) -> Plan:
-        """Legs and limb in one plan. legs: first, second, way points x legs x 3."""
-        plan = self._limb.plan(now, wish, times, held=held)
-        for row, angles in zip((plan.first, plan.second, *(p.joints for p in plan.ending)), legs, strict=True):
-            row[self._leg_joints] = angles
+        """Legs and limb in one plan. legs: first, second, way points x legs x 3. limb: its part, if it is known."""
+        plan = self._with_legs(limb or self._limb.plan(now, wish, times, held=held), legs)
         done = reached and plan.done and bool(np.abs(legs - joints[self._leg_joints]).max() < SAME)
         x, y, turn = velocity.tolist()
         coasts = self._dt + self._ending_times[0] / 2  # see _follow_ending
         return replace(plan, velocity_estimate=(x, y, turn), done=done, coasts=coasts, steps=self._steps())
+
+    def _with_legs(self, plan: Plan, legs: Array) -> Plan:
+        for row, angles in zip((plan.first, plan.second, *(p.joints for p in plan.ending)), legs, strict=True):
+            row[self._leg_joints] = angles
+        return plan
 
     def _allowed(self, joints: JointVector, plan: Plan, room: float) -> bool:
         rows = np.array([plan.first, plan.second, *(point.joints for point in plan.ending)])

@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 from websockets.asyncio.client import connect
 
-from hexodus import Robot
+from hexodus import Refused, Robot
 from hexodus.robot import Control
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "client/tests"))
@@ -38,6 +38,13 @@ def _walk(robot: Robot, c: Control, pick: random.Random) -> None:
     c.walk(pick.uniform(-0.15, 0.15), pick.uniform(-0.1, 0.1), pick.uniform(-0.5, 0.5), seconds=pick.uniform(0.2, 4))
 
 
+def _hand_is_low(robot: Robot) -> bool:
+    """The arm reaches down ahead, between the front legs."""
+    about, now = robot.description, robot.state().joints.commanded
+    down = about.poses["reach_down"]
+    return all(abs(now[list(about.joints).index(name)] - at) < 0.05 for name, at in down.items() if name != "limb_yaw")
+
+
 def _something(robot: Robot, c: Control, pick: random.Random) -> str:
     about = robot.description
     what = pick.choice(["walk", "walk", "walk", "pose", "limb", "gripper", "all", "rest"])
@@ -51,10 +58,19 @@ def _something(robot: Robot, c: Control, pick: random.Random) -> str:
         case "gripper":
             c.gripper(pick.random())
         case "all":
-            for i in range(pick.randrange(20, 60)):
-                c.drive(0.08, turn=0.2, height=0.09, joints={"limb_yaw": sin(i / 20)})
-                time.sleep(0.05)
+            low, refused = _hand_is_low(robot), ""
+            try:
+                for i in range(pick.randrange(20, 60)):  # the arm turns left, by 0.8 radians at least
+                    c.drive(0.08, turn=0.2, height=0.09, joints={"limb_yaw": sin(i / 20)})
+                    time.sleep(0.05)
+            except Refused as error:
+                refused = error.code
+                if refused != "own_body":
+                    raise
             c.walk(seconds=0)
+            # Low ahead, the hand would turn into the left front leg, 20 mm deep. So this is refused, and only this.
+            assert bool(refused) == low, f"hand low: {low}, refused: {refused or 'no'}"
+            return "refused" if refused else what
         case _:
             time.sleep(pick.uniform(0, 3))
     return what

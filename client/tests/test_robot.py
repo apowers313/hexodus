@@ -526,6 +526,20 @@ def test_a_walk_says_what_measured_its_way(standing: Control, real: SimulatedRob
     assert standing.walk(forward=0.1, seconds=0.2).by == "steps"
 
 
+def test_a_walk_says_that_it_was_held_up(standing: Control, real: SimulatedRobot) -> None:
+    free = standing.walk(forward=0.1, seconds=3)
+    assert free.held_up == 0
+    with later(real, 1, lambda: (real.hold_up(), pause(real, 1), real.hold_up())):
+        held = standing.walk(forward=0.1, seconds=3)
+    assert held.held_up == 2
+    assert held.commanded == pytest.approx(free.commanded, abs=0.01)
+    assert held.estimated[0] < free.estimated[0] - 0.03
+    with later(real, 1, real.hold_up):
+        held = standing.walk(forward=0.1, meters=0.2)
+    assert held.held_up == 1 and held.estimated[0] == pytest.approx(0.2, abs=0.02)
+    assert standing.walk(forward=0.1, seconds=0.5).held_up == 0
+
+
 def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
     assert robot.description.gaits["wave"].max_speed.forward == 0.03
     way = standing.walk(forward=0.1, meters=0.02, gait="wave")

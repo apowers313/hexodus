@@ -294,6 +294,21 @@ async def test_a_move_with_an_end_of_its_own(tools: Client, real: SimulatedRobot
     assert "Walked 2 steps" in await call(tools, "move", forward=0.1, steps=2)
 
 
+async def test_a_move_says_that_it_was_held_up(tools: Client, real: SimulatedRobot) -> None:
+    await call(tools, "request_control", reason="walk")
+    await call(tools, "posture", to="stand")
+
+    def late() -> None:
+        patience.until(lambda: real.walks)
+        patience.pause(real, 1)
+        real.hold_up()
+
+    with patience.meanwhile(late):
+        text = await call(tools, "move", forward=0.1, seconds=3)
+    assert "It was held up once on the way" in text and "why it came less far" in text
+    assert "held up" not in await call(tools, "move", forward=0.1, seconds=1)
+
+
 @pytest.mark.parametrize(
     ("ends", "why"),
     [

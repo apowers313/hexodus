@@ -376,6 +376,8 @@ class Control:
         A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
         gait: one of `description.gaits` by name; None: the robot chooses, as fits the speed. A gait that is slower than
         the speeds walks as fast as it can; `speed` of the answer says how fast.
+        `held_up` of the answer: how often it braked on the way and began again, because the walking program was late. A
+        walk of `seconds` comes out shorter for it.
         `by` of the answer says where `estimated` comes from: a walk of `meters` or `radians` is measured with the
         lidar where that can tell, else calculated from the legs, and then feet that slip are not noticed.
         A walk that ends early raises; `moved` of the error says how far it came."""
@@ -394,13 +396,13 @@ class Control:
         if not all(map(math.isfinite, speeds)):
             raise ValueError(f"A speed is a number, not {', '.join(f'{part:g}' for part in speeds)}")
         async with self._movement(self._rest), self._telling() as before:
+            held_up = self._held_up()
             walk = Walk(speeds, "seconds", seconds, _future(), gait=gait, announced=self._announced)
             if seconds > 0:
                 await self._play(walk)
             await self._settle()
-            return Moved(
-                walk.commanded, seen_from(before, self._link.state["moved"]), Velocity(*walk.speed or (0, 0, 0))
-            )
+            estimated, speed = seen_from(before, self._link.state["moved"]), Velocity(*walk.speed or (0, 0, 0))
+            return Moved(walk.commanded, estimated, speed, held_up=self._held_up() - held_up)
 
     def _gait(self, name: str) -> Gait:
         known = self._robot.gaits
@@ -413,6 +415,7 @@ class Control:
         """The walking program ends it."""
         number = self._link.state.get("walked", {}).get("number", 0) + 1  # that of the walk before may still be told
         async with self._movement(self._rest), self._telling(number, unit, amount) as before:
+            held_up = self._held_up()
             walk = Walk(speeds, unit, amount, _future(), gait=gait, number=number)
             outcome = await self._play(walk, "walk_ended")
             await self._settle()
@@ -420,12 +423,16 @@ class Control:
                 raise RobotError("The walk ended before its goal.", outcome.code)
             estimated, speed = seen_from(before, self._link.state["moved"]), Velocity(*walk.speed or (0, 0, 0))
             commanded = estimated if unit == "steps" else way(speed, amount / walk_rate(speed, unit))
-            return Moved(commanded, estimated, speed, walk.by)
+            return Moved(commanded, estimated, speed, walk.by, self._held_up() - held_up)
+
+    def _held_up(self) -> int:
+        """Since the safety program started. One from before this counter says nothing."""
+        return self._link.state["counters"].get("held_up", 0)
 
     @contextlib.asynccontextmanager
     async def _telling(self, number: int = 0, unit: str = "", amount: float = 0) -> AsyncGenerator[Pose]:
         """An error says how far the walk came. Gives the place from which that counts."""
-        before = self._link.state["moved"]
+        before, held_up = self._link.state["moved"], self._held_up()
         try:
             yield before
         except RobotError as error:
@@ -436,6 +443,8 @@ class Control:
                 gone = f"{walked['gone']:.0f}" if unit == "steps" else f"{walked['gone']:.2f}"
                 how = "measured with the lidar" if walked.get("by") == "lidar" else "by calculation"
                 error.args = (f"{error} It came {gone} of {amount:g} {unit} far, {how}.",)
+            if times := self._held_up() - held_up:
+                error.args = (f"{error} How often it was held up, because the walking program was late: {times}.",)
             raise
 
     async def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None:
