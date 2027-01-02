@@ -191,7 +191,9 @@ describe('taking from the floor', () => {
     await presses('red');
     take.hold();
     expect(await until(() => take.get().step === 'close')).toBe(true);
-    expect(over()).toBeGreaterThan(0.05); // the pads are below the middle of the jaws, and their bars and the palm above it
+    // The pads are below the middle of the jaws, and their bars and the palm above it. The picture tells the height to a
+    // centimeter, and the joints of the fake robot tremble a little: now and then it takes the block for one of 5 cm.
+    expect(over()).toBeGreaterThan(0.04);
     expect(over()).toBeLessThan(0.075);
     expect(await until(() => take.get().ended !== '')).toBe(true);
     expect(take.get().ended).toBe('Holding');
