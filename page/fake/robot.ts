@@ -68,7 +68,7 @@ export class FakeRobot {
   /** what it looks like; a robot without model.json has only the simple shapes */
   readonly drawn: Drawn | undefined;
   readonly looks: Shape;
-  readonly dt: number;
+  dt: number;
   readonly clients = new Map<number, Client>();
   readonly boot = Math.random().toString(16).slice(2, 10);
   info: RobotInfo;
