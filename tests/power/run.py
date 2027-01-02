@@ -256,7 +256,8 @@ def judge(before: Before, found: dict[str, Any], tried: bool = False) -> list[st
             wrong.append(" ".join(map(str, what)))
 
     must(found["state"] == "running", "systemd says", found["state"], found["failed"])
-    must("rw" in found["root"].split(","), "the system is not open for writing:", found["root"])
+    options = found["root"].split(",")  # after an error the kernel still says "rw", and adds the other
+    must("rw" in options and "emergency_ro" not in options, "the system is not open for writing:", found["root"])
     must(found["left"] == [], "left behind:", found["left"])
 
     must(found["data"]["away"] == [], "not from the partition of the owner's data:", found["data"]["away"])
