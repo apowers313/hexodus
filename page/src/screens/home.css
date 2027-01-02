@@ -83,6 +83,9 @@ body:has(.home) {
   touch-action: pan-y;
 }
 /* beside the keys of walking */
+[data-shows='keyboard'][data-layout='low'] .mid {
+  min-width: 388px; /* an open panel, so that it ends beside them, too */
+}
 [data-shows='keyboard']:not([data-layout='upright']) .foot {
   max-width: min(720px, calc(100vw - 340px));
 }
