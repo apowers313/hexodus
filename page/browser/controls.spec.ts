@@ -540,3 +540,35 @@ test('a light button begins with the press of the mouse, and its click does noth
     expect(at()).toBeCloseTo(end, 1);
   }
 });
+
+// The time stands still from the press on, so what waited for any time at all, however short, would not be sent.
+test.describe('STOP leaves with the press, on both ways', () => {
+  const PRESSES: [string, (page: Page) => Promise<void>][] = [
+    ['the button', (page) => holdMouse(page, 'Stop')],
+    ['Esc', (page) => page.keyboard.down('Escape')],
+    ['Space', (page) => page.keyboard.down(' ')],
+  ];
+  for (const [what, press] of PRESSES)
+    test(what, async ({ page, open }) => {
+      await page.addInitScript(() => {
+        const sent: string[] = [];
+        window.WebSocket = class extends WebSocket {
+          override send(data: string) {
+            if ((JSON.parse(data) as { t: string }).t === 'stop') sent.push('line');
+            super.send(data);
+          }
+        };
+        const fetch = window.fetch.bind(window);
+        window.fetch = (...given) => {
+          if (given[0] === '/api/v1/stop') sent.push('request');
+          return fetch(...given);
+        };
+        Object.assign(window, { sent });
+      });
+      await drive(page, open);
+      await page.keyboard.down('w');
+      await expect(page.locator('.bar .st strong')).toContainText('Walking');
+      await press(page);
+      expect(await page.evaluate(() => (window as unknown as { sent: string[] }).sent)).toEqual(['line', 'request']);
+    });
+});
