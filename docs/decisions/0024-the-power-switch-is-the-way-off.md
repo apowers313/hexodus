@@ -19,7 +19,7 @@ How that is kept:
 
 - One way to write a small file, `rospider_os.files` in the release and `rospider_host.files` on the host: new content to the card, then the name, then the folder.
 - The file system of the Nano is opened read-only, checked, repaired and only then opened for writing. The first partition is open for writing only for the moment in which a note changes, and has no feature that the old kernel in the built-in memory does not know.
-- When the starter cannot read one system, it takes the other.
+- When the starter cannot open a system, it repairs it. When it cannot be read all the same, it takes the other. (The repair came on 2027-01-02: in the emulated computer a cut during the first start of a new card, whose second system is empty, left one that never started again.)
 - When all servos and the motion sensor fall silent together, the guard takes it that the servos let go. It sends no old target when they answer again.
 - What only makes the robot better, such as a calibration, never keeps it from moving when its file is damaged, or when an entry in it is wrong: that entry is not used, and named.
 

@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import lzma
 import os
 import re
 import shutil
@@ -419,10 +420,22 @@ esac""",
   -l) echo "$@" > ROOT/loaded; cat ROOT/run/Image >> ROOT/loaded; echo 1 > ROOT/sys/kernel/kexec_loaded ;;
   -e) [ ! -s ROOT/loaded ] || echo started >> ROOT/loaded; kill $PPID ;;
 esac""",
+    # The real one, on a real file system. What it has repaired can be opened.
+    "e2fsck": """echo "$@" >> ROOT/repairs
+/sbin/e2fsck "$@"
+[ $? -lt 4 ] && mv "ROOT/torn/$(basename "$2")" ROOT/disks/""",
 }
 
 
-def start(root: Path, good: str, attempt: str = "", *, unreadable: str = "", bare: str = "") -> str:
+def half_a_first_block() -> bytes:
+    """A small file system as systemd-repart makes those of the card, after a cut in the middle of a write to its first
+    block: the number of times it was opened is new, and the checksum, in the next sector, is not."""
+    image = bytearray(lzma.decompress((TREE / "tests/host/system.ext4.xz").read_bytes()))
+    image[1024 + 52] += 1
+    return bytes(image)
+
+
+def start(root: Path, good: str, attempt: str = "", *, unreadable: str = "", bare: str = "", torn: str = "") -> str:
     """Runs starter/init below a folder, with every absolute path moved into it. Returns what was started."""
     for folder in ("bin", "sbin", "dev", "run", "proc/sys/kernel", "sys/kernel", "sys/class/block"):
         (root / folder).mkdir(parents=True)
@@ -436,12 +449,16 @@ def start(root: Path, good: str, attempt: str = "", *, unreadable: str = "", bar
         (root / "dev" / device).touch()
         (root / "sys/class/block" / name).mkdir()
         (root / "sys/class/block" / name / "uevent").write_text(f"DEVNAME={device}\nPARTNAME={name}\n")
+        (root / "disks").mkdir(exist_ok=True)
+        if name == torn:
+            (root / "dev" / device).write_bytes(half_a_first_block())
         if name not in unreadable.split():
-            (root / "disks" / device / "boot").mkdir(parents=True)
+            disks = root / ("torn" if name == torn else "disks")
+            (disks / device / "boot").mkdir(parents=True)
             for file in ("Image", "start.dtb", "cmdline"):
                 if name != bare or file != "Image":
-                    (root / "disks" / device / "boot" / file).write_text(f"{file} of {name}\n")
-    for place, tool in (("bin", "busybox"), ("sbin", "kexec")):
+                    (disks / device / "boot" / file).write_text(f"{file} of {name}\n")
+    for place, tool in (("bin", "busybox"), ("sbin", "kexec"), ("sbin", "e2fsck")):
         (root / place / tool).write_text(f"#!/bin/bash\n{STARTER_TOOLS[tool].replace('ROOT', str(root))}\n")
         (root / place / tool).chmod(0o755)
     text = (NANO / "starter/init").read_text().split("\n", 1)[1]
@@ -468,6 +485,39 @@ def test_the_starter_takes_the_other_system_when_one_cannot_be_read(tmp_path: Pa
         assert "root=PARTLABEL=system-a cmdline of system-a" in said and "Image of system-a" in said
         assert (tmp_path / str(number) / "good").read_text() == "system-b\n"  # only a healthy system changes that
     assert start(tmp_path / "none", "system-a", unreadable="system-a system-b") == ""
+
+
+def test_the_starter_repairs_a_system_whose_first_block_was_half_written(tmp_path: Path) -> None:
+    """As at the first start of a new card, where the other system is empty."""
+    image = tmp_path / "1/dev/card-system-a"
+    assert "Image of system-a" in start(tmp_path / "1", "system-a", bare="system-b", torn="system-a")
+    subprocess.run(["/sbin/e2fsck", "-fn", image], check=True)
+    # A repair of what is whole notes its time in the first block, and changes nothing else.
+    before, options = image.read_bytes(), (tmp_path / "1/repairs").read_text().split()[:-1]
+    subprocess.run(["/sbin/e2fsck", *options, image], check=True, stdin=subprocess.DEVNULL)
+    assert image.read_bytes()[2048:] == before[2048:]
+
+
+def test_the_starter_repairs_only_what_cannot_be_opened_and_once_in_a_start(tmp_path: Path) -> None:
+    start(tmp_path / "whole", "system-a")
+    assert not (tmp_path / "whole/repairs").exists()
+    assert start(tmp_path / "lost", "system-a", unreadable="system-a system-b") == ""
+    assert len((tmp_path / "lost/repairs").read_text().splitlines()) == 2
+
+
+def test_what_a_repair_cannot_do_is_done_when_a_card_is_made() -> None:
+    """Nobody could repair the partition of the starter, so half a first block must do it no harm. And a repair of the
+    system must find no folders to put in order: cut off in the middle of that, it loses names of files."""
+    parts = [(NANO / f"card/repart.d/{name}.conf").read_text() for name in ("10-rescue", "20-setup")]
+    sizes = [int(size[1]) for part in parts if (size := re.search(r"^SizeMinBytes=(\d+)M$", part, re.MULTILINE))]
+    system = (1 + sum(sizes)) << 20  # systemd-repart begins at 1 MiB
+    wanted = (
+        r'tune2fs -O \^metadata_csum "\S+/card\.img\?offset=1048576"',
+        rf'e2fsck -fyD "\S+/card\.img\?offset={system}" \|\| \[ \$\? = 1 \]',
+    )
+    for script in (NANO / "card/make-image", TREE / "tests/power/make-card"):
+        for line in wanted:
+            assert re.search(f"^{line}$", script.read_text(), re.MULTILINE), (script, line)
 
 
 def test_the_running_system_is_checked_at_every_start() -> None:
