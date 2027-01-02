@@ -71,6 +71,8 @@ export class FakeRobot {
   dt: number;
   readonly clients = new Map<number, Client>();
   readonly boot = Math.random().toString(16).slice(2, 10);
+  /** Radians between the lowest and the highest reading of a servo that stands still. */
+  trembles = 0.003;
   info: RobotInfo;
   date = () => new Date();
   now = 1000;
@@ -332,7 +334,7 @@ export class FakeRobot {
     this.info.joints.forEach((j, i) => {
       if (!this.holding[i] || this.silent.has(j.name)) return;
       const to = this.orders[0]?.[i] ?? this.commanded[i] ?? this.measured[i] ?? 0;
-      this.measured[i] = to + (Math.random() - 0.5) * 0.003;
+      this.measured[i] = to + (Math.random() - 0.5) * this.trembles;
     });
     this.settle();
     this.grasp();

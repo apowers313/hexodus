@@ -58,7 +58,10 @@ async function spot(page: Page, robot: FakeRobot, servo: string): Promise<[numbe
 } // prettier-ignore
 
 test.describe('with WebGL', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, server }) => {
+    // Pictures are compared here. The joints of an arm or a leg add up, and stay below what the page draws anew:
+    // 0.005 radians and 1 mm (looksOther in src/robot/model.ts).
+    server.robot.trembles = 0.001;
     const there = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
     test.skip(!there, 'NOT CHECKED: this browser has no WebGL here. Firefox needs a display: xvfb-run');
     await count(page);
