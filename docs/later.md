@@ -136,9 +136,14 @@ the stand over a board at the height of the floor, then standing on the floor, w
 - How well a thing is found by its color (`page/src/ui/thing.ts`): press on the front edge, the middle and the back edge of a block, a pen and something patterned or shiny, on the floors
   of the home, by day and by lamplight, and look whether the bars stand across its middle each time. A thing of the color of the floor is not found; the range of the same camera could tell it.
   In drawn pictures the middle is at most 1 cm off, and across the jaws 2 mm in nine of ten presses, 3 mm at worst. A thing 4 cm wide that stands diagonally leaves the leaning jaws no more than that.
-- How far the hand sags, stretched out, empty and with 50 g: the height of the jaws over the floor against what the page reckons. `SAGS` in `page/src/ui/take.ts` is 13 mm, a guess.
+- How far the hand sags, stretched out, empty and with 50 g: the height of the jaws over the floor against what the page reckons. It measures the sag over the place (`weighs` in `page/src/ui/take.ts`) and
+  leads the hand so much farther. What the sag may change on the way down is 13 mm (`NEARLY`), a guess, and a joint that stands more than 0.15 rad from its order (`MOST`) counts as held by something.
 - Whether the servos notice a touch: lower the hand onto a book and onto a cup, and look whether the page says "Touched something", how late, and how hard the hand presses by then. It goes by angles that no
   longer follow, five reports long (`STALLED`, `STILL`), and longer while the robot has not heard yet where to go (`UNHEARD`); the servos do not report force.
+- Whether a pen that lies turned by 67.5 or 112.5 degrees is taken each time.
+- How the hand goes after it touched something while putting down where no mark was set: 1 cm up, and at once to where its line would have ended, so a hand that leans goes aside there and
+  may push what it stands on (the step `down` in `page/src/ui/take.ts`).
+- Whether the jaws open before the hand has come free of what it touched (the step `open` there): where the arm is slow to come back up, they open while it lifts.
 - Whether "Holding" is true with a pen, a block and something soft, and whether "Nothing taken" is said with nothing.
 - How far hand and legs still go after the button is let go, and after the Wi-Fi is switched off.
 - The four joysticks of **Home** pushed to the rim: full speed of the legs and of the hand, with the gentle start, on the floor the robot will walk on. Before, a joystick began at half of it.

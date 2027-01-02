@@ -2,7 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import type { Point } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
-import { button, goTo, lie, notes, stand, state, test } from './hands.ts';
+import { atRobot, button, goTo, lie, notes, stand, state, test } from './hands.ts';
 
 /** What the robot was told last, joint by joint. */
 function told(page: Page): () => Record<string, number> {
@@ -134,17 +134,28 @@ async function takes(page: Page, where: Where) {
   await expect(page.locator('.tools').getByRole('button', { name: 'Holding' })).toBeVisible();
 }
 
-test('from standing: sees the block, takes it wherever it is pressed, and puts it down', async ({ page }) => {
-  await joysticks(page);
-  const looks = async (asks: RegExp) => {
+const views = (page: Page) => ({
+  looks: async (asks: RegExp) => {
     await button(page, 'Pick up from the floor').click();
     await expect(grab(page)).toHaveText(asks);
-  };
-  const leaves = async () => {
+  },
+  leaves: async () => {
     await button(page, 'Look ahead again').click();
     await expect(grab(page)).toHaveCount(0);
     await expect(page.locator('.going')).toHaveCount(0);
-  };
+  },
+});
+/** A place on the floor in the middle of the picture, and the button held until the block lies there. */
+async function puts(page: Page) {
+  const cam = await page.locator('.cam img').boundingBox();
+  if (!cam) throw new Error('no picture');
+  await page.mouse.click(cam.x + cam.width / 2, cam.y + cam.height * 0.7);
+  await holds(page, 'Hold to put down', /^(Gripper opened|Touched something)/);
+}
+
+test('from standing: sees the block, takes it wherever it is pressed, and puts it down', async ({ page }) => {
+  await joysticks(page);
+  const { looks, leaves } = views(page);
   // nobody has walked or led the hand: the block is in the picture as soon as the camera looks down
   await looks(/^Press on the thing/);
   for (const where of ['front', 'middle', 'back'] as const) {
@@ -152,12 +163,24 @@ test('from standing: sees the block, takes it wherever it is pressed, and puts i
     await leaves();
     await expect(page.locator('.tools').getByRole('button', { name: 'Holding' })).toBeVisible(); // it is still in the jaws
     await looks(/^Press where it goes/);
-    const cam = await page.locator('.cam img').boundingBox();
-    if (!cam) throw new Error('no picture');
-    await page.mouse.click(cam.x + cam.width / 2, cam.y + cam.height * 0.7);
-    await holds(page, 'Hold to put down', /^(Gripper opened|Touched something)/);
+    await puts(page);
     await leaves();
     if (where !== 'back') await looks(/^Press on the thing/);
   }
   await lie(page);
 });
+
+for (const times of [1, 2])
+  test(`takes and puts down with an arm that sags ${times === 1 ? '' : 'twice '}as far as one was measured to do`, async ({ page }) => {
+    await joysticks(page);
+    const { looks, leaves } = views(page);
+    for (const [joint, by] of [['limb_shoulder', 0.02], ['limb_elbow', 0.038], ['limb_wrist', 0.02]] as const)
+      await atRobot(`sag ${joint} ${-by * times}`);
+    await looks(/^Press on the thing/);
+    await takes(page, 'middle');
+    await leaves();
+    await looks(/^Press where it goes/);
+    await puts(page);
+    await leaves();
+    await lie(page);
+  }); // prettier-ignore

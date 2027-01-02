@@ -8,7 +8,7 @@ export { goTo } from '../browser/setup.ts';
 
 export const { PAGE_ADDRESS = '', PAGE_PASSWORD = '', PAGE_HAND = '' } = process.env;
 
-/** What somebody does at the robot, or a fault: `home`, `turn lower`, `k1`, `fault camera-missing`. `round` asks for it. */
+/** What somebody does at the robot, or a fault: `home`, `turn lower`, `k1`, `sag limb_elbow -0.038`, `fault camera-missing`. `round` asks for it. */
 export const atRobot = (line: string) =>
   new Promise<string>((done, failed) => {
     const socket = connect(PAGE_HAND, () => socket.write(`${line}\n`));

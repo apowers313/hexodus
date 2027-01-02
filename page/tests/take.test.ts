@@ -58,11 +58,11 @@ const holds = async () => {
   await pass(300);
   return ended;
 };
-const tip = () => {
+const tip = (angles = line.robot.measured) => {
   const { info } = line.robot;
   const hand = handOf(info, readUrdf(line.robot.urdf));
   if (!hand) throw new Error('no arm');
-  return chain(hand, Object.fromEntries(info.joints.map((j, i) => [j.name, line.robot.measured[i] ?? 0])));
+  return chain(hand, Object.fromEntries(info.joints.map((j, i) => [j.name, angles[i] ?? 0])));
 };
 /**
  * Presses on the middle of what the camera's picture shows in this color, as a finger does: where it truly lies is used for
@@ -288,7 +288,7 @@ describe('taking from the floor', () => {
   /** A finger on this place, so high over the floor: what the jaws hold hides a part of the picture. */
   const pointsTo = async (ahead: number, left: number, high: number) => {
     const seat = line.robot.seat(line.robot.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
-    const spot = seat && seenAt(seat, LENS, [ahead, left, high - (c.aroundNow()?.body.height ?? 0)]);
+    const spot = seat && seenAt(seat, LENS, [ahead, left, high - line.robot.stand.height]);
     expect(spot && take.press(seat, LENS, ...spot)).toBe(true);
     await pass(100);
   };
@@ -509,6 +509,267 @@ describe('taking from the floor', () => {
     expect(steps.filter((step) => step === 'close')).toHaveLength(1);
     expect(block?.taken).toBe(true);
   }); // prettier-ignore
+  const jaws = () => line.robot.commanded[line.robot.info.joints.findIndex((j) => j.opening)] ?? NaN;
+  const ordered = () => tip(line.robot.commanded);
+  /** This servo reports to and fro by so much, as one under load does. */
+  const flickers = (joint: string, by: number) => {
+    const { robot } = line;
+    const i = robot.info.joints.findIndex((j) => j.name === joint);
+    const state = robot.state.bind(robot);
+    let n = 0;
+    robot.state = (...args) => {
+      const now = state(...args);
+      return {
+        ...now,
+        measured: now.measured.map((v, k) => (k === i && v !== null && Math.floor(n++ / 3) % 2 ? v + by : v)),
+      };
+    };
+  };
+  it.each<[string, () => string | undefined, number]>([
+    ['no servo', () => undefined, 0],
+    ['a servo of a leg', () => line.robot.info.joints.find((j) => !j.direct)?.name, 0.012],
+    ['the shoulder', () => c.hand?.tilts[0], 0.015],
+    ['the elbow', () => c.hand?.tilts[1], -0.015],
+    ['the wrist', () => c.hand?.tilts[2], 0.015],
+  ])('notices at once that the hand stands on the rim of a cup, and presses no harder, while %s flickers', async (_, joint, by) => {
+    things([{ kind: 'cup', at: [0.24, 0] }]);
+    await looks();
+    take.markAt([0.2, 0, 0]);
+    flickers(joint() ?? '', by);
+    take.hold();
+    expect(await until(() => take.get().step === 'down')).toBe(true);
+    let [stands, last, deepest] = [0, over(), 0];
+    for (; take.get().step === 'down' && stands < 5000; stands += 50) {
+      await pass(50);
+      if (Math.abs(over() - last) > 0.001) [stands, last] = [0, over()];
+      deepest = Math.max(deepest, tip().tip.z - ordered().tip.z);
+    }
+    expect(stands).toBeLessThan(1500);
+    expect(deepest).toBeLessThan(0.025);
+    expect(await until(() => take.get().ended !== '')).toBe(true);
+    expect(take.get().ended).toBe('The hand touched something');
+  }); // prettier-ignore
+  const wordless = () => {
+    const { robot } = line;
+    const state = robot.state.bind(robot);
+    robot.state = (...args) => ({ ...state(...args), gripped: false });
+  };
+  it('lets nothing fall on the way to the floor view, though the robot does not say that it holds', async () => {
+    const [block] = things([{ kind: 'block', at: [0.22, 0] }]);
+    await looks();
+    wordless();
+    await presses('red');
+    expect(await holds()).toBe('Look whether it was taken');
+    c.go('take-view'); // ahead
+    expect(await until(() => !c.get().on.length)).toBe(true);
+    c.go('take-view'); // and at the floor again
+    expect(await until(() => !take.get().goes)).toBe(true);
+    await pass(1500);
+    expect(block?.taken).toBe(true);
+  });
+  it.each([0, 100])(
+    'jaws that open to put down do not close again when the button comes up, with %i ms each way',
+    async (delay) => {
+      things([{ kind: 'block', at: [0.19, 0.03] }]);
+      await looks();
+      await presses('red');
+      expect(await holds()).toBe('Holding');
+      await pointsTo(0.23, -0.03, 0);
+      line.delay = delay;
+      await pass(3000);
+      take.hold();
+      expect(await until(() => take.get().step === 'open')).toBe(true);
+      await pass(400);
+      take.release();
+      let widest = jaws();
+      for (let k = 0; k < 40; k++) {
+        await pass(50);
+        expect(jaws()).toBeGreaterThan(widest - 1e-3);
+        widest = Math.max(widest, jaws());
+      }
+      expect(widest).toBeLessThan(0.6); // and they stopped on their way
+    },
+  );
+  it('the button that comes up while the jaws close once more loosens nothing', async () => {
+    const [block] = things([{ kind: 'block', at: [0.22, 0] }]);
+    await looks();
+    wordless();
+    await presses('red');
+    take.hold();
+    let closes = 0;
+    let last = '';
+    c.subscribe(() => {
+      const { step } = take.get();
+      if (step === 'close' && last !== step) closes++;
+      last = step;
+    });
+    expect(await until(() => closes === 2)).toBe(true);
+    await pass(200);
+    const was = jaws();
+    take.release();
+    for (let k = 0; k < 40; k++) {
+      await pass(50);
+      expect(jaws()).toBeLessThan(was + 1e-3);
+    }
+    expect(block?.taken).toBe(true);
+  });
+  it.each([100, 400, 1200])('the button that comes up %i ms after the jaws began to close stops them, also round a thing that gives way', async (after) => {
+    things([{ kind: 'block', at: [0.22, 0] }]);
+    await looks();
+    wordless();
+    await presses('red');
+    take.hold();
+    expect(await until(() => take.get().step === 'close')).toBe(true);
+    await pass(after);
+    const was = jaws();
+    take.release();
+    line.sent = [];
+    await pass(1500);
+    const asked = line.sent.flatMap((m) => (m.t === 'wish' && m.joints?.['gripper'] !== undefined ? [m.joints['gripper']] : []));
+    expect(asked.length).toBeGreaterThan(0); // else the robot goes on to what it was asked for last
+    expect(Math.min(...asked)).toBeGreaterThan(was - 0.05); // what it was ordered since its last report
+    expect(jaws()).toBeGreaterThan(was - 0.05);
+  }); // prettier-ignore
+  /**
+   * Shoulder, elbow and wrist stand so many times 0.02, 0.038 and 0.02 rad below their orders, as they were measured to do,
+   * and the legs give way until the body is so many centimeters lower.
+   */
+  const sag = async (times: number) => {
+    const { robot } = line;
+    const { tilts, signs } = c.hand ?? { tilts: [], signs: [] };
+    const arm = tilts.map((n, k) => [n, (signs[k] ?? 1) * ([0.02, 0.038, 0.02][k] ?? 0) * times] as const);
+    const { height } = robot.stand;
+    const knees = robot.info.joints.filter((j) => j.name.endsWith('_lower')).map((j) => j.name);
+    expect(knees).toHaveLength(6);
+    for (let by = 0; robot.stand.height > height - 0.01 * times && by < 0.5; by += 0.01) {
+      robot.sags = Object.fromEntries([...arm, ...knees.map((n) => [n, by] as const)]);
+      await pass(100);
+    }
+    expect(robot.stand.height).toBeLessThan(height - 0.0099 * times);
+    await pass(500);
+  };
+  const truly = () => tip().tip.z + line.robot.stand.height;
+  it.each([1, 2].flatMap((times) => [[times, 0.22, 0.02], [times, 0.2, -0.02], [times, 0.25, -0.03]] as const))('takes a block and puts it down with an arm that sags %i times as far as measured: %f ahead, %f to the left', async (times, ahead, left) => {
+    const [block] = things([{ kind: 'block', at: [ahead, left] }]);
+    await sag(times);
+    await looks();
+    await presses('red');
+    take.hold();
+    expect(await until(() => take.get().step === 'close')).toBe(true);
+    // the jaws are 3 cm over the floor, or at the height of the thing, which the picture tells to a centimeter
+    expect(truly()).toBeGreaterThan(0.022);
+    expect(truly()).toBeLessThan(0.05);
+    expect(await until(() => take.get().ended !== '')).toBe(true);
+    expect(take.get().ended).toBe('Holding');
+    expect(block?.taken).toBe(true);
+    expect(truly()).toBeGreaterThan(0.13);
+    take.release();
+    await pass(300);
+    await pointsTo(0.24, -0.02, 0);
+    expect(await holds()).toBe('Gripper opened. Check where it lies');
+    expect(block?.taken).toBe(false);
+    // a press on the bare floor is taken for one on something 4.5 cm high, which is a centimeter nearer
+    expect(Math.abs((block?.place.at[0] ?? 1) - 0.02)).toBeLessThan(0.015);
+    expect(Math.abs((block?.place.at[1] ?? 1) - 0.23)).toBeLessThan(0.015);
+  }); // prettier-ignore
+  it.each([1, 2])(
+    'shows the floor to half a meter ahead also with an arm that sags %i times as far as measured',
+    async (times) => {
+      await sag(times);
+      await looks();
+      const v = seenAt(seat(), LENS, [0.5, 0, -line.robot.stand.height])?.[1] ?? NaN;
+      expect(v).toBeGreaterThan(0);
+    },
+  );
+  it('steps back from what lies too near for the hand under a low body, until it can be taken', async () => {
+    await sag(2);
+    await looks();
+    take.markAt([0.17, 0, 0]);
+    expect(take.get().does).toBe('walk');
+    expect(await holds()).toBe('Check the mark');
+    expect(take.get().does).toBe('take');
+  });
+  it('steps back from a place too near to put something down there from above, under a low body', async () => {
+    things([{ kind: 'block', at: [0.22, 0] }]);
+    await sag(2);
+    await looks();
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    take.markAt([0.2, 0, 0]);
+    expect(take.get().does).toBe('walk');
+    expect(await holds()).toBe('Check the mark');
+    expect(take.get().does).toBe('put');
+  });
+  it.each([1, 2])('puts a block into a cup, and stops on the rim of one, with an arm that sags %i times as far as measured', async (times) => {
+    const [block] = things([{ kind: 'block', at: [0.19, 0.03] }, { kind: 'cup', at: [0.24, -0.04] }]);
+    await sag(times);
+    await looks();
+    take.markAt([0.2, -0.04, 0]); // its near wall
+    take.hold();
+    let deepest = 0;
+    let free = 0;
+    expect(await until(() => {
+      const { step } = take.get();
+      if (step === 'over') free = ordered().tip.z - tip().tip.z;
+      if (step === 'down') deepest = Math.max(deepest, tip().tip.z - ordered().tip.z + free);
+      return take.get().ended !== '';
+    })).toBe(true);
+    expect(take.get().ended).toBe('The hand touched something');
+    expect(deepest).toBeLessThan(0.03);
+    expect(await until(() => !take.get().goes)).toBe(true);
+    take.release();
+    await pass(500);
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    await pointsTo(0.24, -0.04, 0.045);
+    expect(await holds()).toMatch(/Opened just above it|Check where it lies/);
+    expect(block?.taken).toBe(false);
+    expect(Math.hypot((block?.place.at[0] ?? 1) - 0.04, (block?.place.at[1] ?? 1) - 0.24)).toBeLessThan(0.025);
+  }); // prettier-ignore
+  it.each(['Slow', 'Fast'] as const)('goes slowly with %s chosen: to the view, over the mark, down, up, and back to look ahead', async (speed) => {
+    things([{ kind: 'block', at: [0.24, -0.05] }]);
+    c.choose({ speed });
+    c.setShift(speed === 'Fast');
+    /** The most in a fifth of a second of what was ordered: meters a second, and degrees a second of the hand. */
+    const fastest = async (done: () => boolean) => {
+      let [meters, turns] = [0, 0];
+      const yaw = line.robot.info.joints.findIndex((j) => j.name === c.hand?.yaw);
+      for (let k = 0; k < 300 && !done(); k++) {
+        const [was, at] = [ordered(), line.robot.commanded[yaw] ?? 0];
+        await pass(200);
+        const is = ordered();
+        const aside = ((line.robot.commanded[yaw] ?? 0) - at) * is.tip.r;
+        meters = Math.max(meters, Math.hypot(is.tip.r - was.tip.r, is.tip.z - was.tip.z, aside) / 0.2);
+        turns = Math.max(turns, Math.abs(is.f - was.f) / DEG / 0.2);
+      }
+      expect(done()).toBe(true);
+      return [meters, turns];
+    };
+    const slow = ([meters, turns]: number[]) => {
+      expect(meters).toBeLessThan(0.055); // 0.04, and what the wishes of one moment more make of it
+      expect(turns).toBeLessThan(28);
+    };
+    c.go('take-view');
+    slow(await fastest(() => !take.get().goes));
+    await pass(500);
+    await presses('red');
+    take.hold();
+    slow(await fastest(() => take.get().ended !== ''));
+    take.release();
+    await pass(500);
+    c.go('take-view');
+    expect((await fastest(() => !c.get().on.length))[1]).toBeLessThan(28);
+  }); // prettier-ignore
+  it('walks no more once it asks to check the mark, however short the last leg was', async () => {
+    await looks();
+    take.markAt([0.273, 0.15, 0]); // to the side, and then 2 cm ahead
+    expect(take.get().does).toBe('walk');
+    take.hold();
+    expect(await until(() => take.get().ended !== '')).toBe(true);
+    line.sent = [];
+    await pass(1000);
+    expect(line.sent.filter((m) => m.t === 'wish' && m.velocity?.some(Boolean))).toEqual([]);
+  });
   const held = async () => {
     things([{ kind: 'block', at: [0.22, 0] }]);
     await looks();

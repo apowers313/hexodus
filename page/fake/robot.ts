@@ -137,6 +137,8 @@ export class FakeRobot {
   /** the orders of the last rounds, the oldest first */
   private orders: (number | null)[][] = [];
   /** of each joint: when it was read last, and its angle then. Nothing: it is read just when somebody asks */
+  /** of some joints: so far from its order each stands, as one that carries weight does */
+  sags: Record<string, number> = {};
   private reads: ([taken: number, is: number | null] | undefined)[] = [];
   private leases = 0;
   private hotLock = false;
@@ -334,7 +336,7 @@ export class FakeRobot {
     this.info.joints.forEach((j, i) => {
       if (!this.holding[i] || this.silent.has(j.name)) return;
       const to = this.orders[0]?.[i] ?? this.commanded[i] ?? this.measured[i] ?? 0;
-      this.measured[i] = to + (Math.random() - 0.5) * this.trembles;
+      this.measured[i] = to + (this.sags[j.name] ?? 0) + (Math.random() - 0.5) * this.trembles;
     });
     this.settle();
     this.grasp();

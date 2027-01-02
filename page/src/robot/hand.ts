@@ -192,8 +192,8 @@ export function linesOf(shape: Shape, info: RobotInfo, angles: Angles): Vec[][] 
     return [...links, foot].flatMap((link) => (places.has(link) ? [places.get(link)?.at ?? [0, 0, 0]] : []));
   });
 }
-/** Where the feet are, and height and tilt of the body over them; undefined while not all feet stand on one floor. */
-export function standing(shape: Shape, info: RobotInfo, angles: Angles): Around | undefined {
+/** Where the feet are, and height and tilt of the body over them; undefined while not all feet stand on one floor, `even` to so many meters. */
+export function standing(shape: Shape, info: RobotInfo, angles: Angles, even = 0.003): Around | undefined {
   const feet = linesOf(shape, info, angles).flatMap((leg) => leg.slice(-1));
   if (feet.length < 3) return undefined;
   const mean = (k: 0 | 1 | 2) => feet.reduce((sum, p) => sum + p[k], 0) / feet.length;
@@ -205,7 +205,7 @@ export function standing(shape: Shape, info: RobotInfo, angles: Angles): Around 
   const a = (xz * yy - yz * xy) / size;
   const b = (yz * xx - xz * xy) / size;
   const c = m[2] - a * m[0] - b * m[1];
-  if (feet.some((p) => Math.abs(p[2] - (a * p[0] + b * p[1] + c)) > 0.003)) return undefined;
+  if (feet.some((p) => Math.abs(p[2] - (a * p[0] + b * p[1] + c)) > even)) return undefined;
   const up = 1 / Math.hypot(a, b, 1);
   return { feet, body: { height: -c * up, roll: Math.atan2(-b, 1), pitch: Math.atan2(a * up, Math.hypot(b * up, up)) } };
 } // prettier-ignore

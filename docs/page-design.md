@@ -809,7 +809,8 @@ While a small joystick is pushed straight to one side its name says what it does
 
 **To take something from the floor**: "Pick up from the floor" (key P), the sign with two bars, makes the camera look at the floor ahead: from the near
 edge of what the hand reaches, at the foot of the picture, to half a meter in front of the body. Where the hand must be for that is calculated from the lens and the
-place of the camera (`page/src/ui/looking.ts`). Opening the view always leads there, wherever the hand was, and so does a hold that took nothing. The whole
+place of the camera (`page/src/ui/looking.ts`). Opening the view always leads there, wherever the hand was, and so does a hold that took nothing. The jaws
+stay as they are on the way: something may be between them of which the robot does not say that it holds it. They open when the button is held to grab. The whole
 picture stands above the row, the panels wait, and the row has one wide button that is held.
 
 - A dotted line shows the edge of what the hand reaches. Until something is pressed there are no bars, and the button asks: "Press on the thing", or
@@ -819,6 +820,12 @@ picture stands above the row, the panels wait, and the row has one wide button t
   from above, and opens on the floor, or 1 cm above what it touched before.
 - Of a high thing the hand takes the upper part: the middle of the jaws goes no deeper than about its top, because the pads are below that, and the bars of the jaws and the palm
   would press on it, tip it, or stop the arm. Where the jaws close on nothing there, the same hold opens them and goes all the way down. What was taken is put down from the height it was taken at.
+- All that the sign and the held button do is slow, whatever speed is chosen: the hand goes at most 4 cm/s, the legs at "Slow". Servos give way under the arm. So the hand
+  stands still over the place for a moment, where nothing is touched, and the page measures how far each joint is from its order; it then leads the hand so much farther, and the
+  hand itself comes to the height that is meant. The height of the body it takes from what the legs report, for they give way, too. Beside that sag the hand is led straight down at most 2 cm ahead
+  of where the servos say it is, so it never presses harder than that on what it meets. That it has met something shows in an arm that comes no nearer to where it is led; a
+  servo whose report goes to and fro does not count as coming nearer.
+- Opening jaws that are let go of stop, and do not close again; closing ones stop where the robot has them, and do not loosen what they hold.
 - Hand and legs stop when it is let go, and with a second finger anywhere, another tab or window, a video that pauses, a lost connection
   and STOP. Held again, it goes on from there.
 - It claims only what the servos tell: "Holding", "Nothing taken", "Gripper opened. Check where it lies".

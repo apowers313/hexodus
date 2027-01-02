@@ -63,6 +63,9 @@ class Servos:
         self.lag = LAG
         self.short = SHORT * (7 * np.arange(n) % 5) / 4  # which servo has how much friction is made up
 
+        self.sag = np.zeros(
+            n
+        )  # radians from its target that a test lets a joint stand, as one that gives way under weight
         self.angle = np.zeros(n)  # where the joint is
         self.wanted = np.zeros(n)  # where the servo alone, without a load, would be
         self.load = np.zeros(n)  # 0 to 1: share of its force
@@ -193,7 +196,7 @@ class Servos:
         while self._waiting and self._waiting[0][0] <= now:
             t, what = self._waiting.popleft()
             what(t)
-        away = self._setpoint(now) - self.wanted
+        away = self._setpoint(now) + self.sag - self.wanted
         speed = np.sign(away) * np.maximum(np.abs(away) - self.short, 0.0) / max(self.lag, STEP)
         self.wanted += np.clip(speed, -self._top_speed, self._top_speed) * STEP
         limp = ~self.on

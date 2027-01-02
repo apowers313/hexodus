@@ -57,6 +57,7 @@ def home(robot: Simulation) -> None:
         time.sleep(0.1)
         state = robot.witness.state
     body = robot.hardware.body
+    body.servos.sag[:] = 0.0
     if isinstance(body, World):
         with robot.hardware.lock:
             body.put_back()
@@ -97,7 +98,7 @@ while True:
 
 
 def hand(robot: Simulation, connection: socket.socket) -> None:
-    """One line of a test: `home`, `until it rests`, `round`, `time`, or a command of the simulator."""
+    """One line of a test: `home`, `until it rests`, `round`, `time`, `sag JOINT RADIANS`, or one of the simulator."""
     line, answer = connection.recv(200).decode().strip(), "done"
     if line == "time":
         subprocess.run([sys.executable, "-c", STEPS], stdin=connection, stdout=connection, check=False)
@@ -109,6 +110,11 @@ def hand(robot: Simulation, connection: socket.socket) -> None:
             time.sleep(0.05)
     elif line == "round":
         answer = str(robot.witness.state["round"])
+    elif line.startswith("sag "):
+        _, joint, radians = line.split()
+        servos = robot.hardware.body.servos
+        with robot.hardware.lock:
+            servos.sag[servos.names.index(joint)] = float(radians)
     else:
         obey(robot, line)
     connection.sendall(f"{answer}\n".encode())
