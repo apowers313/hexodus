@@ -146,7 +146,7 @@ describe('taking from the floor', () => {
       await pass(3000);
       c.letGo('arm-down', 'key', false);
       await pass(500);
-      expect(over()).toBeLessThan(0.05);
+      expect(over()).toBeLessThan(0.06);
       line.delay = delay;
       await pass(1000);
       await looks();
@@ -185,6 +185,39 @@ describe('taking from the floor', () => {
     expect(await holds()).toBe('Holding');
     expect(block?.taken).toBe(true);
   }); // prettier-ignore
+  it.each([[0.2, 0], [0.24, -0.04], [0.19, 0.03]])('takes a block 6 cm high by its middle, and the palm does not press on it: %f ahead, %f to the left', async (ahead, left) => {
+    const [block] = things([{ kind: 'block', at: [ahead, left], side: 0.024, high: 0.06 }]);
+    await looks();
+    await presses('red');
+    take.hold();
+    expect(await until(() => take.get().step === 'close')).toBe(true);
+    expect(over()).toBeGreaterThan(0.05); // the pads are below the middle of the jaws, and their bars and the palm above it
+    expect(over()).toBeLessThan(0.075);
+    expect(await until(() => take.get().ended !== '')).toBe(true);
+    expect(take.get().ended).toBe('Holding');
+    expect(block?.taken).toBe(true);
+  }); // prettier-ignore
+  it('puts a high thing down from where it took it, and does not press it into the floor', async () => {
+    const [block] = things([{ kind: 'block', at: [0.2, 0], side: 0.024, high: 0.06 }]);
+    await looks();
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    await pointsTo(0.23, -0.03, 0);
+    take.hold();
+    expect(await until(() => take.get().step === 'open')).toBe(true);
+    expect(over()).toBeGreaterThan(0.05);
+    expect(await until(() => take.get().ended !== '')).toBe(true);
+    expect(take.get().ended).toBe('Gripper opened. Check where it lies');
+    expect(block?.taken).toBe(false);
+  });
+  it('goes all the way down in the same hold where the thing is lower than the picture told', async () => {
+    const [block] = things([{ kind: 'block', at: [0.2, 0], side: 0.02 }]);
+    await looks();
+    await presses('red');
+    Object.assign(take, { tall: 0.07 });
+    expect(await holds()).toBe('Holding');
+    expect(block?.taken).toBe(true);
+  });
   it('looks at the floor from the near edge of its reach to half a meter ahead, and asks for a press', async () => {
     await looks();
     sees();

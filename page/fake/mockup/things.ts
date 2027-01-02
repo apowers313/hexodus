@@ -108,8 +108,8 @@ export class Thing {
 const WOOD: Color = [0.85, 0.3, 0.12];
 const PEN: Color = [0.1, 0.25, 0.75];
 const CUP: Color = [0.93, 0.93, 0.9];
-export const block = (x: number, y: number, turn = 0, side = 0.04) =>
-  new Thing(x, y, [side / 2, side / 2, side / 2], WOOD, turn);
+export const block = (x: number, y: number, turn = 0, side = 0.04, high = side) =>
+  new Thing(x, y, [side / 2, side / 2, high / 2], WOOD, turn);
 /** A thick marker pen, 140 mm long and 18 mm thick: the closed jaws end 8 mm over the floor. */
 export const pen = (x: number, y: number, turn = 0) => new Thing(x, y, [0.07, 0.009, 0.009], PEN, turn);
 /** A square cup, 70 mm high and 84 mm wide outside: four walls and a bottom, and the height of its bottom inside. */
@@ -136,6 +136,8 @@ export interface Laid {
   turn?: number;
   /** meters, of a block: 0.04 when nothing is said */
   side?: number;
+  /** the same, and as high as it is wide */
+  high?: number;
 }
 /**
  * Lays things on the floor before a fake robot. Its jaws cannot pass through them, its camera sees them, and what it lets go
@@ -144,8 +146,10 @@ export interface Laid {
 export function lay(fake: FakeRobot, list: Laid[]): Thing[] {
   const { info, looks: shape } = fake;
   const cups = list.filter((t) => t.kind === 'cup').map(({ at: [ahead, left] }) => cup(-left, ahead));
-  const loose = list.flatMap(({ kind, at: [ahead, left], turn = 0, side }): Thing[] =>
-    kind === 'cup' ? [] : [kind === 'pen' ? pen(-left, ahead, turn * DEG) : block(-left, ahead, turn * DEG, side)],
+  const loose = list.flatMap(({ kind, at: [ahead, left], turn = 0, side, high }): Thing[] =>
+    kind === 'cup'
+      ? []
+      : [kind === 'pen' ? pen(-left, ahead, turn * DEG) : block(-left, ahead, turn * DEG, side, high)],
   );
   for (const thing of loose) thing.under = (x, y) => cups.map((c) => c.under(x, y)).find((h) => h !== undefined) ?? 0;
   const things = [...loose, ...cups.flatMap((c) => c.parts)];
@@ -154,7 +158,7 @@ export function lay(fake: FakeRobot, list: Laid[]): Thing[] {
   const jaws = (): Box[] => {
     const places = place(shape, Object.fromEntries(info.joints.map((j, i) => [j.name, fake.measured[i] ?? 0])));
     return shape.solids.flatMap(({ link, at, half }) => {
-      const to = link.startsWith('gripper') && places.get(link);
+      const to = /^(gripper|limb_roll)/.test(link) && places.get(link); // with the palm
       return to ? [{ ...inRoom(fake.stand, { at: outward(to, at), turn: to.turn }), half }] : [];
     });
   };
@@ -166,6 +170,7 @@ export function lay(fake: FakeRobot, list: Laid[]): Thing[] {
     const moving = [...jaws(), ...loose.filter((t) => t.taken).map((t) => t.box)];
     return things.some((t) => !t.taken && moving.some((box) => meet(box, t.box)));
   };
+  const jaw = info.joints.findIndex((j) => j.opening);
   const direct = info.joints.flatMap((j, i) => (j.direct ? [i] : []));
   const own = fake as unknown as { grasp: () => void; serve: () => void };
   const [serve, follow] = [own.serve.bind(fake), own.grasp.bind(fake)];
@@ -175,7 +180,13 @@ export function lay(fake: FakeRobot, list: Laid[]): Thing[] {
     serve();
     if (!touching()) return;
     // against a thing a servo stays where it was, whatever it is ordered to be; what it holds stays with it
+    const closing = fake.measured[jaw] ?? null;
     direct.forEach((i, k) => (fake.measured[i] = before[k] ?? null));
+    // jaws that a thing stops hold it, also where they touch it a little before its sides should be reached
+    fake.measured[jaw] = closing;
+    follow();
+    if (fake.gripped) return;
+    fake.measured[jaw] = before[direct.indexOf(jaw)] ?? null;
     follow();
   };
   return loose;

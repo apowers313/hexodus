@@ -138,6 +138,7 @@ the stand over a board at the height of the floor, then standing on the floor, w
 - How well the bars match the floor: press on a small mark 15, 20 and 25 cm ahead, in the middle and at both sides, lower the open hand, and measure how far the middle of the jaws is from the mark.
   The bars leave out the bending of the lens, and trust the place of the camera on the hand, the zero of every servo and the height of the body. More than 1 cm off is too much: then correct the picture by the numbers of the lens first.
 - Whether the camera, looking at the floor, shows a thing half a meter ahead and the near edge of the reach at once, and whether anything of the robot hides a part of it.
+- Whether the height of a thing is told well enough by the picture (to a centimeter in the drawn one; not at all from straight above): take a block 6 cm high and one 2 cm high, and see where the pads hold them and that the palm presses on neither.
 - How well a thing is found by its color (`page/src/ui/thing.ts`): press on the front edge, the middle and the back edge of a block, a pen and something patterned or shiny, on the floors
   of the home, by day and by lamplight, and look whether the bars stand across its middle each time. A thing of the color of the floor is not found; the range of the same camera could tell it.
   In drawn pictures the middle is at most 1 cm off, and across the jaws 2 mm in nine of ten presses, 3 mm at worst. A thing 4 cm wide that stands diagonally leaves the leaning jaws no more than that.

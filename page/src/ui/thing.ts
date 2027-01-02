@@ -12,6 +12,8 @@ export interface Thing {
   at: [number, number];
   /** the way from jaw to jaw across its narrow side: counterclockwise from straight left of the body, a quarter turn at most */
   turn: number;
+  /** meters, to a centimeter or so; 0 where the picture does not show it */
+  high: number;
 }
 type Point = [number, number];
 
@@ -140,17 +142,21 @@ export function thingAt(picture: Picture, [u, v]: Point, floor: (u: number, v: n
       return above || (column > 0 && column < columns - 1 && Math.max(...beside) < JUMP);
     });
   let best: ReturnType<typeof rectangle> | undefined;
+  let tall = 0;
   for (const high of HEIGHTS) {
     const points = [...(above ? [] : inner(feet, 1).map(({ k }) => place(k, 0))), ...inner(tops, -1).map(({ k }) => place(k, high))];
     const box = rectangle(points.flatMap((p): Point[] => (p ? [[p[0], p[1]]] : [])));
     box.off = box.off / points.length + SQUARE * Math.abs(box.a[1] - box.a[0] - box.b[1] + box.b[0]);
-    if (box.off < (best?.off ?? Infinity)) best = box;
+    if (box.off < (best?.off ?? Infinity)) [best, tall] = [box, high];
   }
   if (!best || Math.max(best.a[1] - best.a[0], best.b[1] - best.b[0]) > LONGEST) return undefined;
-  return middle(best, pressed);
+  const sides = [best.a[1] - best.a[0], best.b[1] - best.b[0]];
+  // what is long lies, and from straight above nothing shows a height
+  const high = above ? 0 : Math.max(...sides) > 0.06 ? Math.min(tall, ...sides) : tall;
+  return { ...middle(best, pressed), high };
 } // prettier-ignore
 
-function middle({ turn, a, b }: { turn: number; a: Point; b: Point }, [px, py]: Vec): Thing {
+function middle({ turn, a, b }: { turn: number; a: Point; b: Point }, [px, py]: Vec): Omit<Thing, 'high'> {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const to = [px * c + py * s, py * c - px * s];
   const sides = [a, b].map(([low, high], k) => ({ k, low, high, long: high - low }));

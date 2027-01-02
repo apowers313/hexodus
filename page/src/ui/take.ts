@@ -14,6 +14,7 @@ import {
   type Descent,
   descent,
   type Hand,
+  mix,
   OUT,
   postureAt,
 } from '../robot/hand.ts';
@@ -23,6 +24,8 @@ import type { Controls, Drag } from './controls.ts';
 import { type Camera, looking, type Posture } from './looking.ts';
 import { type Picture, type Thing, thingAt } from './thing.ts';
 
+/** The way down; `deep`: how far down it could go, where it ends higher for a high thing. */
+type Way = Descent & { deep?: Descent['low'] | undefined };
 /** What a hold of the button does now. */
 export type Does = 'take' | 'put' | 'lift' | 'walk' | 'look' | '';
 export type Step = '' | 'walk' | 'over' | 'down' | 'close' | 'open' | 'up';
@@ -62,6 +65,7 @@ const UNHEARD = 5; // a report counts so many times less while the robot has not
 // How far open jaws are led that close. Only another angle is a new order for the robot: to press once more on what has settled
 // between them they are then led all the way.
 const ALMOST = 0.01;
+const EDGE = 0.005; // meters of a high thing that may stand above the middle of the jaws
 const STILL = 0.01; // radians that a joint at rest may seem to move
 const HELD = 'Holding';
 const NOTHING = 'Nothing taken. Press on it again';
@@ -116,7 +120,7 @@ export class Take {
   /** the hold has done what it does: the button must come up before it does anything again */
   private spent = false;
   private step: Step = '';
-  private plan: Descent | undefined;
+  private plan: Way | undefined;
   /** the wrist as it shall be turned over the mark: the jaws stand on the floor as they did before the arm swung there */
   private roll: number | undefined;
   private puts = false;
@@ -137,6 +141,10 @@ export class Take {
   private rest: Step = '';
   /** how the jaws shall stand on the floor at the mark: the wrist less the turn of the arm; undefined as they stand now */
   private across: number | undefined;
+  /** how high the thing at the mark is, where the picture told it */
+  private tall = 0;
+  /** how high the jaws were over the floor when they took what they hold */
+  private hangs = 0;
   /** the button that is down brings the hand back to where it looks at the floor */
   private looks = false;
   private camera: Camera | undefined;
@@ -220,6 +228,7 @@ export class Take {
     this.markAt(thing ? [...thing.at, this.floorZ(...thing.at)] : at);
     if (thing) {
       this.across = -thing.turn;
+      this.tall = thing.high;
       this.show();
     }
     return true;
@@ -274,6 +283,7 @@ export class Take {
   /** Puts the mark on a place of the floor, in the axes of the body; without one it is where the hand points again. */
   markAt(place: Vec | undefined) {
     this.mark = place && this.toRoom(place);
+    this.tall = 0;
     if (!place) this.across = undefined;
     this.plan = this.roll = undefined;
     this.rest = '';
@@ -282,7 +292,7 @@ export class Take {
     this.show();
   }
   /** The way down to the mark, or why there is none. */
-  private way(): Descent | string {
+  private way(): Way | string {
     const { hand } = this;
     const around = this.controls.aroundNow();
     const q = this.controls.armNow();
@@ -295,16 +305,31 @@ export class Take {
     // with the wrist as it will be there: how far down the jaws may go depends on how they are turned
     if (this.mark) {
       const roll = this.rollAt(q, Math.atan2(at[1] - hand.y, at[0] - hand.x));
-      return descent(
-        hand,
-        roll === undefined ? q : { ...q, [hand.roll ?? '']: roll },
-        at,
-        around,
-        HOVER,
-        0,
-        JAWS,
-        this.gripped,
-      );
+      const down = (x: number, y: number) =>
+        descent(
+          hand,
+          roll === undefined ? q : { ...q, [hand.roll ?? '']: roll },
+          [x, y, 0],
+          around,
+          HOVER,
+          0,
+          JAWS,
+          this.gripped,
+        );
+      let plan = down(at[0], at[1]);
+      if (typeof plan !== 'string' && this.hangs && this.gripped) {
+        // the hand leans, and the middle of what hangs in it is that much farther out than the jaws
+        const out = (this.hangs / 2) * Math.sin(plan.f);
+        const over = down(at[0] - out * Math.cos(plan.turn), at[1] - out * Math.sin(plan.turn));
+        if (typeof over !== 'string') plan = over;
+      }
+      if (typeof plan === 'string') return plan;
+      // Of a high thing it takes the upper part: the pads are below the middle of the jaws, and farther down their bars and the
+      // palm would press on it, and tip it or stop the arm. And it puts it down from as high as it took it.
+      const { top, low } = plan;
+      const high = this.gripped ? this.hangs : this.tall - EDGE;
+      const up = between((at[2] + high - low.z) / (top.z - low.z), [0, 1]);
+      return { ...plan, ...(up && { deep: low }), low: { r: mix(low.r, top.r, up), z: mix(low.z, top.z, up) } };
     }
     // where the hand points: down its own line from where it is
     const high = tip.z - this.floorZ(at[0], at[1]);
@@ -672,6 +697,12 @@ export class Take {
     } else if (this.step === 'close') {
       if (this.first) this.jawsTo(this.again ? 0 : ALMOST);
       this.first = false;
+      if (this.jaws() < 0.03 && plan.deep) {
+        // nothing there so high: the picture told too much, and it lies below
+        this.plan = { ...plan, low: plan.deep, deep: undefined };
+        this.next('open');
+        return;
+      }
       if (this.jaws() < 0.03 || this.stalls >= 3 * STALLED * UNHEARD) this.next('up');
     } else if (this.step === 'open') {
       if (this.first && this.touched && to(plan.low)) {
@@ -689,6 +720,7 @@ export class Take {
       // a hand that was led against something is led back from in there first, and stands still so long
       if (far < THERE || !ok || (still && this.apart(hand, q, plan.top, plan.turn) < 0.001)) {
         const took = !this.puts && this.gripped;
+        if (!this.puts) this.hangs = took ? plan.low.z - this.floorZ(hand.x + plan.low.r * Math.cos(plan.turn), hand.y + plan.low.r * Math.sin(plan.turn)) : 0;
         const stuck = !this.puts && !took && !this.touched && this.jaws() > 0.05;
         // what slips a little is held no more by the robot's word, and a new order closes the jaws on it again
         if (stuck && !this.again) { this.again = true; this.next('close'); return; }

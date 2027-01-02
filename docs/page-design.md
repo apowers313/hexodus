@@ -818,6 +818,8 @@ picture stands above the row, the panels wait, and the row has one wide button t
 - **The held button** (key B) says what it will do: "Hold to grab", "Hold to put down", "Hold to step closer", or why it can do nothing.
   Held, it says "Let go". To grab, the hand goes over the place, straight down, closes, and lifts. To put down, it lifts first, comes
   from above, and opens on the floor, or 1 cm above what it touched before.
+- Of a high thing the hand takes the upper part: the middle of the jaws goes no deeper than about its top, because the pads are below that, and the bars of the jaws and the palm
+  would press on it, tip it, or stop the arm. Where the jaws close on nothing there, the same hold opens them and goes all the way down. What was taken is put down from the height it was taken at.
 - Hand and legs stop when it is let go, and with a second finger anywhere, another tab or window, a video that pauses, a lost connection
   and STOP. Held again, it goes on from there.
 - It claims only what the servos tell: "Holding", "Nothing taken", "Gripper opened. Check where it lies".
