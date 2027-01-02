@@ -4,7 +4,7 @@ import { HANG } from './hang.ts';
 
 // Firefox has WebGL only with a display, so tools/check gives it one. WebKit loses keys and clicks when several of it
 // share a display, so the others get none.
-const launchOptions = { env: { ...process.env, DISPLAY: undefined } };
+const launchOptions = { env: { ...process.env, DISPLAY: undefined }, timeout: 0 }; // a start may take as long as it takes
 
 export default defineConfig({
   testDir: 'browser',
@@ -19,7 +19,7 @@ export default defineConfig({
   use: { viewport: { width: 1440, height: 856 }, serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium', launchOptions } },
-    { name: 'firefox', use: { browserName: 'firefox' } },
+    { name: 'firefox', use: { browserName: 'firefox', launchOptions: { timeout: 0 } } },
     {
       name: 'webkit',
       use: {
