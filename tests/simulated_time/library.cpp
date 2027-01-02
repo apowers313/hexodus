@@ -2,6 +2,7 @@
 // the clock that the conductor moves (conductor.cpp). The program itself knows nothing of it.
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <linux/futex.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
@@ -63,7 +65,7 @@ void find_all() {
   REAL(nanosleep), REAL(openpty), REAL(poll), REAL(posix_spawn), REAL(posix_spawnp), REAL(ppoll);
   REAL(pthread_cond_clockwait), REAL(pthread_cond_timedwait), REAL(pthread_create), REAL(pthread_mutex_clocklock),
       REAL(pthread_mutex_timedlock), REAL(pthread_sigmask), REAL(select), REAL(sem_clockwait);
-  REAL(sem_timedwait), REAL(sem_trywait), REAL(sem_wait), REAL(setsockopt), REAL(sleep), REAL(write);
+  REAL(sem_timedwait), REAL(sem_trywait), REAL(sem_wait), REAL(setsockopt), REAL(sleep), REAL(syscall), REAL(write);
 }
 
 void moment_has_come(int /*signal*/) {
@@ -409,6 +411,32 @@ int pthread_mutex_clocklock(pthread_mutex_t* __restrict it, clockid_t which,
                             const timespec* __restrict until) noexcept {
   if (shared == nullptr) return REAL(pthread_mutex_clocklock)(it, which, until);
   return lock(it, in_nanoseconds(*until) - (which == CLOCK_REALTIME ? wall() : 0));
+}
+
+// Rust waits so, and with it Zenoh: for a change of a number, until a moment or for so long.
+long syscall(long number, ...) noexcept {
+  constexpr unsigned int kOnWall = FUTEX_CLOCK_REALTIME, kFlags = FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME;
+  va_list given;
+  va_start(given, number);
+  const long a = va_arg(given, long), b = va_arg(given, long), c = va_arg(given, long);
+  const auto* time = va_arg(given, const timespec*);
+  const long e = va_arg(given, long), f = va_arg(given, long);
+  va_end(given);
+  const auto flags = static_cast<unsigned int>(b), kind = flags & ~kFlags;
+  if (shared == nullptr || number != SYS_futex || (kind != FUTEX_WAIT && kind != FUTEX_WAIT_BITSET) || time == nullptr)
+    return REAL(syscall)(number, a, b, c, time, e, f);
+  Nanoseconds until = in_nanoseconds(*time);
+  if (kind == FUTEX_WAIT)
+    until += now();
+  else if ((flags & kOnWall) != 0)
+    until -= wall();
+  const Waiting waiting(until);
+  if (until > now()) {
+    const long result = REAL(syscall)(number, a, b, c, nullptr, e, f);
+    if (result == 0 || errno != EINTR || !waiting.over()) return result;
+  }
+  errno = ETIMEDOUT;
+  return -1;
 }
 
 // A thread that refuses all signals, such as Python's faulthandler, still gets the one that says its moment has come.

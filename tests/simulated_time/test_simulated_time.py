@@ -95,6 +95,32 @@ def test_all_ways_to_wait_end_at_their_moment() -> None:
         assert time.time() - wall == pytest.approx(1000, abs=0.1)
 
 
+def test_rust_waits_by_this_clock() -> None:
+    """Its library asks the kernel itself to wait for a change of a number: until a moment, or for so long."""
+    system, number, futex = (
+        ctypes.CDLL(None, use_errno=True),
+        ctypes.c_int(7),
+        202 if os.uname().machine == "x86_64" else 98,
+    )
+    private, until, wakes = 128, 9, 1
+
+    def wait(kind: int, nanoseconds: int) -> tuple[int, int]:
+        end = (ctypes.c_long * 2)(*divmod(nanoseconds, 10**9))
+        return system.syscall(futex, ctypes.byref(number), kind | private, 7, end, None, -1), ctypes.get_errno()
+
+    for kind, end in ((until, time.monotonic_ns() + 1000 * 10**9), (0, 1000 * 10**9)):
+        begun = time.monotonic()
+        assert wait(kind, end) == (-1, errno.ETIMEDOUT)
+        assert time.monotonic() - begun == pytest.approx(1000, abs=0.1)
+
+    wake = threading.Timer(5, lambda: system.syscall(futex, ctypes.byref(number), wakes | private, 1))
+    begun = time.monotonic()
+    wake.start()
+    assert wait(until, time.monotonic_ns() + 1000 * 10**9)[0] == 0
+    assert time.monotonic() - begun == pytest.approx(5, abs=0.1)
+    wake.join()
+
+
 def test_a_moment_comes_for_a_program_that_refuses_all_signals() -> None:
     code = "import signal, time; signal.pthread_sigmask(signal.SIG_SETMASK, signal.valid_signals()); time.sleep(5)"
     begun = time.monotonic()
