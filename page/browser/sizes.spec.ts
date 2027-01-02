@@ -22,7 +22,7 @@ const SCREENS: [path: string, state: string][] = [
 test.describe('with a finger', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
   for (const [path, state] of SCREENS)
-    test(`${path}, ${state}: 44 under every finger, upright and lying`, async ({ page, open }) => {
+    test(`${path}, ${state}: 44 for what acts on the robot and 28 for the rest, upright and lying`, async ({ page, open }) => {
       await open(path, state);
       await page.waitForTimeout(300);
       for (const [width, height] of [[390, 844], [844, 390], [1024, 768]] as const) {
@@ -137,3 +137,13 @@ test('Text size Large makes every text larger', async ({ page, open }) => {
       .toEqual([]);
   }
 });
+
+for (const hasTouch of [false, true])
+  test.describe(hasTouch ? 'a button under a finger' : 'a button with a mouse', () => {
+    test.use({ hasTouch });
+    test('has little margin round its text', async ({ page, open }) => {
+      await open('/settings/robot', 'lying');
+      const box = await page.getByRole('button', { name: 'Play here' }).first().boundingBox();
+      expect(box?.height).toBe(hasTouch ? 32 : 24);
+    });
+  });

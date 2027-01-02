@@ -1,0 +1,160 @@
+/* The theme: the colors, heights, corners and sizes of text of the website. Every screen takes them from here.
+ Heights, corners, distances and the quiet edge of a button are those of compact-mantine (github.com/graphty-org, MIT). Its
+ text of 9 and 11 pixels is not: here none is below 12 but the tiny one, and all of it grows with the text size of the browser. */
+:root {
+  --ground: #e6eaec;
+  --panel: #fbfcfc;
+  --ink: #16212a;
+  --soft: #4a5762;
+  --line: #bcc6cc;
+  --accent: #1d4d60;
+  --on-accent: #fff;
+  --wash: #d5e2e7;
+  --head: #1b2830;
+  --head-ink: #eef3f5;
+  --head-soft: #b4c1c8;
+  --red: #b71c1c;
+  --danger: #b71c1c;
+  --warn: #8a5f00;
+  --amber: #ffbf00;
+  --block: #33424c;
+  --block2: #2a3740;
+  --metal: #f4f6f7;
+  --metal2: #cfd7db;
+  --metal-line: #46545e;
+  --servo: #2a343b;
+  /* Heights with a mouse: a button, a field or a choice; a row that is pressed or holds one; a row that only shows a value.
+   --big is for what acts on the robot, for the bar's line and for questions: under a finger it is never below 44px. */
+  --btn: 1.5rem;
+  --row: 1.75rem;
+  --rowr: 1.5rem;
+  --big: 1.75rem;
+  /* beside the text of a button, and the corner of everything that has one */
+  --pad: 8px;
+  --radius: 5px;
+  /* Three sizes of text: text, small (heads of columns, hints, units) and title. A fourth, tiny, stands only inside a key
+   or a hold button and on the axis of a chart. In rem, so that larger text set in the browser counts; every height that
+   holds text grows with it. 1rem is 16px as delivered. Every distance is 2, 4, 6, 8, 12, 16 or 24. */
+  --fs: 0.8125rem;
+  --fs-s: 0.75rem;
+  --fs-t: 1rem;
+  --fs-x: 0.625rem;
+  /* STOP is the right end of the strip, the same on every screen */
+  --strip: 3rem;
+  --stop: 7rem;
+  color-scheme: light;
+}
+:root[data-text='large'] {
+  --fs: 1rem;
+  --fs-s: 0.875rem;
+  --fs-t: 1.1875rem;
+  --fs-x: 0.75rem;
+}
+/* with a finger */
+@media (pointer: coarse) {
+  :root {
+    --btn: 2rem;
+    --row: 2.25rem;
+    --rowr: 1.75rem;
+    --big: max(44px, 2.75rem);
+    --fs: 0.875rem;
+    --fs-s: 0.75rem;
+    --fs-t: 1.0625rem;
+  }
+  :root[data-text='large'] {
+    --fs: 1.125rem;
+    --fs-s: 0.9375rem;
+    --fs-t: 1.3125rem;
+    --fs-x: 0.75rem;
+  }
+}
+:root[data-look='dark'] {
+  --ground: #12191e;
+  --panel: #1b252c;
+  --ink: #e8eef1;
+  --soft: #aab8c0;
+  --line: #3b4a54;
+  --accent: #8cc9dc;
+  --on-accent: #0d1b21;
+  --wash: #26404b;
+  --head: #0a1013;
+  --block: #485a66;
+  --block2: #3b4b56;
+  --metal: #33424c;
+  --metal2: #24313a;
+  --metal-line: #9fb0ba;
+  --servo: #7d95a3;
+  --red: #c62828;
+  --danger: #ff9a90;
+  --warn: #ffbf00;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look='auto'] {
+    --ground: #12191e;
+    --panel: #1b252c;
+    --ink: #e8eef1;
+    --soft: #aab8c0;
+    --line: #3b4a54;
+    --accent: #8cc9dc;
+    --on-accent: #0d1b21;
+    --wash: #26404b;
+    --head: #0a1013;
+    --block: #485a66;
+    --block2: #3b4b56;
+    --metal: #33424c;
+    --metal2: #24313a;
+    --metal-line: #9fb0ba;
+    --servo: #7d95a3;
+    --red: #c62828;
+    --danger: #ff9a90;
+    --warn: #ffbf00;
+    color-scheme: dark;
+  }
+}
+:root[data-look='contrast'] {
+  --ground: #fff;
+  --panel: #fff;
+  --ink: #000;
+  --soft: #000;
+  --line: #000;
+  --accent: #00313f;
+  --wash: #d9ecf2;
+  --head: #000;
+  --head-ink: #fff;
+  --head-soft: #fff;
+  --red: #9b0000;
+  --danger: #9b0000;
+  --warn: #6b4a00;
+  --block: #111;
+  --block2: #000;
+  --metal: #fff;
+  --metal2: #ddd;
+  --servo: #333;
+  --metal-line: #000;
+}
+@media (prefers-contrast: more) {
+  :root[data-look='auto'] {
+    --ground: #fff;
+    --panel: #fff;
+    --ink: #000;
+    --soft: #000;
+    --line: #000;
+    --accent: #00313f;
+    --on-accent: #fff;
+    --wash: #d9ecf2;
+    --head: #000;
+    --head-ink: #fff;
+    --head-soft: #fff;
+    --red: #9b0000;
+    --danger: #9b0000;
+    --warn: #6b4a00;
+    --block: #111;
+    --block2: #000;
+    --metal: #fff;
+    --metal2: #ddd;
+    --servo: #333;
+    --metal-line: #000;
+    color-scheme: light;
+  }
+}

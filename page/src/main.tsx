@@ -1,4 +1,5 @@
 // first: the files of the screens are built on it
+import './theme.css';
 import './style.css';
 import { createRoot } from 'react-dom/client';
 import { Page } from './page.tsx';

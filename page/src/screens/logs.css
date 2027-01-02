@@ -140,9 +140,6 @@
     flex-basis: 100%;
     gap: 0;
   }
-  .logs .headrow .tabs button {
-    padding: 0 7px; /* all five in view */
-  }
   .lgrid {
     grid-template-columns: minmax(0, 1fr);
   }

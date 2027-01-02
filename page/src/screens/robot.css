@@ -63,7 +63,6 @@
 .views .b {
   justify-content: center;
   min-width: var(--btn);
-  padding: 2px 8px;
 }
 .robotbox > .heatlegend {
   padding: 8px;
@@ -231,7 +230,7 @@
   .robotbox > * {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
   .stagebox {
     flex: none;

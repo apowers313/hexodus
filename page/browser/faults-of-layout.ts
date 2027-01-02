@@ -85,11 +85,13 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
         ? 47.5
         : e.matches('.mv')
           ? 43.5
-          : e.matches('.hold') || (finger && !small)
-            ? 43.5
+          : e.matches('.hold') || (finger && !small && e.closest('.home,.msg,.panel,#pop,.tall'))
+            ? 43.5 // it acts on the robot, or stands where that is asked
             : e.matches('p a, li a')
               ? 0
-              : 24;
+              : finger && !small
+                ? 28
+                : 24;
     if (r.width < least || r.height < least)
       out.add(`${r.width.toFixed(0)} x ${r.height.toFixed(0)} is too small a target: ${name(e)}`);
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];

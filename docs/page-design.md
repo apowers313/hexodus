@@ -58,8 +58,8 @@ How to read it:
     zoomed to 400% stay usable: the columns then follow each other.
 13. **The page draws what the robot says it has.** One registry of object kinds drives the pages,
     the programming interface, the assistant's tools and the reference documentation.
-14. **Technology**: React and TypeScript built with Vite into static files; unstyled React Aria
-    Components with plain CSS; state on one WebSocket and pictures on another; one schema written
+14. **Technology**: React and TypeScript built with Vite into static files; its own small
+    components with plain CSS and one theme; state on one WebSocket and pictures on another; one schema written
     as Pydantic models. Pictures are single JPEGs. HTTPS only on the network.
 
 ## 2. Who uses it and for what
@@ -362,7 +362,7 @@ sunlight are tests by name.
 | 11 | Is an on-screen stick a poor input | The worst of four in one phone game study from 2013 with 12 players | Unproven. Buttons, keys and dragging on the lidar picture are all offered |
 | 12 | Click a goal and let the robot walk there | Common in other products; but the numbers cited are for steering along a drawn arc, which needs no planner | Dragging to steer now. Click-to-go waits until obstacle avoidance exists |
 | 13 | Arm: goals or joints first | Pick a goal in the picture (6.2 against 3.1 to 3.7 objects grasped); or named poses, then joints | Named positions, the hand (out, in, up, down) and single joints. Goal picking needs a motion planner |
-| 14 | Component library | React Aria Components (unstyled); or Mantine | React Aria Components (section 14) |
+| 14 | Component library | React Aria Components (unstyled); or Mantine | Neither: written here (section 14) |
 | 15 | Where a setting lives | On its object; or on a settings page | Both: the value lives on its object, and a settings index lists every setting and opens it in place |
 | 16 | Light or dark | Apple: no switch inside the app. QGroundControl and a usability study: let people choose | Follow the system; offer Auto, Light and Dark; one "More contrast" look that the system setting switches on and that a person in the sun can switch on by hand in Settings, This computer |
 | 17 | Does the lidar cover the rear | It is blind behind, 120 to 240 degrees | The blind sector is drawn as "Blind spot", and walking backward is by steps or slow only |
@@ -1690,15 +1690,19 @@ joystick  rows: switch, speed, ...   joystick
 - The camera runs only on screens that show it, or while a video is recorded. Camera and compute are the largest row of the
   stack's budget (700 MiB of memory, 120% of one processor core).
 
-**Sizes**, in pixels. They are the variables at the top of `page/src/style.css`; no other file has its own.
+**Sizes**, in pixels. They are the variables in `page/src/theme.css`, the theme of the website. Controls that move the robot have larger ones of their own in `page/src/controls.css`.
 
 | | With a mouse | With a finger |
 |---|---|---|
-| Row that is pressed or holds a control; row that only shows a value | 28; 26 | 44; 30 |
-| Button, field, choice, link | 30 | 44 |
+| Row that is pressed or holds a control; row that only shows a value | 28; 24 | 36; 28 |
+| Button, field, choice, link | 24 | 32 |
+| The same on Home, in the line under the bar, in a question, and where it turns off motors | 28 | 44 |
 | Button that is held | 44 | 44 |
-| Text; small text; title; tiny | 13; 12; 16; 10 | 15; 13; 18; 10 |
+| Beside the text of a button | 8 | 8 |
+| Corner of a button, a field, a box | 5 | 5 |
+| Text; small text; title; tiny | 13; 12; 16; 10 | 14; 12; 17; 10 |
 
+- **44 is for what moves the robot**, stops it, or asks about it. Anything else is large enough from 24 on ([WCAG 2.2, target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)).
 - A list is one line a row, so that many settings are in sight at once.
 - A screen has at most these four sizes of text. Tiny stands only in a key, a held button and a chart. STOP is larger, and a field under a
   finger has 16, because an iPhone enlarges the screen for less.
@@ -1711,8 +1715,8 @@ Versions were read from the public registries on 2026-12-29 and confirmed by a s
 | Layer | Choice | Why |
 |---|---|---|
 | Language, framework, build | TypeScript, React 19.3, Vite 8, built to plain static files that the robot serves | three major versions of React since 2020; owned by a foundation under the Linux Foundation since 2026-02. The framework is the costly choice to undo |
-| Components | React Aria Components 1.23 (Adobe, Apache-2.0), unstyled | on version 1 for three years with no breaking release; a named screen reader test list.  |
-| Styling | plain CSS files with CSS variables; the system font; icons inside the build; one "more contrast" set of values beside light and dark | no styling tool to keep up with; nothing may load from another site at run time |
+| Components | written here, each a few lines over the element of the browser | Measured with `@graphty/compact-mantine` 0.9.41 on Mantine 8.3: the script grows from 479 to 1311 kB, and the first picture at 2 Mbit/s comes after 6.2 s, not 2.4 s. It writes its styles into the page, which the robot's Content-Security-Policy refuses, its text of 11 pixels does not follow the text size of the browser, and its buttons stay 24 high under a finger. |
+| Styling | plain CSS files with CSS variables, those of the theme in `page/src/theme.css` with the heights, corners and distances of compact-mantine; the system font; icons inside the build; one "more contrast" set of values beside light and dark | no styling tool to keep up with; nothing may load from another site at run time |
 | Our own six components | Stop; the control that moves while pressed; the "Hold to" button with its dialog; the explanation pop-over; the banner; the fault list | each written once and used everywhere |
 | State and commands | one WebSocket per tab feeding a small store keyed by object (zustand 5); fast streams (scan, joint angles) drawn straight to a canvas; lists and settings fetched into the same store | the store's keys are the objects the user sees; one store, so nothing has to be kept in step with a second one |
 | Stop | a message on the WebSocket and, at the same time, a request of its own that the browser completes even while the page is going away | nothing can stand in line ahead of the request |

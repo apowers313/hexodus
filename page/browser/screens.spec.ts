@@ -206,7 +206,7 @@ for (const width of [390, 844, 1000, 1366, 1440, 1920])
     await page.setViewportSize({ width, height: 900 });
     await open('/sensors', 'lying');
     await expect(page.locator('.meter')).toHaveCount(4);
-    const { titles, cards, heads, columns } = await page.evaluate(() => {
+    const { titles, cards, names, heads, columns } = await page.evaluate(() => {
       const all = (what: string) => [...document.querySelectorAll(what)];
       const box = (e: Element | undefined) => e?.getBoundingClientRect() ?? new DOMRect();
       const middle = (e: Element) => box(e).top + box(e).height / 2;
@@ -217,6 +217,7 @@ for (const width of [390, 844, 1000, 1366, 1440, 1920])
       return {
         titles: all('.sensors h1, #computer-title').map(middle),
         cards: ['.own .box', '.meter'].map((what) => box(all(what)[0]).top),
+        names: ['.own .box > h2', '.meter > span'].map((what) => middle(all(what)[0] ?? document.body)),
         heads: new Set(all('.sensors .box > :is(h2, h3)').map(look)).size,
         columns: new Set(all('.sensors .box:not(.meter)').map((e) => box(e).left)).size,
       };
@@ -226,6 +227,7 @@ for (const width of [390, 844, 1000, 1366, 1440, 1920])
     if (width >= 1000) {
       expect(other).toBeCloseTo(title, 0);
       expect(meter).toBeCloseTo(card, 0);
+      expect(Math.abs((names[1] ?? 0) - (names[0] ?? 0))).toBeLessThanOrEqual(1);
     } else expect(other).toBeGreaterThan(card);
     if (width < 500) expect(columns).toBe(1);
   });

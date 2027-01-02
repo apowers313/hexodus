@@ -155,7 +155,7 @@
   max-height: 100%;
   overflow: auto;
   background: var(--panel);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 .overlay > div > * {
   margin: 0;

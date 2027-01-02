@@ -3,7 +3,7 @@
   min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 .box > :is(h2, h3) {
   display: flex;
@@ -30,7 +30,7 @@
   overflow-x: auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 .t {
   width: 100%;
@@ -44,6 +44,14 @@
   font-size: var(--fs);
   font-weight: 400;
   color: var(--ink);
+}
+@media (max-width: 479px) {
+  .t :is(th, td) {
+    padding-inline: 6px;
+  }
+  .t :is(th, td):first-child {
+    padding-left: 8px;
+  }
 }
 .t thead th {
   font-size: var(--fs-s);

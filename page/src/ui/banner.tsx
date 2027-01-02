@@ -62,7 +62,7 @@ export function MotorsOffButton({
   const why = state && isDown(state) ? 'Motors are off already' : state?.status !== 'stopped' || refusal(state, 'motors_off') !== undefined ? 'Stop the robot first' : ''; // prettier-ignore
   if (why && !stays) return null;
   return (
-    <FarEnd><Button look="danger" why={why} act={(el) =>
+    <FarEnd><Button look="danger tall" why={why} act={(el) =>
         void live.askMotorsOff(joints).then(({ ok, code }) => {
           if (!ok || !code) return;
           const all = { title: 'Turn off motors?', text: 'The robot will drop to the floor and the arm will fall. Use this only if something is caught.' };
