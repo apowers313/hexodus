@@ -43,7 +43,7 @@ One file with all that the robot sees, feels and does, on one clock, also while 
 
 - **Website:** **Media**, **Record everything**; also on **Home** behind the three dots, beside the length of a video. The same button stops it.
 - **Python:** `name = robot.record_everything()`, `robot.end_recording()`, `robot.download(name, "walk.mcap")`.
-- **HTTP:** `POST /api/v1/recording`, `POST /api/v1/recording/end`; `GET /api/v1/recording` says how long, how large, and how many pictures were missed.
+- **HTTP:** `POST /api/v1/recording`, `POST /api/v1/recording/end`, not with the assistant's key; `GET /api/v1/recording` says how long, how large, and how many pictures were missed.
 
 It ends after 30 minutes at the latest, or when the card is nearly full. Count on about 1.5 MB a second: 90 MB a minute, 2.7 GB in half an hour (calculated from the sizes of real pictures). A card with little space ends it earlier, and the website says why.
 

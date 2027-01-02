@@ -1826,7 +1826,7 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `POST media/picture` | takes a picture and keeps it on the robot | page or key |
 | `GET video`; `POST video`, `POST video/end` | whether a video is being recorded, for how long, and why the last one ended; begins one, for `{"seconds":30}` or until its end is asked for; ends it, answered when the file is finished | page or key |
-| `GET recording`; `POST recording`, `POST recording/end` | the same for a recording of everything, with its size and the pictures it missed | page or key |
+| `GET recording`; `POST recording`, `POST recording/end` | the same for a recording of everything, with its size and the pictures it missed | page, program; the assistant only asks how it goes on |
 | `GET replay`; `POST replay` | only for a recording that is played in place of a robot: where it is; pauses it, or goes to a place, `{"paused":true,"at":42}` | page or key |
 | `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or application key |
 | `DELETE media/{name}` | deletes it | page |

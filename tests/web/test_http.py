@@ -30,13 +30,14 @@ NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
 PROGRAM_TOO = {
     "GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover",
+    "POST /recording", "POST /recording/end",
     "POST /update/power-off",  # the assistant only after it laid the robot down
 }  # fmt: skip
 ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "GET /robot/model", "POST /stop",
     "GET /sensors/{name}/{kind}",
     "POST /media/picture", "GET /video", "POST /video", "POST /video/end", "GET /meters",
-    "GET /recording", "POST /recording", "POST /recording/end",
+    "GET /recording",
     "GET /replay", "POST /replay",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login", "POST /setup"}

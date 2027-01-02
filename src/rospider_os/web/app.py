@@ -677,7 +677,7 @@ def _media_routes(app: FastAPI) -> None:
         response_model=bodies.RecordingState,
         openapi_extra=_takes(bodies.NewRecording, required=False),
     )
-    async def record_everything(_: Reader, request: Request) -> Response:
+    async def record_everything(_: PageOrProgram, request: Request) -> Response:
         """Begins one file with color pictures, depth, lidar, motion sensor, servos, orders and events. It goes on
         without this client, until its time is up or its end is asked for."""
         data = await _read(request)
@@ -685,7 +685,7 @@ def _media_routes(app: FastAPI) -> None:
         return _json(await ask_recorder(RecordEverything(t="recording", seconds=seconds), "recording"))
 
     @app.post(f"{API}/recording/end", response_model=bodies.RecordingState)
-    async def end_recording(_: Reader) -> Response:
+    async def end_recording(_: PageOrProgram) -> Response:
         """Ends the recording. Answered when its file is finished; without a recording nothing changes."""
         return _json(await ask_recorder(EndRecording(t="end_recording"), "recording"))
 

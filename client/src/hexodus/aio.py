@@ -224,12 +224,14 @@ class Robot:
         await self._http("POST", "video/end", seconds=CAMERA_ANSWER)
 
     async def record_everything(self, seconds: float | None = None) -> str:
-        """Returns its name when it has begun. It goes on without this program, as that of hexodus.Robot does."""
+        """Returns its name when it has begun. It goes on without this program, as that of hexodus.Robot does.
+        Not for the assistant's key."""
         body = None if seconds is None else {"seconds": seconds}
         return str((await self._http("POST", "recording", body, CAMERA_ANSWER)).json()["recording"]["name"])
 
     async def end_recording(self) -> None:
-        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes."""
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes.
+        Not for the assistant's key."""
         await self._http("POST", "recording/end", seconds=CAMERA_ANSWER)
 
     async def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:
