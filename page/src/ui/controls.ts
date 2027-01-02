@@ -734,10 +734,12 @@ export class Controls {
     this.follow();
   }
 
+  /** The view for picking up was opened or closed just now, and the signs of the row stand elsewhere. */
+  viewTurned = () => this.now() - this.viewAt < TWICE;
   /** What goes by itself: a stored position, the gripper, Level. */
   go(id: string) {
     if (id === 'take-view') {
-      if (this.now() - this.viewAt < TWICE) return; // the second click of a double one
+      if (this.viewTurned()) return; // the second click of a double one
       this.viewAt = this.now();
       this.take.toggle();
       return;

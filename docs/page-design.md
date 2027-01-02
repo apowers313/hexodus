@@ -816,6 +816,7 @@ picture stands above the row, the panels wait, and the row has one wide button t
 - Hand and legs stop when it is let go, and with a second finger anywhere, another tab or window, a video that pauses, a lost connection
   and STOP. Held again, it goes on from there.
 - It claims only what the servos tell: "Holding", "Nothing taken", "Gripper opened. Check where it lies".
+  Where something keeps the jaws open and the robot does not say that it holds, they close once more, and then it says "Look whether it was taken" and keeps them closed.
 - While something is held, the gripper sign in the row does not open the gripper; the panel of the arm does. The picking-up sign stands between it and
   the held button, so that a slip of the thumb drops nothing.
 - The bars are drawn from the angles of the servos and the height of the body, not from what the picture shows, and the bending of the

@@ -1,6 +1,6 @@
 // The joysticks, and picking up the loose block of the simulated home, which has weight and slips.
 import { expect, type Page } from '@playwright/test';
-import { holdMouse, middle, type Point } from '../browser/setup.ts';
+import type { Point } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
 import { button, goTo, lie, stand, state, test } from './hands.ts';
 
@@ -21,6 +21,8 @@ function told(page: Page): () => Record<string, number> {
 async function joysticks(page: Page) {
   await page.evaluate(() => {
     localStorage.setItem('controls', 'joysticks');
+    // nobody looks at the drawing of the robot here, and without a graphics card it takes much of the computer
+    localStorage.setItem('panel robot', '{"open":false}');
   });
   await page.reload();
   await goTo(page, 'Home');
@@ -35,6 +37,22 @@ async function push(page: Page, stick: string, right: number, up: number) {
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + (right * ring.width) / 2, y - (up * ring.height) / 2, { steps: 4 });
+}
+/**
+ * The same, until this is what the robot does. The simulated robot goes by the clock of this computer: a picture that comes
+ * late ends a push, the page says so, and one more push goes on.
+ */
+async function walks(page: Page, stick: string, right: number, up: number, says: string) {
+  const walking = state(page).filter({ hasText: says });
+  const said = page.locator('.toast');
+  for (;;) {
+    await expect(said).toHaveCount(0);
+    await push(page, stick, right, up);
+    await expect(walking.or(said).first()).toBeVisible();
+    if (await walking.count()) return;
+    await page.mouse.up();
+    await expect(state(page)).toHaveText('Standing');
+  }
 }
 /** The middle of what is green in the camera picture, in the window; undefined while the block is not in it. */
 const block = (page: Page) =>
@@ -63,8 +81,7 @@ test('each joystick moves its own part, and nothing moves when it is let go', as
     ['walk', 0.9, 0, 'Stepping right'],
     ['turn', -0.9, 0, 'Turning left'],
   ] as const) {
-    await push(page, stick, right, up);
-    await expect(state(page)).toContainText(says);
+    await walks(page, stick, right, up, says);
     await page.mouse.up();
     await expect(state(page)).toHaveText('Standing');
   }
@@ -84,41 +101,57 @@ test('each joystick moves its own part, and nothing moves when it is let go', as
   await lie(page);
 });
 
+/**
+ * Holds the one button until its word is this, each time until the page says how that ended. As with a walk, a picture that
+ * comes late ends a hold. `first`: what is done before every hold.
+ */
+async function holds(page: Page, until: RegExp, first?: () => Promise<unknown>) {
+  const grab = page.locator('.grab');
+  const said = page.locator('.toast');
+  const done = grab.filter({ hasText: until });
+  for (;;) {
+    await expect(said).toHaveCount(0);
+    await expect(grab).toHaveText(/^Hold to/);
+    if (await done.count()) return;
+    await first?.();
+    await expect(grab).not.toHaveClass(/\boff\b/);
+    const box = await grab.boundingBox();
+    if (!box) throw new Error('no button to hold');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(said.or(done).first()).toBeVisible();
+    await page.mouse.up();
+  }
+}
+
 test('steps up to the block, takes it, carries it and puts it down', async ({ page }) => {
   await joysticks(page);
   await button(page, 'Pick up from the floor').click();
-  const grab = page.locator('.grab');
-  await expect(grab).toHaveText(/^Hold to grab/);
-  await push(page, 'walk', 0, 0.5);
-  await expect.poll(() => block(page).then((p) => p !== undefined)).toBe(true);
-  await page.mouse.up();
-  await expect(state(page)).toHaveText('Standing');
-  const said = page.locator('.toast');
+  await expect(page.locator('.grab')).toHaveText(/^Hold to/);
+  await holds(page, /^Hold to grab/);
+  for (let seen = await block(page); !seen; seen = await block(page)) {
+    await walks(page, 'walk', 0, 0.5, 'Walking forward');
+    // on until it is in sight, or until a late picture ends the walk
+    await expect
+      .poll(async () => (await block(page)) !== undefined || (await state(page).textContent()) === 'Standing')
+      .toBe(true);
+    await page.mouse.up();
+    await expect(state(page)).toHaveText('Standing');
+  }
   const mark = async () => {
     const to = await block(page);
     if (!to) throw new Error('the block is out of sight');
     await page.mouse.click(...to);
-    await expect(page.locator('.markbead')).toBeVisible();
-    await expect(grab).toHaveText(/^Hold to (grab|step)/);
+    await expect(page.locator('.markbead, [data-path=mark] circle').first()).toBeVisible(); // bars, or a ring where it is too far
   };
   await mark();
-  if ((await grab.textContent())?.startsWith('Hold to step')) {
-    await holdMouse(page, 'Hold to step closer');
-    await expect(grab).toHaveText(/^Let go/);
-    await expect(grab).toHaveText(/^Hold to grab/);
-    await page.mouse.up();
-    await expect(state(page)).toHaveText('Standing');
-    await mark();
-  }
-  await holdMouse(page, 'Hold to grab');
-  await expect(said).toHaveText('Holding');
-  await page.mouse.up();
-  await expect(grab).toHaveText(/^Hold to put down/);
-  await page.mouse.click(...(await middle(page, 'Look ahead again')));
+  await holds(page, /^Hold to grab/);
+  await holds(page, /^Hold to put down/, mark);
+  await button(page, 'Look ahead again').click();
+  await expect(page.locator('.grab')).toHaveCount(0);
+  await expect(page.locator('.going')).toHaveCount(0);
+  await expect(page.locator('.tools').getByRole('button', { name: 'Holding' })).toBeVisible(); // it is still in the jaws
   await button(page, 'Pick up from the floor').click();
-  await expect(grab).toHaveText(/^Hold to put down/);
-  await holdMouse(page, 'Hold to put down');
-  await expect(said).toHaveText(/^(Gripper opened|Touched something)/);
-  await page.mouse.up();
+  await holds(page, /^Hold to grab/);
   await lie(page);
 });

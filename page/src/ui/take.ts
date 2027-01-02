@@ -58,6 +58,7 @@ const STALLED = 5; // reports of the robot in which nothing moved though it was 
 const STILL = 0.01; // radians that a joint at rest may seem to move
 const HELD = 'Holding';
 const NOTHING = 'Nothing taken. Press on it again';
+const UNSURE = 'Look whether it was taken'; // something keeps the jaws open, and the robot does not say that it holds
 const CLOSER = 'Check the mark';
 const AIM = 'The hand does not point at the floor';
 // What is known is that the jaws opened. Where the thing lies now nobody has measured.
@@ -112,6 +113,8 @@ export class Take {
   private roll: number | undefined;
   private puts = false;
   private touched = false;
+  /** the jaws were closed a second time, because the robot did not say that it holds what keeps them open */
+  private again = false;
   private ended = '';
   private goes = false;
   /** where the arm was when it last moved, and for how many reports of the robot it has stood there */
@@ -550,7 +553,7 @@ export class Take {
         this.roll = this.rollAt(q, plan.turn);
       }
       this.plan = plan;
-      this.touched = this.up = false;
+      this.touched = this.up = this.again = false;
       this.next('over');
     }
     const { plan } = this;
@@ -598,7 +601,7 @@ export class Take {
     } else if (this.step === 'close') {
       if (this.first) this.jawsTo(0);
       this.first = false;
-      if (this.gripped || this.jaws() < 0.03 || still) this.next('up');
+      if (this.gripped || this.jaws() < 0.03 || this.stalls >= 3 * STALLED) this.next('up'); // a grip is known a little later
     } else if (this.step === 'open') {
       if (this.first && this.touched && to(plan.low)) {
         const led = this.apart(hand, q, plan.low, plan.turn) < 0.001;
@@ -615,8 +618,11 @@ export class Take {
       // a hand that was led against something is led back from in there first, and stands still so long
       if (far < THERE || !ok || (still && this.apart(hand, q, plan.top, plan.turn) < 0.001)) {
         const took = !this.puts && this.gripped;
-        if (!this.puts && !took && !this.touched) this.jawsTo(1);
-        this.end(this.puts ? (this.gripped ? STUCK : this.touched ? EARLY : PUT) : took ? HELD : this.touched ? TOUCH : NOTHING);
+        const stuck = !this.puts && !took && !this.touched && this.jaws() > 0.05;
+        // what slips a little is held no more by the robot's word, and a new order closes the jaws on it again
+        if (stuck && !this.again) { this.again = true; this.next('close'); return; }
+        if (!this.puts && !took && !this.touched && !stuck) this.jawsTo(1);
+        this.end(this.puts ? (this.gripped ? STUCK : this.touched ? EARLY : PUT) : took ? HELD : this.touched ? TOUCH : stuck ? UNSURE : NOTHING);
       }
     }
   } // prettier-ignore

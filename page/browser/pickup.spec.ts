@@ -209,4 +209,18 @@ test.describe('with fingers', () => {
     await page.getByRole('button', { name: 'Open gripper', exact: true }).click();
     await expect.poll(() => server.robot.gripped).toBe(false);
   });
+  test('a double tap on the sign does not press what slides under the finger', async ({ page, open, server }) => {
+    await open('/', 'standing', { controls: 'joysticks' });
+    await keepStanding(page);
+    await looks(page);
+    await pass(1000);
+    const at = await middle(page, 'Look ahead again');
+    await page.mouse.click(...at);
+    await expect(grab(page)).toHaveCount(0);
+    await page.mouse.click(...at);
+    await page.mouse.click(...(await middle(page, 'Lie down')));
+    await pass(1000);
+    expect(server.robot.status).not.toBe('lying_down');
+    expect(server.robot.state().posture).toBe('standing');
+  });
 });

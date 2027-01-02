@@ -305,6 +305,25 @@ describe('taking from the floor', () => {
     expect(await holds()).toBe('Holding');
     expect(block?.taken).toBe(true);
   });
+  it.each([
+    ['says nothing that it does not know, and lets nothing fall, where the robot never says that it holds', 9, 'Look whether it was taken'],
+    ['closes once more on what slipped a little', 2, 'Holding'],
+  ])('%s', async (_, from, says) => {
+    const [block] = things([{ kind: 'block', at: [0.22, 0] }]);
+    await looks();
+    let [closes, last] = [0, ''];
+    c.subscribe(() => {
+      const { step } = take.get();
+      if (step === 'close' && last !== step) closes++;
+      last = step;
+    });
+    const { robot } = line;
+    const state = robot.state.bind(robot);
+    robot.state = (...args) => ({ ...state(...args), gripped: robot.gripped && closes >= from });
+    await presses('red');
+    expect(await holds()).toBe(says);
+    expect(block?.taken).toBe(true);
+  }); // prettier-ignore
   const held = async () => {
     things([{ kind: 'block', at: [0.22, 0] }]);
     await looks();
