@@ -202,6 +202,9 @@ def jobs_of_the_release() -> dict[str, str]:
     assert jobs["kernel"].count(take) == 1 and jobs["kernel"].count("taken=yes") == 1
     only = ["needs.kernel.outputs.taken != 'yes'", "github.event_name != 'schedule'", "github.ref == 'refs/heads/main'"]
     assert f"if: {' && '.join(only)}\n" in jobs["sign-kernel"]
+    compared = '- run: echo "$SHA256  build/jetson-nano/$NAME" | sha256sum -c\n'
+    assert -1 < jobs["sign-kernel"].find(compared) < jobs["sign-kernel"].index("actions/attest")
+    assert "SHA256: ${{ needs.kernel.outputs.sha256 }}\n" in jobs["sign-kernel"]
     return jobs
 
 
@@ -299,6 +302,8 @@ def test_only_what_decides_the_kernel_makes_it_be_built_anew(tmp_path: Path) -> 
         ).stdout
 
     versions, first = (nano / "versions.env").read_text(), name()
+    for line in versions.splitlines():
+        assert re.fullmatch(r"#.*|(\w+=\S+( +#.*)?)?", line), "one version in a line, or the name overlooks the second"
     for word in re.findall(r"^(\w+)=", versions, re.M):
         (nano / "versions.env").write_text(re.sub(rf"^{word}=", f"{word}=9", versions, flags=re.M))
         starter = word.startswith(("KEXEC", "BUSYBOX", "LIBC", "E2FSCK", "ZLIB"))
@@ -319,6 +324,10 @@ if given[:2] == ["api", f"{ours}?name={said['file']}"]:
     subprocess.run(["jq", "-r", given[3]], input=json.dumps(said["artifacts"]), text=True, check=True)
 elif given == ["api", f"{ours}/7/zip"]:
     sys.stdout.buffer.write((here / "zip").read_bytes())
+elif given == ["api", f"{ours}/8/zip"]:
+    sys.stdout.buffer.write((here / "unsigned").read_bytes())
+elif pathlib.Path(given[2]).read_bytes() == b"unsigned":
+    sys.exit(1)
 elif given == ["attestation", "verify", said["file"], *said["rules"]] and said["answer"]:
     print(json.dumps(said["answer"]))
 else:
@@ -347,6 +356,8 @@ RULES = [
         ({"name": "kernel-older.tar"}, False),
         ({"digest": "0" * 64}, False),
         ({"built": "trial"}, False),
+        ({"from": 77}, False),
+        ({"newer": True}, True),
         ({"expired": True}, False),
         ({"answer": []}, False),
         ({"answer": None}, False),
@@ -359,6 +370,8 @@ RULES = [
         "older kernel",
         "other content",
         "built on a branch",
+        "built in a fork",
+        "behind an unsigned one",
         "expired",
         "no signature",
         "refused",
@@ -391,8 +404,17 @@ def test_a_finished_kernel_is_unpacked_only_with_our_signature_of_main(
     certificate = {"sourceRepositoryRef": made["ref"], "sourceRepositoryIdentifier": made["repository"]}
     subject = {"name": made["name"], "digest": {"sha256": made["digest"]}}
     result = {"statement": {"subject": [subject]}, "signature": {"certificate": certificate}}
-    artifact = {"id": 7, "expired": made["expired"], "workflow_run": {"head_branch": made["built"]}}
-    said: dict[str, Any] = {"file": name, "rules": RULES, "artifacts": {"artifacts": [artifact]}}
+    with zipfile.ZipFile(tools / "unsigned", "w") as store:
+        store.writestr(name, "unsigned")
+    run = {
+        "head_branch": made["built"],
+        "repository_id": 1518876204,
+        "head_repository_id": made.get("from", 1518876204),
+    }
+    artifacts = [{"id": 7, "expired": made["expired"], "workflow_run": run}]
+    if "newer" in made:
+        artifacts.insert(0, artifacts[0] | {"id": 8})
+    said: dict[str, Any] = {"file": name, "rules": RULES, "artifacts": {"artifacts": artifacts}}
     said["answer"] = made.get("answer", [{"verificationResult": result}])
     (tools / "said.json").write_text(json.dumps(said))
     (tools / "gh").write_text(GH)
