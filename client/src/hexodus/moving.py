@@ -311,8 +311,8 @@ class Driver:
 
     @property
     def unanswered(self) -> int | None:
-        """The newest round that was known when the oldest wish without an answer was sent."""
-        return min((wish.seen for wish in self._sent.values()), default=None)
+        """The number of the oldest wish without an answer."""
+        return min(self._sent, default=None)
 
     def lost(self, code: str) -> None:
         """Control is gone. Nothing of what was asked before may move the robot later."""

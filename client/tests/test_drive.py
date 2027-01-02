@@ -413,7 +413,7 @@ def test_a_walk_without_an_answer_is_noticed_and_does_not_end(rounds: Rounds) ->
         first = rounds.next()
         for _ in range(10):
             rounds.next(status="moving")
-        assert isinstance(first, Wish) and rounds.driver.unanswered == first.seen
+        assert isinstance(first, Wish) and rounds.driver.unanswered == first.id
         assert not walk.done.done(), "nobody knows whether it walks"
 
     asyncio.run(play())

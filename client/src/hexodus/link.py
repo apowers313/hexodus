@@ -21,7 +21,7 @@ from hexodus.moving import Driver
 from hexodus.wire import clock
 from hexodus.wire.connection import Connection
 from hexodus.wire.messages import MAX_TO_GUARD, Refusal
-from hexodus.wire.messages.guard import FRESH_SECONDS, ControlEnd, Holder, Result, State, Walked
+from hexodus.wire.messages.guard import FRESH_SECONDS, ControlEnd, Holder, Result, State, Walked, Wish
 
 if TYPE_CHECKING:
     from hexodus import sensors
@@ -132,6 +132,7 @@ class Link:
         self._kept = float("-inf")
         self._seen = 0  # the newest round
         self._clock = clock.Offset()
+        self._asked: dict[int, float] = {}  # wishes without an answer: the robot's time when each was sent
         self._ended: Mapping[str, Any] | None = None  # why the connection is over
         self._last_refusal: Mapping[str, Any] | None = None
         self._numbers = itertools.count(1)
@@ -336,9 +337,14 @@ class Link:
                 self._send({"t": "keep", "lease": lease.name})
             return
         if command := self.driver.step(_typed(self.state), next(self._numbers)):
+            if isinstance(command, Wish):
+                self._asked[command.id] = self.now()
             self._start(self._pass_on(command.to_line()))
         oldest = self.driver.unanswered
-        if oldest is not None and (self._seen - oldest) * self.hello["round_seconds"] > ANSWER:
+        self._asked = {number: at for number, at in self._asked.items() if oldest is not None and number >= oldest}
+        # Since it was sent, not since the state it was made from: this program may have been held up before. The lines
+        # come in order, so a state made that much later has the answer before it.
+        if oldest is not None and now - self._asked[oldest] > ANSWER:
             self._silent(ANSWER)
 
     def _take_event(self, message: dict[str, Any]) -> None:

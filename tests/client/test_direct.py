@@ -304,7 +304,9 @@ async def test_a_program_that_stood_still_itself_keeps_its_connection(sim: Simul
             await c.arm()
             await c.stand()
             walk = asyncio.create_task(c.walk(forward=0.1, seconds=600))
-            await happens(lambda: walk.done() or sim.witness.state["status"] == "moving")
+            await happens(
+                lambda: walk.done() or sim.witness.state.get("walking")
+            )  # "moving" is also the end of standing up
             time.sleep(STOOD_STILL)  # noqa: ASYNC251
             with pytest.raises(ControlLost) as lost:
                 await walk
@@ -312,6 +314,17 @@ async def test_a_program_that_stood_still_itself_keeps_its_connection(sim: Simul
         async for state in robot.states():  # those of before are read in turn
             if state.holder is None:
                 break
+
+
+async def test_a_program_that_stood_still_before_its_walk_walks(sim: Simulation) -> None:
+    """A robot at rest waits longer. The first wishes after that are made from old states, but sent just now."""
+    async with aio.Robot() as robot, await robot.control("late") as c:
+        await c.arm()
+        await c.stand()
+        walk = asyncio.create_task(c.walk(forward=0.1, seconds=1))
+        time.sleep(STOOD_STILL)  # noqa: ASYNC251
+        await walk
+        assert (await robot.state()).holder is not None
 
 
 @pytest.mark.parametrize("turns", [1, 3])
