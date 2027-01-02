@@ -82,6 +82,11 @@ export const api = {
   recordVideo: async (seconds?: number) =>
     (await (await post('video', seconds === undefined ? undefined : { seconds }, 30)).json()) as Http.VideoState,
   endVideo: async () => (await (await post('video/end', undefined, 30)).json()) as Http.VideoState,
+  recording: () => read<Http.RecordingState>('recording'),
+  recordEverything: async () => (await (await post('recording', undefined, 30)).json()) as Http.RecordingState,
+  endRecording: async () => (await (await post('recording/end', undefined, 30)).json()) as Http.RecordingState,
+  replay: () => read<Http.ReplayState>('replay'),
+  setReplay: async (body: Http.SetReplay) => (await (await post('replay', body)).json()) as Http.ReplayState,
   batteryWarning: (percent: number) => post('settings/battery-warning', { percent }),
   lieDownAfter: (seconds: number) => post('settings/lie-down-after', { seconds }),
   chimes: () => read<Http.Chimes>('chimes'),

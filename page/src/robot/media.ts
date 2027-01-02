@@ -1,14 +1,19 @@
-// Pictures and videos on the robot, and the video that is being recorded now.
-import type { MediaFile, VideoState } from '../contract/http.ts';
+// Pictures, videos and recordings on the robot, and what is being recorded now.
+import type { MediaFile, RecordingState, VideoState } from '../contract/http.ts';
 import { api, Refused } from './api.ts';
 
 export interface Recorded extends VideoState {
   /** performance.now() when it was told */
   at: number;
 }
-/** Asked for as long as somebody is signed in, so that every screen can say that a video is being recorded. */
+/** Asked for as long as somebody is signed in, so that every screen can say that something is being recorded. */
 export class Recorder {
   state: Recorded | undefined;
+  /** the recording of everything */
+  all: (RecordingState & { at: number }) | undefined;
+  tellAll(state: RecordingState | undefined) {
+    this.all = state && { ...state, at: performance.now() };
+  }
   tell(state: VideoState | undefined) {
     this.state = state && { ...state, at: performance.now() };
   }
@@ -18,9 +23,27 @@ export class Recorder {
       if (this.state === before) this.tell(state); // else a button has told something newer meanwhile
     };
     // Without an answer of the robot the video goes on, as far as anybody knows.
-    return api.video().then(tell, (e: unknown) => {
+    const video = api.video().then(tell, (e: unknown) => {
       if (!(e instanceof Refused && e.code === 'no_answer')) tell(undefined);
     });
+    const { all } = this;
+    const tellAll = (state: RecordingState | undefined) => {
+      if (this.all === all) this.tellAll(state);
+    };
+    const everything = api.recording().then(tellAll, (e: unknown) => {
+      if (!(e instanceof Refused && e.code === 'no_answer')) tellAll(undefined);
+    });
+    return Promise.all([video, everything]);
+  }
+  /** What is being recorded now, and for how long; a recording of everything holds what a video does, and more. */
+  now(): { what: 'everything' | 'video'; seconds: number } | undefined {
+    const { recording, at = 0 } = this.all ?? {};
+    if (!recording) {
+      const seconds = this.seconds();
+      return seconds === undefined ? undefined : { what: 'video', seconds };
+    }
+    const passed = recording.seconds + (performance.now() - at) / 1000;
+    return { what: 'everything', seconds: Math.min(recording.longest, passed) };
   }
   /** Seconds that the video is long now; undefined: none is being recorded. */
   seconds(): number | undefined {
@@ -70,9 +93,11 @@ export function fileName(robot: string, file: MediaFile): string {
   const time = [day.getHours(), day.getMinutes(), day.getSeconds()].map(two).join('-');
   return `${name} ${date} ${time}${ending}`;
 }
-/** Why a video ended that nobody ended. */
-export function endedText({ last }: VideoState): string {
-  if (last?.why === 'no_space') return 'The last video ended: storage almost full.';
-  if (last?.why === 'failed') return 'The last video ended because of a fault. What was recorded until then is saved.';
+/** Why a video or recording ended that nobody ended. */
+export function endedText({ last }: Pick<VideoState, 'last'>): string {
+  const what = last?.name.startsWith('recording') ? 'recording' : 'video';
+  if (last?.why === 'no_space') return `The last ${what} ended: storage almost full.`;
+  if (last?.why === 'failed')
+    return `The last ${what} ended because of a fault. What was recorded until then is saved.`;
   return '';
 }

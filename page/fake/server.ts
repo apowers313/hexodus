@@ -13,8 +13,11 @@ import type {
   ErrorDetail,
   MediaFile,
   Meters,
+  RecordingState,
+  ReplayState,
   SelfCheck,
   SettingsReport,
+  SetReplay,
   SetupInfo,
   UpdateStatus,
   VideoState,
@@ -129,6 +132,11 @@ export class FakeServer {
   media: MediaFile[] = [];
   video: { name: string; begun: number; longest: number } | undefined;
   videoEnded: VideoState['last'];
+  /** the recording of everything that is being made */
+  recording: { name: string; begun: number } | undefined;
+  recordingEnded: RecordingState['last'];
+  /** it is a recording that is played; the robot's `replay` holds its name */
+  replay: ReplayState | undefined;
   /** what every request about pictures and videos is refused with */
   mediaFails: string | undefined;
 
@@ -437,7 +445,7 @@ export class FakeServer {
         else reply(404, '');
         return;
       }
-      const file = /^\/api\/v1\/media\/((?:picture|video)-[\w-]+\.\w+)(\/cover)?$/.exec(path);
+      const file = /^\/api\/v1\/media\/((?:picture|video|recording)-[\w-]+\.\w+)(\/cover)?$/.exec(path);
       if (file && request.method === 'GET') {
         await this.mediaFile(file[1] ?? '', file[2] !== undefined, request, answer);
         return;
@@ -459,9 +467,11 @@ export class FakeServer {
     if (!this.media.some((f) => f.name === name)) throw new Wrong('not_found');
     const camera = this.robot.info.sensors.find((s) => s.kinds.includes('color'));
     const film = name.endsWith('.webm') && !cover;
-    const bytes = film
-      ? await readFile(new URL('video.webm', import.meta.url))
-      : ((camera && this.robot.item(camera)?.parts.get('color')) ?? Buffer.alloc(0));
+    const bytes = name.endsWith('.mcap')
+      ? Buffer.from('made up')
+      : film
+        ? await readFile(new URL('video.webm', import.meta.url))
+        : ((camera && this.robot.item(camera)?.parts.get('color')) ?? Buffer.alloc(0));
     // a player asks for parts of a video
     const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? [];
     const [first, last] = [Number(from ?? 0), Math.min(Number(to || Infinity), bytes.length - 1)];
@@ -478,10 +488,24 @@ export class FakeServer {
   keep(kind: MediaFile['kind'], more: Partial<MediaFile> = {}): MediaFile {
     const number = String(this.media.length + 1 + (this.video ? 1 : 0)).padStart(6, '0');
     const time = `${this.clock.date().toISOString().slice(0, 19)}Z`;
-    const name = `${kind}-${number}-${time.replace(/[-:]/g, '')}.${kind === 'video' ? 'webm' : 'jpg'}`;
+    const name = `${kind}-${number}-${time.replace(/[-:]/g, '')}.${{ video: 'webm', picture: 'jpg', recording: 'mcap' }[kind]}`;
     const file: MediaFile = { name, kind, bytes: kind === 'video' ? 11_300_000 : 41_000, time, ...more };
     this.media.unshift(file);
     return file;
+  }
+  private recorded(): RecordingState {
+    const { recording } = this;
+    const seconds = recording && (this.clock.now - recording.begun) / 1000;
+    return {
+      ...(recording &&
+        seconds !== undefined && {
+          recording: {
+            name: recording.name, seconds, longest: 1800, bytes: Math.round(seconds * 1.5e6),
+            pictures: Math.round(seconds * 14), missed: 0, waiting: false,
+          },
+        }),
+      ...(this.recordingEnded && { last: this.recordingEnded }),
+    }; // prettier-ignore
   }
   private filmed(): VideoState {
     const { video } = this;
@@ -553,7 +577,7 @@ export class FakeServer {
       this.keys = this.keys.filter((key) => key !== known);
       return undefined;
     }
-    if (this.mediaFails && /media|video/.test(what)) throw new Wrong(this.mediaFails);
+    if (this.mediaFails && /media|video|recording/.test(what)) throw new Wrong(this.mediaFails);
     if (what.startsWith('DELETE media/')) {
       this.media = this.media.filter((f) => f.name !== what.slice(13));
       return undefined;
@@ -574,6 +598,26 @@ export class FakeServer {
       case 'POST video/end':
         this.endVideo('asked');
         return this.filmed();
+      case 'GET recording':
+        return this.recorded();
+      case 'POST recording':
+        if (this.recording) throw new Wrong('busy', 'Everything is being recorded already.');
+        this.recording = { name: this.keep('recording', { bytes: 1_200_000_000 }).name, begun: this.clock.now };
+        return this.recorded();
+      case 'POST recording/end': {
+        const { recording } = this;
+        if (!recording) return this.recorded();
+        const seconds = (this.clock.now - recording.begun) / 1000;
+        this.media = this.media.map((f) => (f.name === recording.name ? { ...f, seconds } : f));
+        this.recordingEnded = { name: recording.name, why: 'asked' };
+        this.recording = undefined;
+        return this.recorded();
+      }
+      case 'GET replay':
+      case 'POST replay':
+        if (!this.replay) throw new Wrong('not_found');
+        this.replay = { ...this.replay, ...(body as SetReplay) };
+        return this.replay;
       case 'POST logout':
         this.names.delete(cookie);
         this.open = false;

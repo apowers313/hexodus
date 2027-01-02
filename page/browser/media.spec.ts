@@ -58,6 +58,38 @@ test('a video goes on without the page, shows on every screen, and plays', async
   await expect.poll(() => page.locator('.shot video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(2.3);
 }); // prettier-ignore
 
+test('everything is recorded from Media, and every screen says so', async ({ page, open, server }) => {
+  await open('/media', 'lying');
+  await expect(page.getByText('It shows your home and who is in it.')).toBeVisible();
+  await button(page, 'Record everything').click();
+  await expect(inMedia(page)).toContainText('Recording...');
+  await expect(page.getByText(/^Recording everything: \d+ pictures/)).toBeVisible();
+  await goTo(page, 'Logs');
+  await button(page, /^Recording everything, 0:\d\d$/).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Stop recording' }).click();
+  await expect(button(page, /^Recording everything/)).toHaveCount(0);
+  expect(server.recordingEnded?.why).toBe('asked');
+  await goTo(page, 'Media');
+  await expect(selected(page)).toContainText('This page cannot play a recording of everything.');
+  const loading = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download' }).click();
+  expect((await loading).suggestedFilename()).toMatch(/\.mcap$/);
+});
+
+test('a recording that is played says that it is no robot, and can be paused', async ({ page, open, server }) => {
+  server.robot.info.replay = 'recording-000001-20270102T101500Z.mcap';
+  server.replay = { at: 3, length: 60, paused: false, time: '2027-01-02T10:15:03Z' };
+  await open('/', 'standing');
+  const bar = page.getByRole('region', { name: 'Replay' });
+  await expect(bar).toContainText('Recording, not the robot');
+  await bar.getByRole('button', { name: 'Pause' }).click();
+  await expect(bar.getByRole('button', { name: 'Play' })).toBeVisible();
+  await bar.getByRole('slider').fill('30');
+  await expect(bar).toContainText('0:30 of 1:00');
+  expect(server.replay).toMatchObject({ at: 30, paused: true });
+  await expect(button(page, 'STOP')).toHaveCount(0);
+});
+
 test('says why a video ended, and why nothing was taken', async ({ page, open, server }) => {
   await open('/', 'lying');
   await button(page, 'Record video').click();
