@@ -26,14 +26,18 @@ const seatOf = (shape: Shape | undefined, item: Item) => (shape && place(shape, 
 
 const hits = (a: Box, list: readonly Box[]) =>
   list.filter((b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]).length;
+/** So much better another place for the plate must be: more than any two free places beside the ring differ. */
+const CLEARLY_BETTER = 3;
 const ROBOT: Box = [-24, -31, 24, 22];
+let beside: Spot | undefined;
 /**
  * Where the mark of the nearest thing stands: its ring, or an arrow at the edge where the thing is beyond what is in view, and
  * the plate with its distance. The plate takes the free place nearest to the ring, rather on the side away from the robot:
  * never under what lies over the map, then not on the ring, not on the robot, not on a label.
+ * It stays beside the ring where it was (`was`, from the ring: there is one map on a screen) until another place is clearly better.
  * `half`: of what is in view. `fs`: the height of the text. `long`: how long the distance is. `px`: one pixel.
  */
-export function nearMark([x, y]: Spot, half: Spot, fs: number, long: number, px: number, over: readonly Box[], labels: readonly Box[]) {
+export function nearMark([x, y]: Spot, half: Spot, fs: number, long: number, px: number, over: readonly Box[], labels: readonly Box[], was = beside) {
   const r = Math.max(9, fs * 0.45);
   const edge = 3 * px;
   const k = Math.min(1, (half[0] - r - edge) / Math.abs(x || 1e-9), (half[1] - r - edge) / Math.abs(y || 1e-9));
@@ -42,17 +46,28 @@ export function nearMark([x, y]: Spot, half: Spot, fs: number, long: number, px:
   const [ux, uy] = [mx / far, my / far];
   const [w, h] = [long + fs * 0.5, fs * 1.35];
   const most = [Math.max(0, half[0] - edge - w / 2), Math.max(0, half[1] - edge - h / 2)] as const;
-  let best: { at: Spot; box: Box; cost: number } | undefined;
+  type Plate = { at: Spot; box: Box; cost: number };
+  const plateAt = (cx: number, cy: number): Plate => {
+    const b: Box = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
+    const away = Math.hypot(Math.max(b[0] - mx, 0, mx - b[2]), Math.max(b[1] - my, 0, my - b[3]));
+    const outward = (ux * (cx - mx) + uy * (cy - my)) / (Math.hypot(cx - mx, cy - my) || 1);
+    const onRing = Math.max(0, 1 - away / (r + fs * 0.2)); // 0: not at all, 1: onto its middle
+    const cost =
+      hits(b, over) * 1000 + (onRing && 300 * (1 + onRing)) + hits(b, [ROBOT]) * 100 + hits(b, labels) * 10 + away / fs - outward;
+    return { at: [cx, cy], box: b, cost };
+  };
+  let best: Plate | undefined;
   for (let cy = -most[1]; cy <= most[1]; cy += fs / 2)
     for (let cx = -most[0]; cx <= most[0]; cx += fs / 2) {
-      const b: Box = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
-      const away = Math.hypot(Math.max(b[0] - mx, 0, mx - b[2]), Math.max(b[1] - my, 0, my - b[3]));
-      const outward = (ux * (cx - mx) + uy * (cy - my)) / (Math.hypot(cx - mx, cy - my) || 1);
-      const onRing = Math.max(0, 1 - away / (r + fs * 0.2)); // 0: not at all, 1: onto its middle
-      const cost =
-        hits(b, over) * 1000 + (onRing && 300 * (1 + onRing)) + hits(b, [ROBOT]) * 100 + hits(b, labels) * 10 + away / fs - outward;
-      if (!best || cost < best.cost) best = { at: [cx, cy], box: b, cost };
+      const plate = plateAt(cx, cy);
+      if (!best || plate.cost < best.cost) best = plate;
     }
+  if (was && best) {
+    const within = (n: number, most: number) => Math.max(-most, Math.min(most, n));
+    const old = plateAt(within(mx + was[0], most[0]), within(my + was[1], most[1]));
+    if (old.cost < best.cost + CLEARLY_BETTER) best = old;
+  }
+  beside = best && [best.at[0] - mx, best.at[1] - my];
   return { ring: [mx, my] as Spot, r, from: [mx - ux * r, my - uy * r] as Spot, beyond: k < 1, turn: (Math.atan2(uy, ux) * 180) / Math.PI, plate: best };
 } // prettier-ignore
 

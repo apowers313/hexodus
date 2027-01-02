@@ -168,6 +168,16 @@ describe('the mark of the nearest thing', () => {
     const seen = marks(times(40, (i) => [[0, 1.5 + 0.01 * (i % 3)], [1.5, 1.5 + 0.01 * ((i + 1) % 3)]])); // prettier-ignore
     expect(new Set(seen.map((m) => m?.angle))).toEqual(new Set([0]));
   });
+  it('stays on one place of a wall, though the noise makes another the nearest', () => {
+    const noise = (i: number, k: number) => 0.007 * Math.sin(i * 7.3 + k * 2.9);
+    const wall = (i: number) =>
+      times(41, (k): Point => [(k - 20) * 0.0175, 1 / Math.cos((k - 20) * 0.0175) + noise(i, k)]);
+    const seen = marks(times(50, wall));
+    expect(new Set(seen.map((m) => `${m?.angle} ${m?.far}`)).size).toBe(1);
+    // and it goes along when the robot does come nearer
+    const walked = marks(times(50, (i) => wall(i).map(([a, d]): Point => [a, d - 0.008 * i])));
+    expect(Math.abs((walked.at(-1)?.far ?? 0) - 0.6)).toBeLessThan(0.03);
+  });
   it('stays on a thin thing that is missing in some scans, and not on one that is gone', () => {
     const wall: Point = [1.5, 2.1];
     const seen = marks([...times(20, (i): Point[] => (i % 5 ? [wall] : [[0, 1.6], wall])), ...times(20, () => [wall])]);

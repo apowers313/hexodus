@@ -81,3 +81,27 @@ test('the distance stands whole beside its ring, under nothing, and an arrow sta
       if (far === 40) expect(mark.beyond).toBe(false);
     }
 }); // prettier-ignore
+
+test('the distance keeps its place beside the ring while the mark trembles, and leaves it for what lies over it', () => {
+  let was: [number, number] | undefined;
+  const places = Array.from({ length: 60 }, (_, i) => {
+    const mark = nearMark(
+      [-55 + Math.sin(i * 5), -75 + Math.cos(i * 3)],
+      [150, 110],
+      14,
+      44,
+      1,
+      [],
+      [[60, -90, 90, -70]],
+      was,
+    );
+    was = mark.plate && [mark.plate.at[0] - mark.ring[0], mark.plate.at[1] - mark.ring[1]];
+    return was ?? [0, 0];
+  });
+  const [[a = 0, b = 0] = []] = places;
+  for (const [x = 0, y = 0] of places) expect(Math.hypot(x - a, y - b)).toBeLessThan(1); // pixel
+  const [x = 0, y = 0] = was ?? [];
+  const over: [number, number, number, number] = [-55 + x - 20, -75 + y - 8, -55 + x + 20, -75 + y + 8];
+  const mark = nearMark([-55, -75], [150, 110], 14, 44, 1, [over], [], was);
+  expect(Math.hypot((mark.plate?.at[0] ?? 0) + 55 - x, (mark.plate?.at[1] ?? 0) + 75 - y)).toBeGreaterThan(10);
+});

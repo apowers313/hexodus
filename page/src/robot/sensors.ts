@@ -332,7 +332,10 @@ const SPOT = 0.1; // meters
 // A chair leg 1.6 m away is thinner than the gap between two beams and is missing in several scans on end. With 0.3 s the
 // mark changed 0.45 times a second there, with 0.5 s 0.3 times, and with 1 s no less.
 const MISSING = 0.5; // seconds
-/** The mark stays on one thing until another is clearly nearer. `top`: how fast the robot walks and turns at most. */
+const BEAM = 0.02; // radians: a beam or two to each side
+/** What a scan says of the same place from one time to the next: less than this is no news. */
+const NOISE = 0.025; // meters
+/** The mark stays on one thing until another is clearly nearer, and on one place of it until that is no longer the nearest. `top`: how fast the robot walks and turns at most. */
 export function follow(was: Mark | undefined, points: readonly [number, number][], taken: number, top: RobotInfo['max_speed']): Mark | undefined {
   const marked = (p: [number, number] | undefined) => p && { angle: p[0], far: p[1], seen: taken };
   const first = marked(nearest(points));
@@ -341,7 +344,12 @@ export function follow(was: Mark | undefined, points: readonly [number, number][
   const [x, y, turn] = top ?? [0, 0, 0];
   const room = SPOT + (Math.hypot(x, y) + turn * was.far) * since;
   const same = points.filter(([a, d]) => Math.hypot(d * Math.cos(a) - was.far * Math.cos(was.angle), d * Math.sin(a) - was.far * Math.sin(was.angle)) < room);
-  const now = marked(nearest(same)) ?? (since <= MISSING ? was : undefined);
+  const found = marked(nearest(same));
+  // along a wall the noise alone moves the nearest place by more than 10 cm, several times a second
+  const still =
+    found && Math.abs(found.far - was.far) < NOISE &&
+    same.some(([a, d]) => Math.abs(a - was.angle) < BEAM && Math.abs(d - was.far) < 2 * NOISE);
+  const now = still ? { ...was, seen: taken } : (found ?? (since <= MISSING ? was : undefined));
   return now && !(first && first.far < now.far * (1 - CLEARLY)) ? now : first;
 } // prettier-ignore
 
