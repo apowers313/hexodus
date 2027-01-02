@@ -739,6 +739,11 @@ class Check:
                     ):
                         self._note(str(stop.part), TOO_LOW)
                 who = "The robot stopped by itself" if stop.by.kind == "guard" else "Somebody stopped the robot"
+                if stop.part in self.found:
+                    raise Problem(
+                        f"{who} because of a servo: {self._joint[str(stop.part)].title}. Look at it, clear the stop, "
+                        "then start again."
+                    )
                 raise Problem(f"{who}. Clear the stop, then start again.")
             for warning in now.warnings:
                 if warning.part in self.found and warning.code in _WHY:

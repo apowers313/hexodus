@@ -79,24 +79,32 @@ def test_each_planted_fault_is_found_at_its_own_servo_and_others_are_checked_all
     robot.hardware.fault("joint-blocked", "limb_elbow")
     robot.hardware.fault("horn-off", "lm_lower")
     with robot:
-
-        def later(check: Check) -> None:
-            if check.doing == "Right rear leg" and check.found["rr_hip"].result == "not_checked":
-                robot.hardware.fault("joint-blocked", "rr_hip")
-            elif check.doing == "Lying down":
-                robot.hardware.clear("joint-blocked", "rr_hip")
-
         knees = {leg.joints[2] for leg in robot.robot.leg}
-        check = run(robot, later, only=knees | {"limb_elbow", "rr_hip", "rr_upper", "lm_hip", "lm_upper"})
+        check = run(robot, only=knees | {"limb_elbow", "lm_hip", "lm_upper"})
         assert check.ended == ""
-        assert wrong(check) == {"limb_elbow", "rr_hip"}
-        assert "did not follow" in " ".join(check.found["rr_hip"].said)
+        assert wrong(check) == {"limb_elbow"}
         good = {name for name, found in check.found.items() if found.result == "good"}
-        assert good >= knees - {"rr_lower"} | {"lm_hip", "lm_upper"}
+        assert good >= knees | {"lm_hip", "lm_upper"}
         assert list(check.changes) == ["lm_lower"]  # the horn that sits one tooth off is reckoned with
         assert check.changes["lm_lower"].shift == pytest.approx(-TOOTH, abs=0.01)
         assert "one tooth off" in check.found["lm_lower"].text
         assert (robot.witness.state["posture"], robot.witness.state["force"]) == ("lying", "limp")
+
+
+@pytest.mark.parametrize("joint", ["rr_hip", "rr_upper", "lm_hip", "lm_upper"])
+def test_a_held_leg_stops_the_robot_and_its_servo_is_named(joint: str) -> None:
+    """On five legs the safety program stops first: it sees a held leg at 6 degrees, and the check hears of it later."""
+    with simulated() as robot:
+        title = {"rr": "Right rear leg", "lm": "Left middle leg"}[joint[:2]]
+
+        def later(check: Check) -> None:
+            if check.doing == title and check.found[joint].result == "not_checked":
+                robot.hardware.fault("joint-blocked", joint)
+
+        check = run(robot, later, only={joint})
+        assert check.ended.startswith("The robot stopped by itself because of a servo: ")
+        assert wrong(check) == {joint}
+        assert robot.witness.state["force"] == "holding", "it stands on the others"
 
 
 def test_an_end_while_the_robot_stands_up_and_an_arm_that_folds_in_spite_of_a_large_correction() -> None:
