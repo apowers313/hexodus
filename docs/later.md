@@ -25,6 +25,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 
 - A new card with the partition of the owner's data, `robot-data`, in the real robot: made and tried only in an emulated computer.
 - On the robot, for what an emulated computer [cannot show](../ARCHITECTURE.md#171-cutting-the-power): switch it off in the middle of a start, while it writes a new system, and during a trial. Above all, whether the old kernel in the built-in memory still opens the first partition when the power went while a note was written there. And see how long a full check of the card takes, of `system-a` and `robot-data` together. The starter allows 180 s from its handover until SSH runs. A longer check would be cut off by a reset, and again at the next start. Then the limit has to go, or the system has to switch that watchdog off before the check.
+- The starter with its repair (`starter/init`, `e2fsck`) on a real Nano: does `e2fsck` run under the old kernel, and how long does it take for a system? That kernel should feed the watchdog of the power chip by itself meanwhile.
 - Measure whether falls from standing harm gears or arm.
 - Signing out on a card that takes no more writes: the robot now says that after its next start that browser counts as signed in again. The page does not show it yet: **Sign out** has to wait for the answer of `POST logout` and show its message.
 - A loss of servo power below about 10 ms, or one of a few servos only while they move, can pass the guard unnoticed. If servos let go in so short a time, they are sent back to their last targets: by up to about 0.2 rad in the simulator. Find out on the stand whether a real servo lets go that fast, and whether motion data stops and returns together with the power of the servos.
@@ -89,7 +90,7 @@ One line for each piece of work that was put off. Who finishes one deletes its l
 - The signed system for the Nano, on the robot for the first time: `put-on-spare` with a packed file, a start without CUDA (the driver must wake the GPU, and no unit may fail), then `gpu/get-parts` on the robot, and a card made from the image.
 - **The owner sets** [one variable at GitHub](how-to/release.md#once-before-the-first-release-settings-at-github) to yes for NVIDIA's files in the public system. That the driver's libraries go in is decided; its firmware and the one for USB were not named, and their licenses seem to allow it. Until then GitHub makes no system and no card image.
 - Our GPU part in the public system, so that the GPU works without `gpu/get-parts`: GitHub would compile it with CUDA. It then holds a piece of CUDA, `libcudart_static.a`. Attachment A of CUDA's license allows that under conditions that somebody must read first; `card/may-be-published` refuses it until then.
-- Keep the sources of the starter's three programs from Ubuntu 18.04 (kexec, busybox, C library) beside the card image as well. Ubuntu's archive has them today.
+- Keep the sources of the starter's programs from Ubuntu 18.04 (kexec, busybox, e2fsck, C library, zlib) beside the card image as well. Ubuntu's archive has them today.
 
 ## One source instead of two
 

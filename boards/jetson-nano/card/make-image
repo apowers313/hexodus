@@ -22,6 +22,9 @@ export SOURCE_DATE_EPOCH
 export SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file'
 systemd-repart --definitions "$here/card/repart.d" --copy-source "$source" --empty=create --size="$size" --offline=yes \
   --dry-run=no "$source/card.img"
+# Nothing could mend the first partition, which begins at 1 MiB. Without checksums a first block of which a cut of the
+# power left half is still good: starter/init tells of it.
+tune2fs -O ^metadata_csum "$source/card.img?offset=1048576"
 umount "$source/system"
 trap - EXIT
 mv "$source/card.img" "$work/card.img"

@@ -86,6 +86,8 @@ from=$work/from
 mkdir -p "$from"/rescue/{bin,sbin,lib,etc,proc,sys,dev,run,tmp,mnt} "$from/setup"
 cp "$system/usr/bin/busybox" "$from/rescue/bin/"
 install -m 755 "$nano/starter/init" "$from/rescue/sbin/init"
+dpkg-deb -x "$work/e2fsck.deb" "$work/e2fsck" # of the version that is on the robot
+install -m 755 "$work/e2fsck/sbin/e2fsck.static" "$from/rescue/sbin/e2fsck"
 # This kexec knows no --dtb: only computers with a device tree have one.
 install -D -m 755 "$system/usr/sbin/kexec" "$from/rescue/sbin/kexec.real"
 printf '#!/bin/busybox sh\nfor word; do shift; case $word in --dtb=*) ;; *) set -- "$@" "$word" ;; esac; done\nexec /sbin/kexec.real "$@"\n' > "$from/rescue/sbin/kexec"
@@ -127,3 +129,4 @@ python3 /src/deploy/make_list.py jetson-nano "$packed"/*.squashfs apowers313/hex
 
 SYSTEMD_REPART_MKFS_OPTIONS_EXT4='-O ^orphan_file' systemd-repart --definitions "$work/parts" --copy-source "$from" \
   --empty=create --size=5900M --offline=yes --dry-run=no "$work/card.img"
+tune2fs -O ^metadata_csum "$work/card.img?offset=1048576"
