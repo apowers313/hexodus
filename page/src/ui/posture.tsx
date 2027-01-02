@@ -26,7 +26,7 @@ export function postureWhy(app: App, end: End): string {
 /** One press stands the robot up or lays it down. The sign is the posture that it has. */
 export function Posture({ look = '' }: { look?: string }) {
   const app = useApp();
-  const { live, state } = app;
+  const { live, state, controls } = app;
   const place = placeOf(app);
   const ends = ([1, 0] as const).filter((end) => end !== place);
   const to = ends.find((end) => !postureWhy(app, end)) ?? ends[0] ?? 1;
@@ -37,7 +37,10 @@ export function Posture({ look = '' }: { look?: string }) {
       name={to ? 'Stand up' : 'Lie down'}
       why={postureWhy(app, to)}
       busy={busy}
-      act={() => void (to ? live.stand() : live.lieDown())}
+      act={() => {
+        // it slides to where the sign of picking up was just pressed: the second tap there is not meant for it
+        if (!controls.viewTurned()) void (to ? live.stand() : live.lieDown());
+      }}
     >
       <ToolSign name={place === 1 ? 'standing' : 'lying'} />
     </Button>

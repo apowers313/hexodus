@@ -185,8 +185,7 @@ export function BodyGroup({ hidden, close }: Card) {
   );
 }
 
-/** `sticks`: two joysticks move the arm. */
-export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card) {
+export function ArmGroup({ hidden, close }: Card) {
   const { info, state, view } = useApp();
   const [controls, shown] = useControls();
   const grip = info.joints.find((j) => j.direct && j.opening);
@@ -205,19 +204,18 @@ export function ArmGroup({ sticks, hidden, close }: { sticks?: boolean } & Card)
     );
   const opens = grip && <Go id="grip-open" name="Open gripper" keyName="n" />;
   const closes = grip && <Go id="grip-close" name="Close gripper" keyName="m" />;
-  const arm = (id: string, word: string) => <Act id={`arm-${id}`} word={word} hidden={sticks} />;
+  const arm = (id: string, word: string) => <Act id={`arm-${id}`} word={word} />;
   return (
     <Group name="Arm" hidden={hidden} close={close} facts={grip && facts}>
       {controls.hand ? (
         <div className="g6">
           <Act id="arm-tilt-up" word="Tilt up" />
-          {sticks && <Act id="arm-tilt-down" word="Tilt down" />}
           {arm('up', 'Up')}
           <Act id="arm-roll-left" word="Wrist left" />
           {arm('out', 'Out')}
           <Act id="arm-roll-right" word="Wrist right" />
           {opens}
-          {!sticks && <Act id="arm-tilt-down" word="Tilt down" />}
+          <Act id="arm-tilt-down" word="Tilt down" />
           {arm('down', 'Down')}
           {arm('left', 'Left')}
           {arm('in', 'In')}
@@ -249,7 +247,7 @@ export function SpeedButton() {
   const at = SPEEDS.indexOf(chosen);
   return (
     <Button
-      look="tool"
+      look="tool speed"
       name={`Speed: ${chosen}`}
       act={() => {
         controls.choose({ speed: SPEEDS[(at + 1) % 3] });
@@ -265,13 +263,15 @@ export function SpeedButton() {
     </Button>
   );
 }
-/** How fast it walks now, as the robot measures it, and how fast it may at the chosen speed. */
-export function SpeedNow() {
+/** How fast it walks now, as the robot measures it, and how fast it may: with keys at the chosen speed. */
+export function SpeedNow({ keys }: { keys: boolean }) {
   const { info, state, view } = useApp();
   const [, { speed }] = useControls();
   const [ahead = 0, left = 0] = speedNow(state) ?? view.motion?.way ?? [];
   const cm = (v: number) => (Math.round(v * 1000 + 1e-6) / 10).toFixed(1);
-  return <>{`${cm(Math.hypot(ahead, left))} of ${cm(SHARE[speed] * (info.max_speed?.[0] ?? 0))} cm/s`}</>;
+  return (
+    <>{`${cm(Math.hypot(ahead, left))} of ${cm(SHARE[keys ? speed : 'Fast'] * (info.max_speed?.[0] ?? 0))} cm/s`}</>
+  );
 }
 
 /** Four tables of key and action. Keys that belong together share a row. */
@@ -292,6 +292,8 @@ export function shortcuts(info: RobotInfo) {
     [
       'Arm and gripper',
       [
+        ['P', 'Pick up from the floor'],
+        ['B', 'Hold to grab, put down or step closer'],
         two('arm-tilt-up', 'arm-tilt-down', 'Tilt hand and camera up / down'),
         two('arm-up', 'arm-down', 'Hand up / down'),
         two('arm-out', 'arm-in', 'Hand out / in'),

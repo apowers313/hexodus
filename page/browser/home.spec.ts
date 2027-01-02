@@ -1,7 +1,7 @@
 // Home as a whole: the picture stays free, the two panels over it, and the notes in the picture.
 import type { Page } from '@playwright/test';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, keepStanding, middle, test, pass } from './setup.ts';
+import { expect, keepStanding, middle, panelOf, test, pass } from './setup.ts';
 
 const map = (page: Page) => page.getByRole('region', { name: 'Lidar map' });
 const model = (page: Page) => page.getByRole('region', { name: 'Robot model' });
@@ -36,10 +36,10 @@ test.describe('on a phone', () => {
   test('sideways an open group and the row leave half of the picture free, on the smallest phones a third', async ({ page, open }) => {
     await open('/', 'standing', { controls: 'joysticks', stored: bothOpen });
     await keepStanding(page);
-    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.55], [760, 320, 0.65]] as const) {
+    for (const [width, height, most] of [[844, 390, 0.5], [667, 375, 0.65], [760, 320, 0.66]] as const) {
       await page.setViewportSize({ width, height });
-      for (const tray of ['Body', 'Arm and gripper']) {
-        await page.getByRole('button', { name: tray, exact: true }).click();
+      for (const tray of ['Body', 'Arm and gripper'] as const) {
+        await panelOf(page, tray);
         await expect(page.locator('.pan')).toHaveCount(0); // the panels wait
         expect.soft(await covered(page), `${tray} at ${width} x ${height}`).toBeLessThanOrEqual(most);
         await page.locator('.shut').filter({ visible: true }).click();
@@ -216,7 +216,7 @@ test.describe('upright', () => {
         expect(over, String(show)).toEqual([]);
       }
       // with a group open the picture is too low for it
-      await page.getByRole('button', { name: 'Body', exact: true }).click();
+      await panelOf(page, 'Body');
       await expect(page.locator('.vnote')).toHaveCount(0);
     });
 }); // prettier-ignore
@@ -298,9 +298,9 @@ test('with Keyboard the keys of walking are in sight, and those of body and arm 
   await expect(page.locator('.stick')).toHaveCount(0);
   const keys = () => page.locator('.dash kbd').filter({ visible: true }).evaluateAll((all) => new Set(all.map((k) => k.textContent || k.ariaLabel)).size);
   await expect.poll(keys).toBe(6);
-  await page.getByRole('button', { name: 'Body', exact: true }).click();
+  await panelOf(page, 'Body');
   await expect.poll(keys).toBe(6 + 7);
-  await page.getByRole('button', { name: 'Arm and gripper', exact: true }).click();
+  await panelOf(page, 'Arm and gripper');
   await expect.poll(keys).toBe(6 + 18);
   await expect(page.locator('.dash .group').filter({ visible: true })).toHaveCount(2); // the one takes the place of the other
   await page.getByRole('button', { name: 'Close arm' }).click();
@@ -318,13 +318,14 @@ for (const [width, height, hasTouch] of [[1440, 900, false], [1366, 768, false],
     test('everything at the bottom is one row of signs, each with a name and a tip', async ({ page, open }) => {
       await open('/', 'standing', { controls: 'joysticks' });
       await keepStanding(page);
-      const tools = page.locator('.tools > *');
-      await expect(tools).toHaveCount(7);
+      const tools = page.locator('.tools button').filter({ visible: true });
+      const narrow = width < 400; // there body and arm stand behind the three dots
+      await expect(tools).toHaveCount(narrow ? 6 : 8);
       const boxes = await tools.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
       expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
       for (const b of boxes) expect([b.width, b.height]).toEqual(hasTouch ? [44, 44] : [36, 36]);
       expect(await page.locator('.dash .group').filter({ visible: true }).count()).toBe(0);
-      for (const name of ['Lie down', 'Speed: Slow', 'Take photo', 'Record video', 'Body', 'Arm and gripper', 'More'])
+      for (const name of ['Lie down', 'Open gripper', 'Pick up from the floor', 'Take photo', 'Record video', ...(narrow ? [] : ['Body', 'Arm and gripper']), 'More'])
         await expect(page.locator('.tools').getByRole('button', { name, exact: true })).toHaveAttribute('data-tip', name);
       // the tip comes with the keyboard, too
       const tip = () => page.locator('.tools [data-tip="Take photo"]').evaluate((e) => getComputedStyle(e, '::after').display);

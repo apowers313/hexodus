@@ -9,6 +9,8 @@ import { inward, place, type Shape, type Turn, type Vec } from '../robot/shape.t
 import { LOOK, placesOf, type Way } from '../robot/way.ts';
 import { blind, whyNothing } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
+import type { Mark as FloorMark } from './mark.ts';
+import { MarkDrawn } from './pickup.tsx';
 import { Sign } from './signs.tsx';
 import './pictures.css';
 
@@ -148,8 +150,17 @@ function usePicture(item: Item | undefined): string | undefined {
   return jpeg && url;
 }
 
-/** Nothing of it is cut off. */
-export function CameraPicture({ reading, way }: { reading: Reading; way: Way | undefined }) {
+/** Nothing of it is cut off. `mark`: something is picked up, and this says where. */
+export function CameraPicture({
+  reading,
+  way,
+  mark,
+}: {
+  reading: Reading;
+  way: Way | undefined;
+  mark?: FloorMark | undefined;
+}) {
+  // prettier-ignore
   const { info, shape, state, view } = useApp();
   const camera = cameraOf(info);
   const health = healthOf(reading, blind(view));
@@ -173,7 +184,11 @@ export function CameraPicture({ reading, way }: { reading: Reading; way: Way | u
                 frame={camera.frame}
               />
             )}
-            {health === 'live' && part?.lens && camera && <Landing lens={part.lens} frame={camera.frame} />}
+            {health === 'live' && mark ? (
+              <MarkDrawn mark={mark} wide={w} />
+            ) : (
+              health === 'live' && part?.lens && camera && <Landing lens={part.lens} frame={camera.frame} />
+            )}
             <path className="aim" d={`M${w / 2} ${h / 2 - w / 46}v${w / 23}M${w / 2 - w / 46} ${h / 2}h${w / 23}`} />
           </svg>
         </>

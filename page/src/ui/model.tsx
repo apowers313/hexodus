@@ -60,6 +60,7 @@ function usePicture(tells: Tells, ground = 'var(--ground)') {
       made = robot3d(el, {
         point: (part) => now.current.point?.(part),
         press: (part) => now.current.press?.(part),
+        pointing: (arm) => now.current.pointing(arm),
         lead: (to, by, first) => now.current.lead?.(to, by, first) ?? false,
         let: (by) => now.current.let?.(by),
         refused: (why) => now.current.refused?.(why),
@@ -112,6 +113,7 @@ function useServos({ shape, chosen, hand, press, small, old, ground, fail }: Com
       press: (part) => {
         if (!part || part.servo !== undefined) press?.(part?.servo);
       },
+      pointing: controls.pointing,
       lead: ({ turn, r, z, why }, by, first) => {
         setNo({ why, hand });
         return controls.dragTo({ what: 'hand', turn, r, z }, first ? pointerOf(by) : '');
