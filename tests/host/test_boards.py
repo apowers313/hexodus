@@ -13,10 +13,12 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import zipfile
 from collections.abc import Iterator
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 from tests.host.conftest import Computer
@@ -193,16 +195,13 @@ def test_the_robot_takes_the_list_that_a_build_makes(computer: Computer, tmp_pat
 def jobs_of_the_release() -> dict[str, str]:
     text = (TREE / ".github/workflows/release.yml").read_text()
     head, _, body = text.partition("\njobs:\n")
-    assert "id-token" not in head and "pull_request" not in text
+    assert "id-token" not in head and "actions/cache" not in text and "pull_request" not in text
     jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)", body, re.M))
     assert "".join(f"  {name}:\n{steps}" for name, steps in jobs.items()) == body  # none was overlooked
-    # A cache only for the kernel: restored before its signature is checked, saved by the job that signs it on main.
-    assert {name for name, steps in jobs.items() if "actions/cache" in steps} == {"kernel", "sign-kernel"}
-    kernel, kept = jobs["kernel"], jobs["sign-kernel"]
-    assert "cache/save" not in kernel and kernel.count("actions/cache/restore@") == 1
-    assert kernel.index("actions/cache/restore@") < kernel.index("kernel/finished take")
-    assert kernel.count("path: build/jetson-nano/${{ steps.name.outputs.name }}\n") == 2
-    assert "restore" not in kept and "github.ref == 'refs/heads/main'" in kept
+    take = 'run: if boards/jetson-nano/kernel/finished take; then echo taken=yes >> "$GITHUB_OUTPUT"; fi\n'
+    assert jobs["kernel"].count(take) == 1 and jobs["kernel"].count("taken=yes") == 1
+    only = ["needs.kernel.outputs.taken != 'yes'", "github.event_name != 'schedule'", "github.ref == 'refs/heads/main'"]
+    assert f"if: {' && '.join(only)}\n" in jobs["sign-kernel"]
     return jobs
 
 
@@ -217,14 +216,13 @@ def test_only_the_signing_jobs_can_ask_for_a_signature_and_they_build_nothing() 
     signing = {"sign", "sign-kernel", "sign-system"}
     wanted = {name: ["permissions: id-token: write attestations: write"] for name in signing}
     wanted["draft"] = ["permissions: contents: write"]
-    wanted["kernel"] = ["permissions: contents: read attestations: read"]
+    wanted["kernel"] = ["permissions: contents: read actions: read attestations: read"]
     assert {name: given for name, body in jobs.items() if (given := rights(body))} == wanted
     head = (TREE / ".github/workflows/release.yml").read_text().partition("\njobs:\n")[0]
     assert rights(head + "\n") == ["permissions: contents: read"]
     for name in (*signing, "draft"):
         used = {line.split("@")[0] for line in re.findall(r"uses: (.*)", jobs[name])}
-        allowed = {"actions/download-artifact", "actions/upload-artifact", "actions/attest"}
-        assert used - allowed == ({"actions/cache/save"} if name == "sign-kernel" else set()), name
+        assert used <= {"actions/download-artifact", "actions/upload-artifact", "actions/attest"}, name
         assert not re.search(r"build-|docker|\bapt|mkosi|sudo|npm|\./", jobs[name]), name
     for name in signing:
         assert "schedule" in jobs[name], name
@@ -285,26 +283,66 @@ def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_f
     assert "(needs.sign-system.result == 'success' || vars.NVIDIA_FILES != 'yes')" in jobs["draft"]
 
 
+GH = """#!/usr/bin/env python3
+import json, pathlib, subprocess, sys
+here, given = pathlib.Path(__file__).parent, sys.argv[1:]
+said = json.loads((here / "said.json").read_text())
+ours = "repos/apowers313/hexodus/actions/artifacts"
+if given[:2] == ["api", f"{ours}?name={said['file']}"]:
+    subprocess.run(["jq", "-r", given[3]], input=json.dumps(said["artifacts"]), text=True, check=True)
+elif given == ["api", f"{ours}/7/zip"]:
+    sys.stdout.buffer.write((here / "zip").read_bytes())
+elif given == ["attestation", "verify", said["file"], *said["rules"]] and said["answer"]:
+    print(json.dumps(said["answer"]))
+else:
+    sys.exit(1)
+"""
+RULES = [
+    "--repo",
+    "apowers313/hexodus",
+    "--signer-workflow",
+    "apowers313/hexodus/.github/workflows/release.yml",
+    "--source-ref",
+    "refs/heads/main",
+    "--deny-self-hosted-runners",
+    "--format",
+    "json",
+]
+
+
 @pytest.mark.parametrize(
-    "signed",
+    ("signed", "right"),
     [
-        {},
-        {"ref": "refs/tags/v1.3.0"},
-        {"ref": "refs/heads/trial"},
-        {"ref": "refs/tags/v1/../../heads/trial"},
-        {"repository": "77"},
-        {"name": "kernel-older.tar"},
-        None,
+        ({}, True),
+        ({"ref": "refs/heads/trial"}, False),
+        ({"ref": "refs/heads/main2"}, False),
+        ({"repository": "77"}, False),
+        ({"name": "kernel-older.tar"}, False),
+        ({"digest": "0" * 64}, False),
+        ({"built": "trial"}, False),
+        ({"expired": True}, False),
+        ({"answer": []}, False),
+        ({"answer": None}, False),
     ],
-    ids=["main", "version", "branch", "tricky tag", "other repository", "older kernel", "no signature"],
+    ids=[
+        "good",
+        "branch",
+        "like main",
+        "other repository",
+        "older kernel",
+        "other content",
+        "built on a branch",
+        "expired",
+        "no signature",
+        "refused",
+    ],
 )
-def test_a_finished_kernel_is_taken_only_with_our_signature_of_main_or_of_a_version(
-    tmp_path: Path, signed: dict[str, str] | None
+def test_a_finished_kernel_is_unpacked_only_with_our_signature_of_main(
+    tmp_path: Path, signed: dict[str, Any], right: bool
 ) -> None:
-    """Else whoever can write into GitHub's cache would choose the kernel of every robot."""
+    """Else whoever can lay a file into GitHub's stores would choose the kernel of every robot."""
     tools, work = tmp_path / "tools", tmp_path / "work"
     tools.mkdir()
-    (work / "packages").mkdir(parents=True)
     environment = os.environ | {"NANO_WORK": str(work), "PATH": f"{tools}:{os.environ['PATH']}"}
     environment |= {"GITHUB_REPOSITORY": "apowers313/hexodus", "GITHUB_REPOSITORY_ID": "1518876204"}
 
@@ -313,25 +351,29 @@ def test_a_finished_kernel_is_taken_only_with_our_signature_of_main_or_of_a_vers
 
     name = finished("name").stdout.strip()
     assert re.fullmatch(r"kernel-[0-9a-f]{32}\.tar", name)
-    assert finished("take").returncode == 1, "there is none yet"
-    (work / "packages/linux.deb").write_text("kernel")
-    subprocess.run(["tar", "-cf", name, "packages"], cwd=work, check=True)
-    (work / "packages/linux.deb").unlink()
-    good = {"ref": "refs/heads/main", "repository": "1518876204", "name": name}
-    made = good | (signed or {})
-    result = {
-        "statement": {"subject": [{"name": made["name"]}]},
-        "signature": {
-            "certificate": {"sourceRepositoryRef": made["ref"], "sourceRepositoryIdentifier": made["repository"]}
-        },
-    }
-    answer = f"cat <<'END'\n{json.dumps([{'verificationResult': result}])}\nEND" if signed is not None else "exit 1"
-    (tools / "gh").write_text(f"#!/bin/sh\n{answer}\n")
+    (tmp_path / "made/packages").mkdir(parents=True)
+    (tmp_path / "made/packages/linux.deb").write_text("kernel")
+    subprocess.run(["tar", "-cf", tmp_path / name, "-C", tmp_path / "made", "packages"], check=True)
+    content = (tmp_path / name).read_bytes()
+    with zipfile.ZipFile(tools / "zip", "w") as store:
+        store.writestr(name, content)
+        store.writestr("packages/planted.deb", "planted")  # beside the signed file
+        store.writestr("../../planted", "planted")
+    good: dict[str, Any] = {"ref": "refs/heads/main", "repository": "1518876204", "name": name, "built": "main"}
+    made = good | {"digest": hashlib.sha256(content).hexdigest(), "expired": False} | signed
+    certificate = {"sourceRepositoryRef": made["ref"], "sourceRepositoryIdentifier": made["repository"]}
+    subject = {"name": made["name"], "digest": {"sha256": made["digest"]}}
+    result = {"statement": {"subject": [subject]}, "signature": {"certificate": certificate}}
+    artifact = {"id": 7, "expired": made["expired"], "workflow_run": {"head_branch": made["built"]}}
+    said: dict[str, Any] = {"file": name, "rules": RULES, "artifacts": {"artifacts": [artifact]}}
+    said["answer"] = made.get("answer", [{"verificationResult": result}])
+    (tools / "said.json").write_text(json.dumps(said))
+    (tools / "gh").write_text(GH)
     (tools / "gh").chmod(0o755)
-    right = signed is not None and made["name"] == name and made["repository"] == good["repository"]
-    right = right and made["ref"] in ("refs/heads/main", "refs/tags/v1.3.0")
-    assert finished("take").returncode == (0 if right else 1)
-    assert (work / "packages/linux.deb").exists() == right
+    done = finished("take")
+    assert done.returncode == (0 if right else 1), done.stderr
+    assert [file.name for file in (work / "packages").iterdir()] == (["linux.deb"] if right else [])
+    assert not list(tmp_path.rglob("planted*"))
 
 
 DRIVER = """NVIDIA Driver License Agreement

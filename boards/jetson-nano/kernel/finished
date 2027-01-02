@@ -2,8 +2,9 @@
 # A finished kernel for the next release, as release.yml uses it: an hour of compiling once, not for every version.
 #   finished name     prints kernel-<fingerprint of all that decides the result>.tar
 #   finished pack     packages and sources of this build into build/jetson-nano/<name>
-#   finished take     unpacks <name>, if this project's release.yml has signed it on main or for a version. Else exit 1
-# The signature is what counts: whoever can write into GitHub's cache could otherwise choose the kernel of every robot.
+#   finished take     fetches <name> from an earlier run on main and unpacks it, if release.yml has signed it there. Else exit 1
+# The signature is what counts. Nothing is unpacked before it is checked: so no cache of GitHub, which unpacks by itself,
+# over any file. Of the archive that GitHub makes of a file only this one file is read.
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 cd "$here"
@@ -23,15 +24,22 @@ case ${1:-} in
     tar -cf "$name" packages/*.deb sources
     ;;
   take)
-    [ -f "$name" ] || { echo "No finished kernel: it is built."; exit 1; }
+    id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" \
+      --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].id // empty')
+    [ -n "$id" ] || { echo "No finished kernel: it is built."; exit 1; }
+    gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+    unzip -p "$name.zip" "$name" > "$name"
+    rm "$name.zip"
     # The name is in the signature too: an older kernel of ours does not pass for this one.
+    digest=$(sha256sum < "$name" | cut -d ' ' -f 1)
     gh attestation verify "$name" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-      --deny-self-hosted-runners --format json |
-      jq -e --arg name "$name" --arg id "$GITHUB_REPOSITORY_ID" 'any(.[].verificationResult; (.statement.subject | any(.name == $name)) and
+      --source-ref refs/heads/main --deny-self-hosted-runners --format json > "$name.json" &&
+      jq -e --arg name "$name" --arg digest "$digest" --arg id "$GITHUB_REPOSITORY_ID" 'any(.[].verificationResult;
+        (.statement.subject | any(.name == $name and .digest.sha256 == $digest)) and
         .signature.certificate.sourceRepositoryIdentifier == $id and
-        (.signature.certificate.sourceRepositoryRef | test("^refs/(heads/main|tags/v[0-9.]+)$")))' >/dev/null ||
+        .signature.certificate.sourceRepositoryRef == "refs/heads/main")' "$name.json" >/dev/null ||
       { echo "The finished kernel has no valid signature: it is built."; exit 1; }
     tar -xf "$name"
     ;;
-  *) sed -n '2,6s/^# \?//p' "$here/kernel/finished" >&2; exit 2 ;;
+  *) sed -n '2,5s/^# \?//p' "$here/kernel/finished" >&2; exit 2 ;;
 esac

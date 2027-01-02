@@ -15,7 +15,9 @@ For maintainers. A release is one file for each type of computer, with a signed 
 
 ## The kernel is built once
 
-The kernel of the Nano takes an hour, and no version changes it. So start the workflow once on `main` after a change in `boards/jetson-nano/kernel`, `common.sh` or `versions.env`. It signs the finished kernel and keeps it in GitHub's cache, and the releases after it take it from there. A release checks that signature first: without a good one it builds the kernel itself, which only takes longer. GitHub throws away what nobody has used for seven days. Every month the workflow builds the kernel anew, to see that it can.
+The kernel of the Nano takes an hour, and no version changes it. So start the workflow once on `main` after a change in `boards/jetson-nano/kernel`, `common.sh` or `versions.env`. It signs the finished kernel, and GitHub keeps it for 90 days. The releases after it fetch it, check that signature, and only then unpack it. Without a good one they build the kernel themselves, which only takes longer. Every month the workflow builds the kernel anew, to see that it can.
+
+So `main` decides the kernel of the releases after it. Before a second person may write to the repository, give `main` a rule like the one for the tags. To take a signed kernel back, delete its attestation at GitHub, or raise `KERNEL_REVISION`.
 
 ## Once, before the first release: try the signature
 
