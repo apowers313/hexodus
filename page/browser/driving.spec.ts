@@ -449,6 +449,7 @@ test('the switch stands the robot up and lays it down; a touch or a short slide 
   await expect(posture(page)).not.toBeChecked();
   await slide(page, 'stand up');
   await expect(page.locator('.bar')).toContainText('Standing up');
+  await expect(page.getByRole('switch', { name: 'Standing' })).not.toHaveAttribute('data-tip'); // only the note says it
   await expect.poll(() => robot.posture).toBe('standing');
   await expect(posture(page)).toBeChecked();
   await slide(page, 'lie down', 0.8);

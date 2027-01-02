@@ -424,8 +424,15 @@ test.describe('a tab that is left behind while it walks', () => {
     const left = (await chrome.targets()).find(({ url }) => url.startsWith(server.url));
     await chrome.send('Target.activateTarget', { targetId: left?.targetId });
     const back = await chrome.enter(left?.targetId ?? '');
-    await expect.poll(() => back.value('document.title')).toContain('does not answer');
-    expect(await back.value('document.wasDiscarded')).toBe(true);
+    await expect.poll(() => back.value('document.wasDiscarded')).toBe(true);
+    // The browser may have fetched the page again while the robot was still on. Then it is asked for once more.
+    await expect
+      .poll(async () => {
+        const title = await back.value('document.title');
+        if (title === 'Hexodus') await back.send('Page.reload');
+        return title;
+      })
+      .toContain('does not answer');
     server = await serve(undefined, undefined, server.port);
     await expect.poll(() => back.value(text)).toContain('Motors off');
     expect(await back.value('location.pathname')).toBe('/');

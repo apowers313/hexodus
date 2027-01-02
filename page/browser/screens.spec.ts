@@ -63,7 +63,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/robot', 'lying', 'Over first limit'],
   ['/robot/rm_lower', 'standing', 'Right middle knee', keepStanding],
   ['/robot/lf_lower', 'warm', 'Walking stops', keepStanding],
-  ['/robot', 'hot', 'Too hot'],
+  ['/robot/lf_lower', 'hot', 'Too hot'],
   ['/robot/rm_lower', 'legFailed', 'Warning'],
   ['/', 'lidarPaused', 'Lidar paused.'],
   ['/', 'noLidar', 'Lidar not connected.'],
@@ -126,7 +126,7 @@ test('Robot tells of the warmest servo, and none is chosen before somebody does 
   await expect(page.getByRole('button', { name: /^Right middle knee/ }).locator('svg')).toBeVisible(); // its sign in the table
   await expect(page.locator('.grid [aria-pressed=true]')).toHaveCount(0);
   await expect(page.locator('.pickline, .detail24')).toHaveCount(0);
-  await expect(page.getByText('Choose a servo to see its facts')).toBeVisible();
+  await expect(page.getByText('Select a servo for details')).toBeVisible();
 });
 
 test('a second press on the chosen servo, or Esc, chooses none, and Back leaves Robot', async ({ page, open, server }) => {

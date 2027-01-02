@@ -55,7 +55,7 @@ export function Posture() {
       role="switch"
       className={`psw ${why ? 'off' : ''} ${drag === undefined ? '' : 'drag'} ${busy ? 'busy' : ''}`}
       aria-label="Standing"
-      data-tip={why || hint}
+      data-tip={busy ? undefined : why || hint} // then the note above the row says what it does
       aria-checked={place === 1}
       aria-busy={busy}
       aria-disabled={why !== '' || undefined}

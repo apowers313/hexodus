@@ -187,7 +187,7 @@ export function Robot({ joint: wanted }: { joint: string }) {
                 )} />
             </section>
           ) : (
-            <p className="none24">Choose a servo to see its facts</p>
+            <p className="none24">Select a servo for details</p>
           )}
         </div>
       </div>
