@@ -198,7 +198,8 @@ TEST_CASE("the camera that falls off its USB cable is missed at once, not after 
   const auto camera = open_aurora930(CAMERA_ADAPTER_STAND_IN, folder);
   const Set set = camera->next(0.2);
   REQUIRE(set != nullptr);
-  CHECK(set->facts.value().rgb_exposure == 1234);
+  const auto facts = set->facts;
+  CHECK((facts && facts->rgb_exposure == 1234));
   // an adapter that the owner compiled before there were facts goes on giving pictures
   const Set older = open_aurora930(CAMERA_ADAPTER_STAND_IN "-before-facts", folder)->next(0.2);
   REQUIRE(older != nullptr);
