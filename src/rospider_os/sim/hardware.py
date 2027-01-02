@@ -129,6 +129,11 @@ class Hardware:
     def lidar_path(self) -> Path:
         return self._folder / "lidar"
 
+    @property
+    def thread(self) -> int | None:
+        """Its number for the system, once it runs."""
+        return self._thread.native_id
+
     def start(self) -> None:
         self._thread.start()
         if self.camera:
