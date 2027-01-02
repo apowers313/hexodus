@@ -439,7 +439,12 @@ function Next() {
     if (why === 'settings_refused') return <Card><Open to="/settings/robot">Open Settings</Open></Card>; // prettier-ignore
     const failed = faultList.find((f) => f.key.startsWith('motor_off'));
     if (failed) return <Card><Open to={failed.link}>{failed.view}</Open></Card>; // prettier-ignore
-    if (why === undefined && !view.inControl && !foldsFirst) return <Card text="This browser is not in control."><TakeButton /></Card>; // prettier-ignore
+    if (why === undefined && !view.inControl && !foldsFirst)
+      return (
+        <Card>
+          <TakeButton />
+        </Card>
+      );
     if (why === undefined) return <Card text={foldsFirst ?? 'Slide to stand up.'} />;
     return <Card text={sentence({ error: why }, info)} />;
   }

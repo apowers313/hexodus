@@ -6,11 +6,20 @@ import { speedNow, type Way, wayOfOther } from '../robot/way.ts';
 import { blind, lost, other } from '../robot/words.ts';
 import { pictureEvery, ready, useApp, useFeed } from '../ui/app.ts';
 import { NextStep } from '../ui/banner.tsx';
-import { Seg } from '../ui/buttons.tsx';
+import { Button, Seg } from '../ui/buttons.tsx';
 import { isWalk, wayOf } from '../ui/controls.ts';
 import { deckOf, liftOf } from '../ui/deck.ts';
 import { StopButton } from '../ui/frame.tsx';
-import { ArmGroup, BodyGroup, shortcuts, SpeedSlider, useCameraNote, useControls, WalkGroup } from '../ui/groups.tsx';
+import {
+  ArmGroup,
+  BodyGroup,
+  shortcuts,
+  SpeedButton,
+  SpeedNow,
+  useCameraNote,
+  useControls,
+  WalkGroup,
+} from '../ui/groups.tsx';
 import { DRIVING, kept } from '../ui/look.ts';
 import { LidarMap, useNear } from '../ui/map.tsx';
 import { PanelModelBox } from '../ui/model-box.tsx';
@@ -18,24 +27,22 @@ import { Panel, usePanels } from '../ui/panels.tsx';
 import { cameraOf, CameraPicture, healthOf, scannerOf } from '../ui/pictures.tsx';
 import { Posture } from '../ui/posture.tsx';
 import { Stick } from '../ui/stick.tsx';
-import { Recorders } from '../ui/video.tsx';
+import { ToolSign } from '../ui/signs.tsx';
+import { Recorders, useRecorders, VideoLength } from '../ui/video.tsx';
 import './home.css';
 
 type Shows = (typeof DRIVING.controls)[number];
 /** How the controls are laid out in this window. While a finger is on a joystick nothing is taken away from under it. */
-function useDeck(keys: boolean) {
+function useDeck() {
   const [, { thumbs }] = useControls();
   const box = useRef<HTMLDivElement>(null);
   const held = thumbs.length > 0;
-  const measure = useCallback(
-    (room = innerHeight - 48) => {
-      const arm = kept('armJoysticks', DRIVING.armJoysticks) === 'show';
-      const finger = matchMedia('(pointer: coarse)').matches;
-      const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-      return deckOf({ w: innerWidth, h: innerHeight, room, finger, text, keys, arm });
-    },
-    [keys],
-  );
+  const measure = useCallback((room = innerHeight - 48) => {
+    const arm = kept('armJoysticks', DRIVING.armJoysticks) === 'show';
+    const finger = matchMedia('(pointer: coarse)').matches;
+    const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    return deckOf({ w: innerWidth, h: innerHeight, room, finger, text, arm });
+  }, []);
   const [deck, setDeck] = useState(() => measure());
   useLayoutEffect(() => {
     const main = box.current?.parentElement;
@@ -52,43 +59,53 @@ function useDeck(keys: boolean) {
   return [box, deck] as const;
 }
 
-/** Whatever Home has no room for. */
-function More({ keys, choice }: { keys: boolean; choice: ((next: Shows) => void) | undefined }) {
+/** Behind the three dots: what is needed seldom, and what the row has no room for. */
+function More({ keys, show, few }: { keys: boolean; show: (next: Shows) => void; few: boolean }) {
   const { info, pop } = useApp();
+  const recorders = useRecorders();
+  const camera = cameraOf(info) !== undefined;
+  const walks = info.actions.includes('walk');
   // an iPhone has no full screen, and on an iPad a swipe down ends it, which is how the arm is moved
   const full = document.fullscreenEnabled && !/iPad|iPhone|Macintosh.*Mobile/.test(navigator.userAgent);
-  const list: [string, () => void][] = [];
-  if (choice) list.push([keys ? 'Joysticks' : 'Keyboard', () => choice(keys ? 'joysticks' : 'keyboard')]);
-  if (full)
-    list.push([
-      document.fullscreenElement ? 'Leave full screen' : 'Full screen',
-      () =>
-        void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
-          () => undefined,
-        ),
-    ]);
-  const ways: [string, () => void][] = [];
-  if (choice) ways.push(['Keyboard shortcuts', () => pop(shortcuts(info))]);
-  const body = (
-    <div className="lines">
-      {list.map(([name, act]) => (
-        <button type="button" className="line" key={name} onClick={() => { pop(null); act(); }}>
-          <span>{name}</span>
-        </button>
-      ))}
-      {ways.map(([name, act]) => (
-        <button type="button" className="line" key={name} onClick={act}>
-          <span>{name}</span>
+  const whole = () =>
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
+      () => undefined,
+    );
+  const line = (name: string, act: () => void) => (
+    <button type="button" className="line" key={name} onClick={() => { pop(null); act(); }}>
+      <span>{name}</span>
+    </button>
+  );
+  return (
+    <div className="more">
+      {walks && (
+        <div className="choice">
+          <span>Controls</span>
+          <Seg label="Controls" now={keys ? 'keyboard' : 'joysticks'} choose={(next) => { pop(null); show(next); }}
+            list={[{ value: 'joysticks', text: 'Joysticks' }, { value: 'keyboard', text: 'Keyboard' }]} />
+        </div>
+      )}
+      {camera && (
+        <div className="choice">
+          <span>Video length</span>
+          <VideoLength />
+        </div>
+      )}
+      {walks && (
+        <div className="choice">
+          <span>Speed now</span>
+          <b><SpeedNow /></b>
+        </div>
+      )}
+      <div className="lines">
+        {few && camera && recorders.map(({ name, act, why }) => !why && line(name, act))}
+        <button type="button" className="line" onClick={() => pop(shortcuts(info))}>
+          <span>Keyboard shortcuts</span>
           <i className="chev" />
         </button>
-      ))}
+        {full && line(document.fullscreenElement ? 'Leave full screen' : 'Full screen', whole)}
+      </div>
     </div>
-  );
-  if (!list.length && !ways.length) return null;
-  return (
-    <button type="button" className="b" onClick={(e) => { pop({ near: e.currentTarget, ask: false, label: 'More', body }); }}>
-      <b>More</b>
-    </button>
   );
 } // prettier-ignore
 
@@ -98,25 +115,23 @@ export function Home() {
   const [controls, { steps, limit, dragging, focus, pose: going }] = useControls();
   const [shows, setShows] = useState<Shows>(() => kept('controls', DRIVING.controls));
   const keys = shows === 'keyboard';
-  const [box, { layout, four, body: beside, ring, small }] = useDeck(keys);
+  const [box, { layout, four, few, ring, small }] = useDeck();
   const [opened, setTray] = useState<'' | 'body' | 'arm'>('');
   const [camera, scanner] = [cameraOf(info), scannerOf(info)];
   const video = useFeed(camera?.name, { color: 'jpeg' }, pictureEvery(view));
   // one of them may be barred alone: a warm servo ends walking, and the body and the arm go on
   const can = { walk: ready(app), body: ready(app, 'pose'), arm: ready(app, 'joints') };
   const go = can.walk || can.body || can.arm;
-  const wide = layout === 'wide';
   const tall = layout === 'upright';
-  const tray = opened && can[opened] && !wide && !(beside && opened === 'body') ? opened : '';
-  // the arm sets out for the floor: its group lies where the floor is seen, so it gives way to the small joysticks
+  const tray = opened && can[opened] ? opened : '';
+  // the arm sets out for the floor: on a phone its panel lies where the floor is seen, so it gives way to the small joysticks
   const [went, setWent] = useState('');
   if (went !== going) {
     setWent(going);
-    if (controls.pointsDown(info.poses[going] ?? {})) setTray('');
+    if (layout !== 'over' && controls.pointsDown(info.poses[going] ?? {})) setTray('');
   }
-  const swaps = tall || layout === 'low'; // an open group takes the place of the rows
   const has = { map: scanner !== undefined, robot: app.shape !== undefined };
-  const panels = usePanels(box, (['map', 'robot'] as const).filter((name) => has[name]), tall, swaps && !tall && tray !== ''); // prettier-ignore
+  const panels = usePanels(box, (['map', 'robot'] as const).filter((name) => has[name]), tall, layout === 'low' && tray !== ''); // prettier-ignore
   const mapOpen = panels.places?.panels.map !== undefined;
   const pace = mapOpen ? 100 : 500; // of the closed map only the nearest thing is told
   const scan = useFeed(scanner?.name, SCAN, pace);
@@ -176,13 +191,17 @@ export function Home() {
     root.setProperty('--note-width', `${width}px`);
   }); // prettier-ignore
 
-  // while the lines show where the jaws come down, the picture ends above the rows or the open groups. Upright it does anyway
+  // while the lines show where the jaws come down, the picture ends above the row or the open panel. Upright it does anyway.
+  // On a phone held sideways it goes up so far that an open panel leaves its middle free
   useLayoutEffect(() => {
     const el = box.current;
     const sight = el?.querySelector('.sight')?.getBoundingClientRect();
     if (!el || !sight) return;
     const over = [...el.querySelectorAll('.trays > .group, .rows')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
-    const up = !tall && el.querySelector('[data-path=jaws]') ? liftOf(sight, over) : 0;
+    const robot = el.closest('.robot')?.getBoundingClientRect();
+    const open = el.querySelector('.trays > .group:not([hidden])')?.getBoundingClientRect();
+    const up = tall ? 0 : el.querySelector('[data-path=jaws]') ? liftOf(sight, over)
+      : open && robot && layout === 'low' ? Math.max(0, robot.top + robot.height / 2 + 24 - open.top) : 0;
     el.style.setProperty('--lift', `${up}px`);
   }); // prettier-ignore
 
@@ -206,21 +225,17 @@ export function Home() {
       ),
   );
   const opener = (name: 'body' | 'arm', text: string) => (
-    <button
-      type="button"
-      className={`b opener ${can[name] ? '' : 'off'}`}
-      aria-expanded={tray === name}
-      aria-disabled={!can[name] || undefined}
-      onClick={() => {
-        if (can[name]) setTray(tray === name ? '' : name);
-        else live.note(controls.whyNotHere(name === 'arm' ? 'arm-up' : 'body-up', '/'));
-      }}
+    <Button
+      look="tool"
+      name={text}
+      open={tray === name}
+      why={can[name] ? '' : controls.whyNotHere(`${name}-up`, '/')}
+      act={() => setTray(tray === name ? '' : name)}
     >
-      <b>{text}</b>
-      <i className={`chev ${tray === name ? 'down' : 'up'}`} />
-    </button>
+      <ToolSign name={name} />
+    </Button>
   );
-  const close = wide ? undefined : () => setTray('');
+  const close = () => setTray('');
   const show = (next: Shows) => {
     controls.letGoAll();
     localStorage.setItem('controls', next);
@@ -264,37 +279,24 @@ export function Home() {
         onPointerLeave={() => setPointed('')}>
         {first}
         {walks && <WalkGroup hidden={!keys} corner={keys} />}
-        {body && beside && <BodyGroup corner={tall || layout === 'over'} />}
         <div className="mid">
           <div className="trays">
-            {body && !beside && <BodyGroup hidden={!wide && tray !== 'body'} close={close} />}
-            {arm && <ArmGroup sticks={!keys && four} hidden={!wide && tray !== 'arm'} close={close} />}
+            {body && <BodyGroup hidden={tray !== 'body'} close={close} />}
+            {arm && <ArmGroup sticks={!keys && four} hidden={tray !== 'arm'} close={close} />}
           </div>
-          {!(swaps && tray) && (
-            <div className="rows">
-              <div className="foot" ref={foot}>{!tray && <NextStep />}</div>
-              <div>
-                {info.actions.includes('stand') && <Posture />}
-                {walks && <SpeedSlider />}
-              </div>
-              <div>
-                {camera && <Recorders />}
-                {body && !wide && !beside && opener('body', 'Body')}
-                {arm && !wide && opener('arm', 'Arm')}
-                {wide && walks && (
-                  <Seg label="Controls" now={shows} choose={show}
-                    list={[{ value: 'joysticks', text: 'Joysticks' }, { value: 'keyboard', text: 'Keyboard' }]} />
-                )}
-                {wide && (
-                  <button type="button" className="b" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-keyshortcuts="?"
-                    onClick={() => app.pop(shortcuts(info))}>
-                    <b>?</b>
-                  </button>
-                )}
-                <More keys={keys} choice={wide || !walks ? undefined : show} />
-              </div>
+          <div className="rows">
+            <div className="foot" ref={foot}>{!tray && <NextStep />}</div>
+            <div className="tools">
+              {info.actions.includes('stand') && <Posture />}
+              {walks && <SpeedButton />}
+              {camera && !few && <Recorders />}
+              {body && opener('body', 'Body')}
+              {arm && opener('arm', 'Arm and gripper')}
+              <Button look="tool" name="More" act={(near) => app.pop({ near, ask: false, label: 'More', body: <More keys={keys} show={show} few={few} /> })}>
+                <ToolSign name="more" />
+              </Button>
             </div>
-          )}
+          </div>
         </div>
         {second}
         {tall && <StopButton second />}

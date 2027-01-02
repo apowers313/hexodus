@@ -2,10 +2,10 @@
 .dash {
   --dark: rgba(16, 24, 29, 0.86);
   --bright: #8cc9dc;
-  --ctl: 32px;
+  --ctl: 36px;
   --pad: 12px;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(auto, 1fr) auto minmax(auto, 1fr);
   align-items: end;
   gap: 8px;
   padding: 8px var(--pad);
@@ -29,22 +29,28 @@
   min-width: 0;
 }
 .mid {
-  grid-column: 3;
+  grid-column: 2;
+  position: relative;
 }
-.rows > div {
+/* one row, never two: the switch gives way, the signs do not */
+.rows {
+  max-width: 100%;
+}
+.tools {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: center;
   gap: 4px;
   max-width: 100%;
 }
+/* the panel of body or arm stands just above it */
 .trays {
-  display: flex;
-  align-items: end;
-  justify-content: center;
-  gap: 12px;
-  max-width: 100%;
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 16px);
 }
 
 /* ---------- joysticks: the large pair moves the robot, the small pair over it, toward the outer edge, the arm ---------- */
@@ -55,7 +61,7 @@
   align-items: flex-start;
 }
 .pad.right {
-  grid-column: 4;
+  grid-column: 3;
   align-items: flex-end;
 }
 .stick {
@@ -266,16 +272,84 @@
   color: #16212a;
   border-color: #16212a;
 }
-/* a button that opens a group: outlined, with a caret that turns when it is open */
-.dash .opener {
-  gap: 6px;
+/* the row: one dark look, a sign each */
+.dash .tool {
+  position: relative;
+  flex: none;
+  width: var(--ctl);
+  height: var(--ctl);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border-color: #ffffff80;
   background: var(--dark);
   color: #fff;
-  border-color: #fff9;
 }
-.dash .opener[aria-expanded='true'] {
-  color: var(--bright);
-  border-color: var(--bright);
+.dash .tool b {
+  display: grid;
+}
+.dash .tool .sign {
+  width: 18px;
+  height: 18px;
+}
+.toolsign {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.dash .tool .toolsign {
+  width: 24px;
+  height: 24px;
+}
+.dash .tool.rec .s-dot,
+.dash .tool.on .s-square {
+  color: #ff7b72;
+}
+.dash .tool.on {
+  border-color: #ff7b72;
+  box-shadow: inset 0 0 0 1px #ff7b72;
+}
+.dash .tool[aria-expanded='true'] {
+  background: var(--bright);
+  color: #0d1b21;
+}
+/* what a sign means, over it */
+.dash [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #10181d;
+  color: #fff;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dash [data-tip]:focus-visible:not([aria-expanded='true'])::after {
+  display: block;
+}
+@media (hover: hover) {
+  .dash [data-tip]:hover:not([aria-expanded='true'], .drag)::after {
+    display: block;
+  }
+}
+.dash [data-tip]:first-child::after {
+  left: 0;
+  transform: none;
+}
+.dash [data-tip]:last-child::after {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 /* a choice: the chosen one has the accent color and a thick underline */
 .dash .seg {
@@ -393,80 +467,13 @@
   justify-content: center;
 }
 
-/* ---------- the speed: a slider with three stops ---------- */
-.speed {
-  position: relative;
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  min-width: 150px;
-  height: max(46px, 2.875rem); /* 44 inside its outline */
-  border-radius: 6px;
-  background: var(--dark);
-  border: 1px solid #ffffff80;
-  touch-action: none;
-}
-.speed button {
-  position: relative;
-  padding-bottom: 1.5rem;
-  text-align: center;
-  color: #d5dde1;
-  font-size: var(--fs-x);
-  font-weight: 600;
-}
-.speed [aria-pressed='true'] {
-  color: #fff;
-  font-weight: 800;
-}
-.speed button::after {
-  content: '';
-  position: absolute;
-  left: calc(50% - 3px);
-  bottom: calc(0.75rem + 3px);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fff;
-}
-.speed::before {
-  content: '';
-  position: absolute;
-  left: 16.67%;
-  right: 16.67%;
-  bottom: calc(0.75rem + 5px);
-  height: 2px;
-  background: #fff9;
-}
-.speed .knob {
-  position: absolute;
-  z-index: 1;
-  bottom: calc(0.75rem - 1px);
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--bright);
-  border: 2px solid #fff;
-  transition: left 0.1s;
-  touch-action: none;
-  cursor: grab;
-}
-.speed .knob::after {
-  content: '';
-  position: absolute;
-  inset: -17px;
-}
-.speed small {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  text-align: center;
-  font-size: var(--fs-x);
-  line-height: 0.75rem;
-  color: #d5dde1;
-  pointer-events: none;
-}
 .dash .psw {
+  --knob: calc(var(--ctl) - 10px);
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 72px;
+  height: var(--ctl);
+  padding: 0 2px;
   background: var(--dark);
   color: #b4c1c8;
   border-color: #ffffff80;
@@ -482,6 +489,19 @@
 .dash .psw .knob {
   background: #eef3f5;
   border-color: #16212a;
+  color: #16212a;
+}
+/* the bar above says it in words; here they stand where there is room */
+.dash .psw > span:not(.track) {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .dash .psw {
+    padding: 0 10px;
+  }
+  .dash .psw > span:not(.track) {
+    display: block;
+  }
 }
 
 kbd {

@@ -54,7 +54,7 @@ How to read it:
     value that is no longer fresh says so in words.
 11. **An action that cannot be used is not shown.** A control with a fixed place, such as an arrow,
     is dimmed and gives its reason when clicked. A value explains itself when clicked.
-12. **Four layouts of Home, one of every other screen**, for computers, tablets and phones (9.1). Text at 200% and a page
+12. **Three layouts of Home, one of every other screen**, for computers, tablets and phones (9.1). Text at 200% and a page
     zoomed to 400% stay usable: the columns then follow each other.
 13. **The page draws what the robot says it has.** One registry of object kinds drives the pages,
     the programming interface, the assistant's tools and the reference documentation.
@@ -708,10 +708,9 @@ controls at the bottom. Nothing scrolls. `page/src/screens/home.tsx` builds it, 
 
 | Layout | When | What |
 |---|---|---|
-| Wide | with Keyboard from 1000 by 600, with Joysticks from 1340 by 700 | every group is open at the bottom |
-| Over the picture | tablets, small laptops | joysticks or keys in the bottom corners, two rows between them; "Body" or "Arm" opens above the rows |
-| Phone held sideways | wider than tall, up to 500 high | the same, but an open group takes the place of the rows, and at least half of the picture stays free |
-| Upright | taller than wide | the picture, under it the rows, the arm's joysticks, a second STOP over the whole width, the robot's joysticks |
+| Over the picture | computers, tablets | joysticks, or the keys of walking, in the bottom corners, and the row between them |
+| Phone held sideways | wider than tall, up to 500 high | the same, packed closer; while a panel is open the map and the robot wait, and the picture moves up so that its middle stays free: half of it on a phone 390 high, a third on the smallest |
+| Upright | taller than wide | the picture, under it the row, the arm's joysticks, a second STOP over the whole width, the robot's joysticks |
 
 While the robot can be driven, nothing lies over the middle of the picture.
 
@@ -759,14 +758,14 @@ finger landed.
   over time and bars have the color too. Color alone never warns: a sign and a word come at the limit that acts. Each kind
   of part has its own scale, with its marks named.
 
-**The next step** stands directly above the rows, in the middle, whenever the robot cannot be driven. The places of the joysticks stay
-empty then: no button ever appears where a thumb was. "Take photo", "Record video" and "More" work as long as there is a connection; "Body" and
-"Arm" are dimmed and say why. Where only walking is barred, by a warm servo or a low battery, the joysticks stay, and only what walks is dimmed.
+**The next step** stands directly above the row, in the middle, in one short line where that fits, whenever the robot cannot be driven. The places of the joysticks stay
+empty then: no button ever appears where a thumb was. Photo, video and the three dots work as long as there is a connection; the signs of body and
+arm are dimmed and say why. Where only walking is barred, by a warm servo or a low battery, the joysticks stay, and only what walks is dimmed.
 
 | The robot | The next step |
 |---|---|
-| lying or standing, this page not in control | "This browser is not in control.", "Take control"; standing, the line has "Keep standing" |
-| lying, in control | "Motors on. Slide to stand up." |
+| lying or standing, this page not in control | "Take control", without a word; standing, the line has "Keep standing" |
+| lying, in control | "Slide to stand up." |
 | legs or arm out of place | that it first raises and folds its arm and draws in its legs, then stands up |
 | stopped | nothing here: the line has "Clear stop" and "Details" |
 | in control, but it may not walk | "Left front knee is warm. Walking resumes below 68 C." or "The battery is too low to walk. Charge it." |
@@ -777,7 +776,7 @@ empty then: no button ever appears where a thumb was. "Take photo", "Record vide
 | standing, in control | nothing: the controls |
 
 In a window too short for it, what the line and "Details" have too is left out. What stands nowhere else, such as how to stop a robot that
-cannot be reached, never is: on Home that line has no "Details", because the card says it. While "Body" or "Arm" is open over the picture the card waits.
+cannot be reached, never is: on Home that line has no "Details", because the card says it. While the panel of body or arm is open the card waits.
 
 ### 9.3 The controls of Home
 
@@ -796,8 +795,8 @@ the left one moves across the floor, the right one in height, and turns the robo
 - The two at the right do one of their two things at a time: the way that the knob leaves the middle holds until it is back.
 - **To take something from the floor**: "Reach down" (key =) brings the hand over the floor ahead and opens the gripper on the way,
   unless it holds something; then the left small joystick brings it over the thing, and the right one lowers it, closes it and lifts. Two amber lines in the camera picture show where the
-  jaws will come down; the group "Arm" closes by itself, and sideways the picture moves up until it ends above the
-  rows, so that nothing covers them. Led down, the hand keeps its direction
+  jaws will come down; on a phone the panel of the arm closes by itself, and sideways the picture moves up until it ends above the
+  row, so that nothing covers them. Led down, the hand keeps its direction
   until the floor stops it. The arm turns aside no faster than the hand moves out and in.
 - The gripper moves while its joystick is pushed, and may do so while the arm is on its way. An arm without a gripper has
   the turn of its wrist on that joystick.
@@ -806,8 +805,19 @@ the left one moves across the floor, the right one in height, and turns the robo
   has all its buttons. While a joystick is held nothing is laid out anew.
 - While the robot cannot be driven the joysticks are away. One that is still held afterward does nothing until it is pushed anew.
 
-**The rows** stay in every state: the switch "Lying / Standing" and the speed; "Take photo", "Record video", and "More". The choice "Joysticks" or
-"Keyboard", which this computer keeps, stands beside them, or under "More" where there is no room. "Body" and "Arm" open those groups where they are not open already. **Settings**, **This device** puts the walk joystick at the right, or hides the arm's.
+**The row** at the bottom stays in every state and is one row at every size. Nothing else stands in the picture there. It has a sign for each
+thing, all of one family, with a name for screen readers and a tip on hovering and on keyboard focus:
+
+1. the switch between lying and standing. Its knob is the robot as it is; the free end shows the other. From 1000 wide the words stand beside it.
+2. the speed: three arrows, as many lit as the step that is chosen. A press goes one step on, after Fast comes Slow. A note names the step.
+3. photo, 4. video. While a video is recorded its sign is a red square that ends it.
+5. the body and 6. the arm with the gripper and the stored positions: each opens its panel just above the row, one at a time. It stays open while it is
+   used, and its sign, or the cross, closes it. It never lies over STOP or a joystick.
+7. the three dots: Joysticks or Keyboard, the length of a video (until stopped, 1, 5 or 30 minutes), the speed as the robot measures it, the keyboard
+   shortcuts and full screen. This computer keeps the first two. Below 360 wide photo and video stand there too.
+
+Each is 44 under a finger and 36 with a mouse. Where the row is narrow the switch gives way, down to 72. **Settings**, **This device** puts the walk
+joystick at the right, or hides the arm's.
 
 **The keys.** Each stands on its button. A key and its button are one control, and a key works only on a screen that shows
 its button; on another screen it says where the button is. On Home all of them work, with the joysticks in sight too. "?" shows
@@ -836,7 +846,7 @@ them in four tables.
   checked again on the way, and ends short of what has come nearer, such as the floor when the body is lowered.
 - **Everything ends** with: STOP, a right click, a key with Ctrl, Cmd or Alt, another window in front, a hidden page, another screen,
   a phone that is turned (not a mere change of the window's height), an explanation or list that opens over the screen, a lost or slow connection, lost control. No release is needed for that, and nothing goes on by itself
-  afterward. The next press of a key works at once. While the window has no focus, "Click here to use the keys" stands in the rows.
+  afterward. The next press of a key works at once. While the window has no focus, "Click here to use the keys" stands in the picture.
 - **Space is STOP** while the robot moves or has moved within the last second, and whenever somebody else is in control. Else it does nothing. It never presses a
   button; Enter does. A click with the mouse leaves the keyboard on no button, and the page itself
   never puts it on one that moves the robot.
@@ -867,8 +877,8 @@ them in four tables.
 - **Until the feet have stood still once** since the page was opened, body and arm do not move and say so: the page does
   not know yet where the floor is.
 - **When the robot cannot walk**, the next step says what to do (9.1). The controls never take control by themselves.
-- **Speed** (Slow, Normal, Fast) is a slider with three stops: a stop is chosen when the finger is let go on it, or by dragging the
-  knob. It is a choice of the moment, not a stored setting, and holds for walking and for the arm. A higher one that is chosen during a walk counts from the next push on,
+- **Speed** (Slow, Normal, Fast) is one button with three steps: a press goes one step on, when the finger is let go on it.
+  It is a choice of the moment, not a stored setting, and holds for walking and for the arm. A higher one that is chosen during a walk counts from the next push on,
   so the robot never becomes faster by itself: "Fast from the next push". A lower one counts at once.
 - At least 4 pixels of dead space lie between any two controls that move while pressed.
 - When the safety program slows or refuses a command, a short note says why, with the limit.

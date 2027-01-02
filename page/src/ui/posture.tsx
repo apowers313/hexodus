@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { blind, busyMoving, isDown, other, refusal, sentence } from '../robot/words.ts';
 import { type App, useApp } from './app.ts';
 import { pointerOf } from './controls.ts';
+import { ToolSign } from './signs.tsx';
 import './posture.css';
 
 type End = 0 | 1;
@@ -54,6 +55,7 @@ export function Posture() {
       role="switch"
       className={`psw ${why ? 'off' : ''} ${drag === undefined ? '' : 'drag'} ${busy ? 'busy' : ''}`}
       aria-label="Standing"
+      data-tip={why || hint}
       aria-checked={place === 1}
       aria-busy={busy}
       aria-disabled={why !== '' || undefined}
@@ -98,7 +100,11 @@ export function Posture() {
     >
       <span className={place === 0 ? 'now' : ''}>Lying</span>
       <span className="track" ref={box}>
-        <i className="knob" ref={knob} style={{ transform: `translateX(calc(var(--travel) * ${drag ?? place}))` }} />
+        <ToolSign name="lying" />
+        <ToolSign name="standing" />
+        <i className="knob" ref={knob} style={{ left: `calc(2px + (100% - 4px - var(--knob)) * ${drag ?? place})` }}>
+          {place !== 0.5 && <ToolSign name={place ? 'standing' : 'lying'} />}
+        </i>
       </span>
       <span className={place === 1 ? 'now' : ''}>Standing</span>
     </button>

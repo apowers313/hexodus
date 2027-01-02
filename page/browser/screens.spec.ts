@@ -12,9 +12,9 @@ const all =
 const explain = (page: Page) => page.locator('.bar .bt').click();
 /** Every screen in every situation: what is on it, and what is done before looking. */
 const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page: Page) => Promise<void>][] = [
-  ['/', 'lying', 'This browser is not in control.'],
+  ['/', 'lying', 'Take control'],
   ['/', 'lying', 'Slide to stand up.', click('Take control')],
-  ['/', 'standing', 'Full screen', all(keepStanding, click('More'))],
+  ['/', 'standing', 'Video length', all(keepStanding, click('More'))],
   ['/', 'standing', 'Standing', keepStanding],
   ['/', 'standing', 'Lying down in'],
   ['/', 'warm', 'Left front knee is warm, 71 C', keepStanding],
@@ -39,12 +39,12 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/', 'powerOff', 'Servo power'],
   ['/', 'noBoard', 'Control board not responding'],
   ['/', 'mistake', 'Settings file error, line 12'],
-  ['/', 'standing', 'Tilt fwd', keepStanding],
+  ['/', 'standing', 'Tilt fwd', all(keepStanding, click('Body'))],
   [
     '/',
     'standing',
     'STOP while the robot moves or someone else is in control',
-    all(keepStanding, click('Keyboard shortcuts')),
+    all(keepStanding, click('More'), click('Keyboard shortcuts')),
   ],
   ['/', 'aside', /Camera looks \d+ deg left/, keepStanding],
   ['/', 'standing', 'Walking forward', all(keepStanding, (page) => holdMouse(page, 'Walk forward'))],
@@ -77,7 +77,7 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/media', 'media', 'Delete 1...', (page) => page.getByRole('checkbox').first().check()],
   ['/media', 'media', 'Taken', click('List')],
   ['/', 'lying', 'Photo saved', click('Take photo')],
-  ['/', 'lying', 'Stop recording', click('Record video')],
+  ['/', 'lying', /^0:0/, click('Record video')],
   ['/logs/active', 'lying', 'No active faults'],
   ['/logs/active', 'warm', 'Let it cool before walking.', keepStanding],
   ['/logs/faults', 'hot', 'Warning'],
@@ -474,8 +474,8 @@ test('an old address leads to the screen that took its place', async ({ page, op
     ['/log', '/logs/all', 'Download logs'],
     ['/servos', '/robot', 'Left front'],
     ['/servos/lf_hip', '/robot/lf_hip', 'Walking stops'],
-    ['/lidar', '/', 'Take photo'],
-    ['/camera', '/', 'Take photo'],
+    ['/lidar', '/', 'Take control'],
+    ['/camera', '/', 'Take control'],
     ['/settings/update', '/settings/system', 'Check for updates'],
     ['/settings/stop', '/settings/safety', 'About STOP'],
     ['/settings/key', '/settings/security', 'Application keys'],
@@ -562,6 +562,7 @@ test('the menu marks the screen of a part with a fault, and counts the faults at
 test('speed has one unit, and a position of the arm one name', async ({ page, open }) => {
   await open('/', 'standing');
   await keepStanding(page);
+  await page.getByRole('button', { name: 'More' }).click();
   await expect(page.getByText('0.0 of 7.5 cm/s')).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/\bm{1,2}\/s/);
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();

@@ -84,7 +84,7 @@ const holderName = (holder: Party, me: string | undefined) =>
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
   | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'
-  | 'size' | 'aside'; // prettier-ignore
+  | 'size' | 'aside' | 'square'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';

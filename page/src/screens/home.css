@@ -56,7 +56,7 @@ body:has(.home) {
   background: none;
   pointer-events: none;
 }
-.home .dash :is(.stick, .group, .foot, .rows > div > *, .stop2) {
+.home .dash :is(.stick, .group, .foot, .tools > *, .stop2) {
   pointer-events: auto;
 }
 /* While the robot cannot be driven the places of the joysticks stay empty: no button ever appears where a thumb was. */
@@ -76,16 +76,30 @@ body:has(.home) {
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: min(560px, calc(100vw - 16px));
+  max-width: min(720px, calc(100vw - 16px));
   display: grid;
   gap: 6px;
   overflow: auto;
   touch-action: pan-y;
 }
+/* beside the keys of walking */
+[data-shows='keyboard']:not([data-layout='upright']) .foot {
+  max-width: min(720px, calc(100vw - 340px));
+}
+/* one short line where it fits, and a button alone needs no card */
 .foot .next {
-  justify-items: center;
-  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 4px 10px;
   border-radius: 8px;
+}
+.foot .next:not(:has(.says, h2)) {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .home .foot .b {
   padding: 2px 12px !important;
@@ -155,71 +169,14 @@ body:has(.home) {
   filter: brightness(0.8);
 }
 
-/* ---------- wide: every group is open on one baseline ---------- */
-[data-layout='wide'] .dash {
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-  grid-template-areas: 'left body rows arm right';
-  column-gap: 8px;
-}
-[data-layout='wide'] :is(.mid, .trays) {
-  display: contents;
-}
-[data-layout='wide'] .pad.left,
-[data-layout='wide'] .group[aria-label='Walk'] {
-  grid-area: left;
-}
-[data-layout='wide'] .group[aria-label='Body'] {
-  grid-area: body;
-}
-[data-layout='wide'] .rows {
-  grid-area: rows;
-  justify-self: center;
-}
-[data-layout='wide'] .group[aria-label='Arm'] {
-  grid-area: arm;
-}
-[data-layout='wide'] .pad.right {
-  grid-area: right;
-}
-[data-layout='wide'] .g6 {
-  grid-template-columns: repeat(6, 48px);
-}
-[data-layout='wide'] .foot {
-  max-width: 100%;
-}
-[data-layout='wide'] .rows :is(.b, .seg button) {
-  padding: 0 4px;
-  font-size: var(--fs-s);
-}
-
-/* ---------- a group opens above the rows, or takes their place ---------- */
-[data-layout='over'] .trays {
-  position: absolute;
-  z-index: 1;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100vw - 16px);
-}
-[data-layout='over'] .mid {
-  position: relative;
-}
-[data-layout='over'] .dash > .group[aria-label='Body'] {
-  grid-column: 4;
+.dash > .group {
+  justify-self: start;
 }
 
 /* ---------- a phone: everything is packed closer ---------- */
 :is([data-layout='low'], [data-layout='upright']) .dash,
-:is([data-layout='low'], [data-layout='upright']) .dash :is(.b, .seg button, .psw) {
+:is([data-layout='low'], [data-layout='upright']) .dash :is(.b, .seg button) {
   font-size: var(--fs-s);
-}
-:is([data-layout='low'], [data-layout='upright']) .dash .rows :is(.b, .seg button) {
-  padding: 0 7px;
-}
-:is([data-layout='low'], [data-layout='upright']) .psw {
-  gap: 4px;
-  padding: 0 6px;
 }
 /* with little height the head of a group is one thin line, and its button to close stands beside the first row */
 [data-layout='low'] .group {
@@ -247,7 +204,7 @@ body:has(.home) {
   }
 }
 
-/* ---------- upright: the picture; under it the rows, the arm's joysticks, STOP, the robot's joysticks ---------- */
+/* ---------- upright: the picture; under it the open panel and the row, the arm's joysticks, STOP, the robot's joysticks ---------- */
 .home[data-layout='upright'] {
   grid-template-rows: minmax(0, 1fr) auto;
 }
@@ -298,18 +255,16 @@ body:has(.home) {
   grid-area: mid;
   width: 100%;
 }
+[data-layout='upright'] .trays {
+  position: static;
+  transform: none;
+}
 [data-layout='upright'] .stop2 {
   grid-area: stop;
 }
-[data-layout='upright'][data-shows='keyboard'] .dash {
-  grid-template-columns: auto auto;
-  justify-content: space-evenly;
-}
 [data-layout='upright'] .dash > .group[aria-label='Walk'] {
-  grid-area: padl;
-}
-[data-layout='upright'] .dash > .group[aria-label='Body'] {
-  grid-area: padr;
+  grid-area: 4 / 1 / 5 / 3;
+  justify-self: center;
 }
 @media (max-height: 700px) {
   .stop2 {
@@ -321,23 +276,12 @@ body:has(.home) {
     --pad: 8px;
     column-gap: 12px;
   }
-  .home[data-layout='upright'][data-shows='keyboard'] .dash {
-    column-gap: 4px;
-  }
-  [data-layout='upright'] .speed {
-    min-width: 134px; /* each stop stays a finger wide */
-  }
 }
-/* the narrowest phones: the two cards of keys still fit side by side, each key a finger wide */
+/* the narrowest phones: every sign of the row stays a finger wide */
 @media (max-width: 380px) {
-  .home[data-layout='upright'][data-shows='keyboard'] .dash {
-    --pad: 4px;
-  }
-  [data-layout='upright'] .inCorner {
-    padding: 0 4px 4px;
-  }
-  [data-layout='upright'] .inCorner header {
-    gap: 0 4px;
+  .tools {
+    gap: 2px;
+    margin: 0 -4px;
   }
 }
 @media (pointer: coarse) {
@@ -345,18 +289,19 @@ body:has(.home) {
     font-size: var(--fs-x); /* six of them in the width of six keys */
   }
 }
-/* On a phone Take photo and Record video carry their word under their sign, so that More keeps its place in the row. */
-@media (max-width: 429px), (max-width: 720px) and (max-height: 500px) {
-  .rows .rec b {
-    display: grid;
-    justify-items: center;
-    gap: 2px;
-    font-size: var(--fs-x);
-    line-height: 1;
-  }
-  .rows .b.rec {
-    padding: 0 5px !important;
-  }
+/* behind the three dots */
+.more {
+  display: grid;
+  gap: 8px;
+}
+.more .choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.more .choice > :first-child {
+  min-width: 6rem;
 }
 /* a window enlarged four times: everything one under the other, and it scrolls */
 @media (max-width: 480px) and (max-height: 400px) {

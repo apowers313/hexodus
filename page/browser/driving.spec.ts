@@ -1,5 +1,18 @@
 import type { Page } from '@playwright/test';
-import { expect, hide, holdMouse, keepStanding, middle, pass, shows, test, slide, posture, goTo } from './setup.ts';
+import {
+  expect,
+  hide,
+  holdMouse,
+  keepStanding,
+  middle,
+  panelOf,
+  pass,
+  shows,
+  test,
+  slide,
+  posture,
+  goTo,
+} from './setup.ts';
 
 test('taking control does not interrupt the video', async ({ page, open }) => {
   const cameras: string[] = [];
@@ -566,6 +579,7 @@ test('moves the arm and the body', async ({ page, open, server }) => {
   await expect.poll(() => robot.status).toBe('ready');
   await goTo(page, 'Home');
   const height = robot.stand.height;
+  await panelOf(page, 'Body');
   await holdMouse(page, 'Lower the body');
   await expect.poll(() => robot.stand.height).toBeLessThan(height - 0.004);
   await page.mouse.up();

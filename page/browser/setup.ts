@@ -218,6 +218,9 @@ export const hold = async (page: Page, name: string) => {
   await pass(1000);
   await page.mouse.up();
 };
+/** Opens the panel of body or arm on Home, or closes it. */
+export const panelOf = (page: Page, name: 'Body' | 'Arm and gripper') =>
+  page.locator('.tools').getByRole('button', { name, exact: true }).click();
 export const posture = (page: Page) => page.getByRole('switch', { name: 'Standing' });
 /** Drags the knob of the switch with the mouse, `part` of the way to its other end, and lets go unless `keep`. */
 export const slide = async (page: Page, to: 'stand up' | 'lie down', part = 1, keep = false) => {

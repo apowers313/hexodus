@@ -4,7 +4,7 @@ import type { FakeServer } from '../fake/server.ts';
 import { poseNow } from '../src/robot/moves.ts';
 import { ACTS, digitOf, keysOf } from '../src/ui/controls.ts';
 import { faultsOfLayout } from './faults-of-layout.ts';
-import { expect, holdMouse, keepStanding, pass, press, test, goTo } from './setup.ts';
+import { expect, holdMouse, keepStanding, panelOf, pass, press, test, goTo } from './setup.ts';
 
 interface Wish {
   velocity?: number[];
@@ -49,11 +49,12 @@ const drive = async (page: Page, open: (path: string, state: string) => Promise<
 test.describe('on Home', () => {
   test.beforeEach(async ({ page, open }) => {
     await drive(page, open);
+    await panelOf(page, 'Arm and gripper');
   });
 
   test('pointing at things moves nothing, and neither does coming to them with Tab', async ({ page, server }) => {
     const wishes = listen(server);
-    for (const button of await page.locator('[data-act], [data-go]').all()) {
+    for (const button of await page.locator('[data-act], [data-go]').filter({ visible: true }).all()) {
       await button.hover({ force: true });
       await button.focus();
     }
@@ -155,7 +156,9 @@ test.describe('on Home', () => {
         await press(page, 'ArrowUp', 300);
         await rests(server);
       }
+      if (id === 'body-level') await panelOf(page, 'Body');
       await go(page, id).click();
+      if (id === 'body-level') await panelOf(page, 'Arm and gripper');
       await expect(page.locator('.going')).toHaveCount(0);
       await rests(server);
       await pass(1300); // for a second after it moved Space still stops
@@ -169,12 +172,11 @@ test.describe('on Home', () => {
     await page.keyboard.press(' ');
     await expect(page.locator('.toast')).toHaveText('Space is STOP. Press Enter to use a button.');
     expect(wishes).toEqual([]);
-    const fast = page.getByRole('button', { name: 'Fast', exact: true }); // one that moves nothing
-    await fast.focus();
+    await page.getByRole('button', { name: 'Speed: Slow' }).focus(); // one that moves nothing
     await page.keyboard.press(' ');
-    await expect(fast).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: 'Speed: Slow' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(fast).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Speed: Normal' })).toBeFocused();
     await go(page, 'go-look_ahead').focus();
     for (let i = 0; i < 12; i++) await page.keyboard.down('Enter'); // held
     await expect(go(page, 'go-look_ahead')).toHaveClass(/going/);
@@ -455,7 +457,7 @@ for (const [width, height] of [
     await keepStanding(page);
     for (const screen of ['Home', 'Robot']) {
       if (screen === 'Robot') await page.goto(new URL('/robot/limb_yaw', page.url()).href);
-      if (await page.locator('.opener').first().isVisible()) await page.locator('.opener').last().click();
+      if (screen === 'Home') await panelOf(page, 'Arm and gripper');
       await expect(page.locator(screen === 'Home' ? '.g6' : '.movers')).toBeVisible();
       const found = await page.evaluate(() => {
         const main = document.querySelector('main');
@@ -465,8 +467,7 @@ for (const [width, height] of [
           el.scrollIntoView({ block: 'nearest' });
           const box = el.getBoundingClientRect();
           const on = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-          // the knob of the speed lies on the speed that is chosen
-          if (!el.contains(on) && !on?.matches('.knob')) hidden.push(el.textContent);
+          if (!el.contains(on)) hidden.push(el.textContent);
         }
         return {
           hidden,
@@ -498,6 +499,7 @@ test('a light button begins with the press of the mouse, and its click does noth
   const { robot } = server;
   await open('/', 'standing');
   await keepStanding(page);
+  await panelOf(page, 'Arm and gripper');
   const at = () => robot.measured[robot.index('gripper')] ?? 0;
   const [closed, wide] = robot.info.joints[robot.index('gripper')]?.opening ?? [0, 0];
   for (const [name, end] of [

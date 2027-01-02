@@ -171,10 +171,11 @@
 /* the chosen servo */
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); /* larger text: one under the other */
+  overflow: hidden;
 }
-.pair > .kv + .kv {
-  border-left: 1px solid var(--line);
+.pair > .kv {
+  box-shadow: -1px -1px var(--line);
 }
 .graphbox {
   padding: 8px;
@@ -250,14 +251,5 @@
   }
   .robotbox > .heatlegend {
     order: 2;
-  }
-}
-@media (max-width: 520px) {
-  .pair {
-    grid-template-columns: 1fr;
-  }
-  .pair > .kv + .kv {
-    border-top: 1px solid var(--line);
-    border-left: 0;
   }
 }

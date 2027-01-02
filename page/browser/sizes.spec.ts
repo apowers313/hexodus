@@ -38,18 +38,21 @@ test.describe('with a finger', () => {
 });
 
 /** The page measures a new window only after it is drawn: until then a button may be there that this window has not. */
-async function laidOut(page: Page, keys: boolean, w: number, h: number) {
+async function laidOut(page: Page, w: number, h: number) {
   const drawn = () =>
-    page.evaluate(() => ({
-      layout: document.querySelector('.home')?.getAttribute('data-layout'),
-      opens: [...document.querySelectorAll('.opener')].some((e) => e.textContent === 'Body'),
-      room: document.querySelector('.home')?.parentElement?.clientHeight ?? 0,
-    }));
+    page.evaluate(() => {
+      const home = document.querySelector('.home');
+      return {
+        layout: home?.getAttribute('data-layout'),
+        few: !document.querySelector('.tools [data-tip="Take photo"]'),
+        room: home?.parentElement?.clientHeight ?? 0,
+      };
+    });
   await expect
     .poll(async () => {
-      const { layout, opens, room } = await drawn();
-      const deck = deckOf({ w, h, room, finger: true, keys, arm: true });
-      return layout === deck.layout && opens === (layout !== 'wide' && !deck.body);
+      const { layout, few, room } = await drawn();
+      const deck = deckOf({ w, h, room, finger: true, arm: true });
+      return layout === deck.layout && few === deck.few;
     })
     .toBe(true);
 }
@@ -65,16 +68,14 @@ test.describe('Home with a finger', () => {
         if (state === 'standing') await keepStanding(page);
         for (const [width, height] of WINDOWS) {
           await page.setViewportSize({ width, height });
-          await laidOut(page, controls === 'keyboard', width, height);
-          for (const tray of ['', 'Body', 'Arm']) {
-            const opener = page.locator('.opener', { hasText: tray });
-            if (tray && (state !== 'standing' || !(await opener.isVisible()))) continue;
-            if (tray) await opener.click();
+          await laidOut(page, width, height);
+          for (const tray of ['', 'Body', 'Arm and gripper']) {
+            if (tray && state !== 'standing') continue;
+            if (tray) await page.getByRole('button', { name: tray, exact: true }).click();
             await pass(150); // what was pressed is drawn
             const faults = () => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false });
             await expect.poll(faults, `${width} x ${height} ${tray}`).toEqual([]);
-            const shut = page.locator('.shut').filter({ visible: true });
-            if (tray && (await shut.count())) await shut.click();
+            if (tray) await page.locator('.shut').filter({ visible: true }).click();
           }
         }
       });

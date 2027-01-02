@@ -41,7 +41,7 @@ test.describe('on a phone held sideways', () => {
       await open('/', state, { controls: 'joysticks' });
       await begin(page, server);
       await expect(page.locator('.p-text, .must')).toBeVisible();
-      for (const row of [page.locator('.psw'), page.locator('.opener').first(), more(page)])
+      for (const row of [page.locator('.psw'), page.locator('.tools [data-tip=Body]'), more(page)])
         await expect.poll(() => free(row)).toBe(true);
     });
 }); // prettier-ignore
@@ -59,10 +59,11 @@ test('without a connection the last picture stays, and the card says what the ro
   await expect(page.locator('.panel')).toHaveCount(0);
   await expect(page.locator('.cam img')).toBeVisible();
   await expect(page.locator('.cam')).toContainText(/Video paused\. Last frame \d+ s ago\./);
-  for (const name of ['Take photo', 'Body', 'Arm'])
-    // on a wide window the groups are open
-    for (const b of await page.locator('.rows').getByRole('button', { name, exact: true }).all())
-      await expect(b).toHaveAttribute('aria-disabled', 'true');
+  for (const name of ['Take photo', 'Body', 'Arm and gripper'])
+    await expect(page.locator('.tools').getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   expect(await seen(more(page))).toBe(1);
   await page.locator('#stop').click();
   await expect(page.locator('.msg')).toContainText('Robot may still be moving');
@@ -113,7 +114,7 @@ for (const [state, says] of [
       await expect(page.locator(`[data-stick=${stick}]`)).toBeVisible();
       await expect(page.locator(`[data-stick=${stick}]`)).not.toHaveClass(/off/);
     }
-    await page.locator('.opener', { hasText: 'Body' }).click();
+    await page.getByRole('button', { name: 'Body', exact: true }).click();
     const height = page.getByRole('region', { name: 'Body' }).locator('header');
     const before = await height.textContent();
     await page.getByRole('button', { name: 'Lower the body' }).click();

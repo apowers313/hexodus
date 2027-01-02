@@ -1,6 +1,6 @@
 /* The switch between lying and standing: the knob is slid across, a touch alone does nothing. */
 .psw {
-  --travel: 60px;
+  --knob: 36px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -18,9 +18,10 @@
 }
 .psw .track {
   position: relative;
-  flex: none;
-  width: calc(var(--travel) + 40px);
-  height: 40px;
+  flex: 0 1 auto;
+  width: 100px;
+  min-width: 0;
+  height: calc(var(--knob) + 4px);
   border-radius: 20px;
   background: var(--line);
   box-shadow: inset 0 0 0 1px var(--soft);
@@ -29,12 +30,15 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 36px;
-  height: 36px;
+  display: grid;
+  place-items: center;
+  width: var(--knob);
+  height: var(--knob);
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--panel);
-  transition: transform 0.15s;
+  color: var(--on-accent);
+  transition: left 0.15s;
 }
 /* 44 to take */
 .psw .knob::after {
@@ -42,10 +46,15 @@
   position: absolute;
   inset: -6px;
 }
-@media (max-width: 380px) {
-  .psw {
-    --travel: 52px;
-  }
+/* what the other end means is seen in the free part of the track */
+.psw .track > .toolsign {
+  position: absolute;
+  top: calc(50% - 10px);
+  left: calc(2px + var(--knob) / 2 - 10px);
+}
+.psw .track > .toolsign + .toolsign {
+  left: auto;
+  right: calc(2px + var(--knob) / 2 - 10px);
 }
 .psw.drag .knob {
   transition: none;
