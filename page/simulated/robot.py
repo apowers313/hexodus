@@ -133,8 +133,15 @@ def listen(path: Path, answer: Callable[[socket.socket], None]) -> socket.socket
     return listener
 
 
+class Counted(Simulation):
+    def _commands(self, guard: str, physics: bool) -> dict[str, list[str]]:
+        found = super()._commands(guard, physics)
+        python, _, _, *more = found["web"]
+        return found | {"web": [python, str(PAGE / "simulated/counted.py"), *more]}
+
+
 def test(*what: str, physics: bool) -> int:
-    with Simulation(physics=physics) as robot:
+    with Counted(physics=physics) as robot:
         place = Place(robot.folder / "host")
         place.run = robot.run
         for folder in (place.host_run, place.host_var, place.host_etc):
