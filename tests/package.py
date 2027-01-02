@@ -17,6 +17,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "client/tests"))
 from patience import HANG
 
+# A run that a shell started in the background ignores Ctrl-C, and so would the simulator: it would never end.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+
 ROOT = Path(__file__).parents[1]
 CLOCK = ROOT / "build/dev/tests/simulated_time/simulated-time"  # tests/simulated_time/README.md
 PYTHONS = ("3.12", "3.13", "3.14")
