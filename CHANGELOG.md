@@ -102,6 +102,8 @@ The first release, 0.1.0.
   - The library for your programs, `hexodus`, holds the messages and the table of codes that the robot's own programs use, so it needs Pydantic, version 2.11 or newer, besides httpx, websockets, numpy and Pillow. `pip` fetches it.
 - Camera, lidar, features computed on the graphics processor, recordings of every movement.
 - The nearest thing that the lidar sees, on the page and as `Scan.nearest`, is no longer a leg of the robot itself.
+- Nor is it the floor, which the lidar meets when the body is tilted. `Scan.floor` marks those rays. On the map the mark stays on one thing until another is clearly nearer; before, it jumped between things about once a second among chairs.
+- **Home** says which way the body is tilted, as in "Tilt back 9 deg", and when it goes no farther: "The body tilts back 9 deg at most". Before, 9 degrees to the front and to the back read the same.
 - Two reasons for a stop have new words, because the old ones misled: `page_stop`, Stop on a page, was `stop_button`, and `robot_button`, the button on the robot, was `button_k1`. What a robot has stored with the old words is still understood, and so is an older program that sends one. In `robot.toml`, `stop_button` goes on saying where the button is.
 - Page, programs, ROS and assistant say the same sentence for the same code, call who is in control by the same name, and agree which warnings are serious. All of it stands in `hexodus.codes`, and `contracts/errors.json` has it as `severe` and `speakers`.
 - Meters for finding a fault: processor, memory, GPU, temperatures, supply, card, network, sensors, lost answers of each servo (`lost`) and all programs, on the page, as `GET meters`, `Robot.meters`, `get_meters`, and as `computer` in the ROS diagnostics.

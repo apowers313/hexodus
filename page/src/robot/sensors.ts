@@ -253,26 +253,53 @@ function awayFrom([from, to]: [Vec, Vec], p: Vec): number {
   const off = minus(start, [line[0] * part, line[1] * part, line[2] * part]);
   return Math.sqrt(dot(off, off));
 }
+/** Closer than this to the floor, a point is the floor. */
+// Measured on the ROSpider with its body tilted by 6 to 8 degrees: the highest of 150 points on the floor seemed to lie
+// 18 mm over it, as the median of 75 scans. The price, with the front down by 8.6 degrees: the lidar meets the floor at
+// 0.97 m, and a wall is told once it is 0.77 m away, where the beam meets it 30 mm over the floor.
+const FLOOR = 0.03; // meters
 /**
- * The nearest thing that is not the robot, whose parts stand where the angles of its joints put them.
- * `frame`: the link that the lidar is. The same rule as in hexodus/own_body.py; tests/own_body.json holds for both.
+ * How high a point is over the floor on which these feet stand: the plane through three of them with no foot under it and
+ * the middle of the robot over it. The feet know it better than the tilt sensor, which may sit askew by 2 degrees (seen on
+ * one) and says nothing of a floor that slopes. Undefined for feet that carry nothing.
  */
-export function nearest(
+function overFeet(feet: readonly Vec[]): ((p: Vec) => number) | undefined {
+  for (const [i, a] of feet.entries())
+    for (const [j, b] of feet.entries())
+      for (const c of j > i ? feet.slice(j + 1) : []) {
+        const [d, e] = [minus(b, a), minus(c, a)];
+        const n: Vec = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
+        const long = Math.sign(n[2]) * Math.sqrt(dot(n, n));
+        const over = (p: Vec) => dot(minus(p, a), n) / long;
+        const sides = [[a, b], [b, c], [c, a]].map(([p = a, q = a]) => (p[0] * q[1] - p[1] * q[0]) * Math.sign(n[2])); // prettier-ignore
+        if (sides.every((side) => side >= 0) && feet.every((p) => over(p) > -0.001)) return over;
+      }
+  return undefined;
+}
+/**
+ * The points that are a thing: neither the robot, whose parts stand where the angles of its joints put them, nor the floor,
+ * which a lidar that leans with the body meets.
+ * `frame`: the link that the lidar is. `feet`: of a robot that stands, where they are as measured and as ordered. While the
+ * body moves the truth lies between. The same rule as in hexodus/own_body.py; tests/own_body.json holds for both.
+ */
+export function things(
   scan: Scan,
   outline: RobotInfo['outline'],
   frame: string,
   shape: Shape | undefined,
   angles: Record<string, number>,
-): [number, number] | undefined {
+  feet: readonly (readonly Vec[])[] = [],
+): [number, number][] {
   const places = shape ? place(shape, angles) : new Map<string, Place>();
   const seat = places.get(frame);
   const parts = (shape?.joints ?? []).flatMap(({ parent, child }): [Vec, Vec][] => {
     const [from, to] = [places.get(parent), places.get(child)];
     return from && to && child !== frame ? [[from.at, to.at]] : [];
   });
-  const own = ([a, d]: [number, number]) => {
-    if (d < SELF) return true;
-    if (!seat) return false;
+  const floors = feet.flatMap((f) => overFeet(f) ?? []);
+  return scan.points.filter(([a, d]) => {
+    if (d < SELF) return false;
+    if (!seat) return true;
     const p = outward(seat, [d * Math.cos(a), d * Math.sin(a), 0]);
     const [x, y] = p;
     const edges = outline.filter(([x1, y1], i) => {
@@ -280,12 +307,44 @@ export function nearest(
       return y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1;
     });
     const onBody = edges.length % 2 === 1; // seen from above
-    return onBody || parts.some((part) => awayFrom(part, p) < SELF);
-  };
-  return scan.points
-    .filter((p) => !own(p))
-    .reduce<[number, number] | undefined>((best, p) => (!best || p[1] < best[1] ? p : best), undefined);
+    if (onBody || parts.some((part) => awayFrom(part, p) < SELF)) return false;
+    const heights = floors.map((over) => over(p));
+    return !heights.length || Math.min(...heights) > FLOOR || Math.max(...heights) < -FLOOR;
+  });
 }
+export const nearest = (points: readonly [number, number][]) =>
+  points.reduce<[number, number] | undefined>((best, p) => (!best || p[1] < best[1] ? p : best), undefined);
+
+/** The thing that is marked. */
+export interface Mark {
+  angle: number;
+  far: number;
+  /** seconds of the robot: the scan that showed it last */
+  seen: number;
+}
+/** Another thing takes the mark when it is nearer by this part. So what is told is never more than this too far. */
+// On scans of a ROSpider that walked among chairs the mark changed 0.9 times a second with no memory at all. With one it
+// was 0.4 times with 5 %, 0.3 with 10 % and 0.2 with 15 %.
+const CLEARLY = 0.1;
+/** So far apart two scans may see the same place of a thing: beside the noise, the nearest place of a wall wanders. */
+const SPOT = 0.1; // meters
+/** A thing that is missing keeps the mark for so long, unless another is nearer. */
+// A chair leg 1.6 m away is thinner than the gap between two beams and is missing in several scans on end. With 0.3 s the
+// mark changed 0.45 times a second there, with 0.5 s 0.3 times, and with 1 s no less.
+const MISSING = 0.5; // seconds
+/** The mark stays on one thing until another is clearly nearer. `top`: how fast the robot walks and turns at most. */
+export function follow(was: Mark | undefined, points: readonly [number, number][], taken: number, top: RobotInfo['max_speed']): Mark | undefined {
+  const marked = (p: [number, number] | undefined) => p && { angle: p[0], far: p[1], seen: taken };
+  const first = marked(nearest(points));
+  if (!was || taken < was.seen) return first;
+  const since = taken - was.seen;
+  const [x, y, turn] = top ?? [0, 0, 0];
+  const room = SPOT + (Math.hypot(x, y) + turn * was.far) * since;
+  const same = points.filter(([a, d]) => Math.hypot(d * Math.cos(a) - was.far * Math.cos(was.angle), d * Math.sin(a) - was.far * Math.sin(was.angle)) < room);
+  const now = marked(nearest(same)) ?? (since <= MISSING ? was : undefined);
+  return now && !(first && first.far < now.far * (1 - CLEARLY)) ? now : first;
+} // prettier-ignore
+
 const AROUND = ['ahead', 'ahead left', 'left', 'behind left', 'behind', 'behind right', 'right', 'ahead right'];
 export const direction = (angle: number) => AROUND[((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8] ?? '';
 

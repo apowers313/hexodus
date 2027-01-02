@@ -98,14 +98,17 @@ class Scan:
     ranges: NDArray[np.float32]  # nan: no value
     strength: NDArray[np.float32]
     own: NDArray[np.bool_]  # true: the ray met the robot itself, a leg for example
+    floor: NDArray[np.bool_]  # true: the ray met the floor, because the body leans
 
     def nearest(self, start: float, end: float) -> float | None:
-        """The smallest distance from angle `start` counterclockwise to `end`, of what is not the robot itself.
+        """The smallest distance from angle `start` counterclockwise to `end`, neither of the robot nor of the floor.
+
+        A ray that met the floor says nothing about what is behind.
 
         None: not known."""
         width = end - start if end >= start else (end - start) % math.tau
         there = (self.angles.astype(np.float64) - start) % math.tau <= width
-        seen = self.ranges[there & ~self.own & ~np.isnan(self.ranges)]
+        seen = self.ranges[there & ~self.own & ~self.floor & ~np.isnan(self.ranges)]
         return float(seen.min()) if seen.size else None
 
 
@@ -240,9 +243,16 @@ def _meters(millimeters: NDArray[Any]) -> NDArray[np.float32]:
     return depth
 
 
+class Joints(NamedTuple):
+    """Their angles now. A joint of which only one is known has it in both."""
+
+    measured: Mapping[str, float]
+    ordered: Mapping[str, float]
+    standing: bool
+
+
 class Lidar:
-    def __init__(self, sensor: Sensor, body: OwnBody, joints: Callable[[], Mapping[str, float]]) -> None:
-        """joints: their angles now."""
+    def __init__(self, sensor: Sensor, body: OwnBody, joints: Callable[[], Joints]) -> None:
         self._sensor, self._body, self._joints = sensor, body, joints
 
     def scan(self, timeout: float = 2) -> Scan:
@@ -262,6 +272,8 @@ class Lidar:
             ranges = values[:count]
             angles = np.arange(count, dtype=np.float64) * float(part["step"]) + float(part["first_angle"])
             angles = angles.astype(np.float32)
+            joints = self._joints()
+            stands = (joints.measured, joints.ordered) if joints.standing else ()
             yield Scan(
                 number=line["number"],
                 taken=line["taken"],
@@ -269,5 +281,6 @@ class Lidar:
                 angles=angles,
                 ranges=ranges,
                 strength=values[count:],
-                own=self._body.among(angles, ranges, line["frame"], self._joints()),
+                own=self._body.among(angles, ranges, line["frame"], joints.measured),
+                floor=self._body.on_floor(angles, ranges, line["frame"], *stands),
             )

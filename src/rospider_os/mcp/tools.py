@@ -166,6 +166,8 @@ class Assistant:
             lines.append(f"{name}: {'not known' if near is None else f'{near:.2f} m'}")
         if scan.own.any():
             lines.append("The robot's own legs or arm are in the way in places. What is behind them is not seen.")
+        if scan.floor.any():
+            lines.append("The body leans, so in places the lidar meets the floor. What is behind that is not seen.")
         return "\n".join(lines)
 
     def request_control(self, reason: str) -> str:

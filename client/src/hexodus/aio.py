@@ -170,14 +170,21 @@ class Robot:
 
     @functools.cached_property
     def _body(self) -> OwnBody:
-        return OwnBody(self._about["outline"], self.description.urdf)
+        legs = [leg["joints"] for leg in self._about["legs"]]
+        return OwnBody(self._about["outline"], self.description.urdf, legs)
 
-    def _angles(self) -> dict[str, float]:
-        """Measured, or else as commanded. A joint of which neither is known is left out."""
+    def _angles(self) -> sensors.Joints:
+        """A joint of which neither is known is left out."""
         state = self._link.state
-        both = zip(self.description.joints, state["measured"], state["commanded"], strict=True)
-        found = {name: commanded if measured is None else measured for name, measured, commanded in both}
-        return {name: angle for name, angle in found.items() if angle is not None}
+
+        def known(first: str, second: str) -> dict[str, float]:
+            both = zip(self.description.joints, state[first], state[second], strict=True)
+            found = {name: other if angle is None else angle for name, angle, other in both}
+            return {name: angle for name, angle in found.items() if angle is not None}
+
+        return sensors.Joints(
+            known("measured", "commanded"), known("commanded", "measured"), state["posture"] == "standing"
+        )
 
     # ------------------------------------------------------------ pictures and videos kept on the robot
 
