@@ -20,6 +20,7 @@ import pytest
 from patience import HANG, until
 from rospider_os import robotfile, settings
 from rospider_os.settings import CalibrationFile, OwnerFile
+from rospider_os.sim.board import NO_ANSWER
 from rospider_os.sim.hardware import Hardware
 from rospider_os.tomlfile import TomlFile
 
@@ -193,7 +194,7 @@ def test_listening_and_questions_move_nothing(person: Person, hardware: Hardware
     assert found["reading_ms"]["n"] == 2400
     # 2.05 and 6 ms on a robot. A computer that is late adds to both, as the file of all packets shows.
     assert found["reading_ms"]["middle"] == pytest.approx(answered_in(person), rel=0.2) and answered_in(person) > 1.9
-    assert found["silent_servo_ms"]["middle"] > 5
+    assert found["silent_servo_ms"]["middle"] == pytest.approx(1000 * NO_ANSWER, rel=0.2)
     assert found["answers_in_order"] == 1
     packets = [line for line in person.lines() if "in" in line or "out" in line]
     assert packets == sorted(packets, key=lambda line: line["t"])

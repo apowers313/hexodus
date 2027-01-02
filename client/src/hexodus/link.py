@@ -337,7 +337,7 @@ class Link:
                 self._send({"t": "keep", "lease": lease.name})
             return
         if command := self.driver.step(_typed(self.state), next(self._numbers)):
-            if isinstance(command, Wish):
+            if isinstance(command, Wish) and command.id is not None:
                 self._asked[command.id] = self.now()
             self._start(self._pass_on(command.to_line()))
         oldest = self.driver.unanswered

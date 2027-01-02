@@ -137,6 +137,19 @@ def test_an_upper_leg_one_tooth_off_and_a_large_stored_correction() -> None:
         assert "-44" in " ".join(check.found["lr_lower"].said)
 
 
+@pytest.mark.parametrize("joint", ["rr_upper", "lr_upper", "rf_upper"])
+def test_an_upper_leg_that_meets_its_end_too_early_does_not_stop_the_robot(joint: str) -> None:
+    """One tooth off it ends 14 degrees before its limit. Met fast or left at once, that looked like a held leg."""
+    robot = simulated()
+    robot.hardware.fault("horn-off", joint)
+    with robot:
+        check = run(robot, only={joint})
+        assert check.ended == ""
+        assert wrong(check) == {joint}
+        end = check.found[joint].stops[1]
+        assert end is not None and end.why == "held"
+
+
 def test_a_leg_one_tooth_too_low_is_named_when_it_alone_carries_the_robot() -> None:
     robot = simulated()
     robot.hardware.body.servos.mount(robot.hardware.check("horn-off", "lm_upper"), -TOOTH)

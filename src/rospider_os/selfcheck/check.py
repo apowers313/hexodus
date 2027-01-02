@@ -68,7 +68,8 @@ SLOW_WAY = 20 * DEGREE  # before the drawn end: one tooth of the horn, the drawi
 SLOW = 10 * DEGREE  # rad/s on this last part, and no faster past the limits
 MET = 3 * DEGREE  # behind, in two readings running: this is the end. Free joints were 1.7 behind at most (measured)
 TOUCHES = 3
-OFF = 2 * DEGREE  # back from the end at once
+# Back from the end at once, and far: the guard takes a leg for held that moves less than 2.5 while its order swings.
+OFF = 5 * DEGREE
 AGREE = 1 * DEGREE  # the touches of one end
 
 # Radians. With the folded arm and the other legs standing, a leg stays 11 mm off everything and its foot 24 mm off the
@@ -163,7 +164,8 @@ class Check:
         self._touches: list[Touch] = []
         self._lifted: dict[str, float] = {}  # where the leg began that turns its joints now
         self._home: Array | None = None  # where the feet stand
-        self._touching = ""  # a joint that goes slowly to its end
+        self._touching = ""  # a joint that goes slowly to its end, and the guard knows where that is
+        self._slowly = ""  # one that goes as slowly and has no drawn end
         self._met: tuple[float, int] = (-math.inf, 0)  # its last reading, and how many running were behind
         self._own_body = False  # the guard said that the arm would be in the way
         self._closing = False  # on the way to lying down nothing asks for an end any more
@@ -536,8 +538,10 @@ class Check:
             if end is not None and scale is not None:
                 await self._turn({name: end - way * SLOW_WAY})
                 stop = await self._find_end(name, goal, way)
-            else:
-                if await self._turn({name: goal}):
+            else:  # no end is drawn. On the wrong tooth it meets one all the same, and slowly, or the guard stops it
+                await self._turn({name: goal - way * min(SLOW_WAY, abs(goal - middle))})
+                self._slowly, self._met = name, (-math.inf, 0)
+                if await self._turn({name: goal}, SLOW):
                     await self._wait(STILL)
                     self._rested(name)
                 stop = Ended(self._measured(name), "free")
@@ -545,10 +549,12 @@ class Check:
         except _Held as held:
             if held.joint != name:
                 raise
-            self._moving, self._leg[name] = (), held.at  # nothing presses while it waits for somebody to watch
+            self._moving, self._leg[name] = (), held.at - way * OFF  # nothing presses while it waits
             await self._arrives([name])
             await self._wait(STILL)
             self._was_held(held, side, max(abs(held.at - middle), abs(middle - self._lifted[name])))
+        finally:
+            self._slowly = ""
         await self._go({name: middle})
         self._passed(name)
 
@@ -769,9 +775,10 @@ class Check:
                 self._note(name, _WHY["joint_silent"])
                 raise Problem(f"A servo does not answer: {self._joint[name].title}.")
             behind = abs(at - float(self._target_then([i], LAG + now.now - taken)[0]))
-            if name == self._touching and taken != self._met[0]:
+            slow = name in (self._touching, self._slowly)
+            if slow and taken != self._met[0]:
                 self._met = taken, self._met[1] + 1 if behind > MET else 0
-            if behind > HELD or (name == self._touching and self._met[1] >= 2):
+            if behind > HELD or (slow and self._met[1] >= 2):
                 raise _Held(name, at)
 
     def _target_then(self, joints: Sequence[int], ago: float) -> Array:
