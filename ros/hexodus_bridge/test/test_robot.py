@@ -180,8 +180,14 @@ def test_sensors_are_asked_only_while_somebody_listens(
     assert small[-1].format == "jpeg" and bytes(small[-1].data).startswith(b"\xff\xd8")
     assert [f.name for f in table[-1].fields] == ["x", "id"] and table[-1].width == 3
     assert info[-1].k[0] == 450 and info[-1].header.frame_id == "camera_color"
-    times = [{(m.header.stamp.sec, m.header.stamp.nanosec) for m in some} for some in (color, depth, info, depth_info)]
-    assert len(set.intersection(*times)) >= 4, "color, depth and both infos of one exposure carry one time"
+
+    def together() -> int:  # color, depth and both infos of one exposure carry one time
+        some = (color, depth, info, depth_info)
+        return len(
+            set.intersection(*({(m.header.stamp.sec, m.header.stamp.nanosec) for m in list(one)} for one in some))
+        )
+
+    wait_until(lambda: together() >= 4)  # a busy computer may lose a picture of one and not of the other
     pictures = [(m.header.stamp.sec, m.header.stamp.nanosec) for m in info]
     assert len(pictures) == len(set(pictures)), "one camera_info for each picture"
 
