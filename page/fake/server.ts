@@ -72,6 +72,8 @@ export class FakeServer {
   fails: Record<string, ErrorDetail> = {};
   /** nothing answers: no page, no message, open connections fall silent */
   dark = false;
+  /** it takes the order to shut down, and does not do it */
+  staysOn = false;
   /** no room for another window: what the robot says then */
   full = '';
   /** the web program answers, the safety program does not */
@@ -713,7 +715,8 @@ export class FakeServer {
       case 'POST update/restart':
         return act(() => this.clock.after(300, () => this.restart()));
       case 'POST update/power-off':
-        return act(() => this.clock.after(500, () => (this.dark = true)));
+        act(() => this.clock.after(500, () => (this.dark = !this.staysOn)));
+        return { within: 90 };
       default:
         throw new Wrong('bad_message');
     }

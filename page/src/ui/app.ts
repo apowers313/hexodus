@@ -6,6 +6,7 @@ import { feed, type Reading } from '../robot/sensors.ts';
 import type { SensorIn } from '../contract/sensors.in.ts';
 import type { Session } from '../robot/session.ts';
 import type { Controls } from './controls.ts';
+import type { Off } from './shut-down.tsx';
 import { bodyUnknown, refusal, busyMoving, type Fault, isDown } from '../robot/words.ts';
 
 /** Choices of the moment. They are not kept. */
@@ -38,6 +39,8 @@ export interface App extends Session {
     act: () => void,
   ) => void;
   signOut: () => void;
+  /** The robot's computer shuts down: the page leaves it. */
+  off: (off: Off) => void;
 }
 export const AppContext = createContext<App | null>(null);
 export function useApp(): App {

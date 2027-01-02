@@ -434,6 +434,14 @@ i {
 .nav button:hover {
   background: var(--wash);
 }
+/* it leads to no screen: apart from the others, so that no finger meets it by a slip */
+.nav .last {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.nav .last[aria-disabled] {
+  color: var(--soft);
+}
 
 main {
   grid-area: main;

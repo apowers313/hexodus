@@ -93,7 +93,7 @@ export const api = {
   install: (version: string) => update('install', { version }),
   goBack: () => update('go-back'),
   restart: () => update('restart'),
-  powerOff: () => update('power-off'),
+  powerOff: async () => (await (await post('update/power-off', undefined, 65)).json()) as Http.ShutDown,
   /** Goes on after the page is gone. */
   stop: async (): Promise<{ guardSilent: boolean }> => {
     try {
