@@ -171,6 +171,11 @@ body:has(.home) {
 [data-layout='wide'] .group[aria-label='Body'] {
   grid-area: body;
 }
+/* the words of a tilt take a second line, not the room of the rows beside them */
+[data-layout='wide'] .group[aria-label='Body'] header {
+  width: 0;
+  min-width: 100%;
+}
 [data-layout='wide'] .rows {
   grid-area: rows;
   justify-self: center;

@@ -5,7 +5,7 @@ import { landing, looksAside } from '../robot/hand.ts';
 import { floorInView, lookDown, measured, poseNow, poseTitle } from '../robot/moves.ts';
 import type { RobotInfo } from '../contract/http.ts';
 import { speedNow } from '../robot/way.ts';
-import { bodyUnknown, deg } from '../robot/words.ts';
+import { bodyUnknown, leaning } from '../robot/words.ts';
 import { type Action, ready, slow, useApp } from './app.ts';
 import { Button, Seg } from './buttons.tsx';
 import { ACTS, digitOf, GOES, goPose, isWalk, pointerOf, SHARE, type Speed } from './controls.ts';
@@ -168,7 +168,7 @@ export function BodyGroup({ hidden, close, corner }: Card) {
       facts={
         <>
           <Fact name="Height" value={at ? Math.round(at.height * 1000) : '-'} unit="mm" />
-          <Fact name="Tilt" value={at ? Math.abs(deg(Math.hypot(at.roll, at.pitch))) : '-'} unit="deg" />
+          <Fact name="Tilt" value={at ? leaning(at) : '-'} unit="deg" />
         </>
       }
     >
