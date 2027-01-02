@@ -91,7 +91,8 @@ export class World {
   }
   /** Until everything that was sent has arrived, and is drawn. */
   async settle() {
-    while (!(await this.isSettled()));
+    // In between this process takes in what else has happened: that a page is gone, or that the tests are to end.
+    while (!(await this.isSettled())) await new Promise((done) => setImmediate(done));
   }
   private async isSettled() {
     const pages = this.contexts.flatMap((c) => c.pages());
