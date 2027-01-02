@@ -119,11 +119,11 @@ test('Stop wins over clearing the stop before it', async ({ page }) => {
     document.querySelector<HTMLElement>('#stop')?.click();
   });
   await clearable(page); // a second after the newer stop, long after the answer to the older press
-  expect(await notes(page)).not.toContain('Stop cleared');
+  expect(await notes(page)).toEqual([]);
   await expect(state(page)).toHaveText('Stopped');
   await page.locator('.msg').getByRole('button', { name: 'Clear stop' }).click();
   await expect(state(page)).toHaveText('Standing');
-  await expect.poll(() => notes(page)).toContain('Stop cleared');
+  await expect.poll(() => notes(page)).toEqual(['Stop cleared']);
   await lie(page);
 });
 
