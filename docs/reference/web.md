@@ -46,6 +46,7 @@ A program sends its key as `Authorization: Bearer KEY`. "Page" is a browser that
 | `POST /api/v1/chimes/play` | Lets the robot play a chime once. Refused while it plays one of its own; one of its own cuts it off. | page |
 | `GET /api/v1/check` | The system check, done now. It can take some seconds, because the sensors are asked. | page |
 | `GET /api/v1/logs` | Everything somebody needs who is asked for help, as one text file without secrets. | page |
+| `GET /api/v1/logs/lines` | Some lines of the same log, newest first: what each of the robot's programs wrote, and the system check at the start. Older ones with `before`. | page |
 | `POST /api/v1/calibration` | Stores what the tilt sensor reads on level ground. It counts from the next start of the programs. | page |
 | `GET /api/v1/wifi` | The Wi-Fi networks that the robot sees now. It takes some seconds. | page |
 | `POST /api/v1/wifi` | Joins a Wi-Fi, with all motors off. Answered when the robot is in it, or not: up to a minute. | page |

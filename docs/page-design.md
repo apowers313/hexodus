@@ -1013,13 +1013,13 @@ One screen, one list. Purpose: what needs a person now, and what happened.
 
 ```
 --------------------------------------------------------------------------------------------
- Logs  (Active faults 1)  Faults  Stops  Movements  All      [Download logs (7 days)]
+ Logs  (Active faults 1)  Faults  Stops  Movements  All   Part [All v] [Download logs (7 days)]
 --------------------------------------------------------------------------------------------
  Time      Kind         From    Event                       State | Left front knee overheated
  18:21:40  ! Warning    Robot   Left front knee overheated  Active| What the robot did
  18:08:51  > Movement   Laptop  Walked forward 1.2 m              |  The robot lay down to ...
  17:47:20  o Stop       Robot   Stopped: a joint was blocked      | Level            Warning
- Older entries: stops only                                        | Active since     18:21:40
+ 17:47:02  i Lidar      Robot   lidar: no whole turn for 2 s      | Active since     18:21:40
                                                                   | ...     View servo >
 --------------------------------------------------------------------------------------------
 ```
@@ -1031,7 +1031,13 @@ One screen, one list. Purpose: what needs a person now, and what happened.
 - One cause gives one entry: a pulled servo cable is one fault, not 24. Two presses on Stop are one line until the stop is cleared.
 - A fault stays active while its cause lasts, then says until when. There is nothing to acknowledge. A Caution ends 5 C or 0.2 V past the
   value that raised it, so that it does not flicker.
-- The list counts from when the website was opened, apart from stops, and its last row says so. The logs that can be downloaded hold 7 days.
+- Faults and movements count from when the website was opened, and the last row says so. Stops and what the robot's programs wrote are older,
+  and the logs that can be downloaded hold all of the last 7 days.
+- **What the robot's programs wrote** stands among the rest under All, and alone under its part: Camera, Lidar, Walking, Safety program, Website,
+  Recorder, Wi-Fi, System. The list Part chooses one. System has the lines of the system check, with OK, Failed or Not checked, and what
+  belongs to no other part. A line is shown as the program wrote it. 200 come at once, **Show older** brings more. The page asks again every
+  30 s, only while All or a part is open and in sight, and no more once older lines were asked for: nothing moves under a reader.
+- None of this needs the control board. An older host system cannot give the lines; then the screen says so and the download goes on.
 - A movement cannot be repeated from here. An old "Stopped" is not shown while a new Stop is on its way.
 
 ### 9.12 Settings
@@ -1444,7 +1450,7 @@ events are shown in the computer's own time.
 | Servo warm | "Left front knee is warm (71 C). Let it cool before walking." |
 | Servo hot, a leg | "Left front knee overheated". "The robot lay down to protect it. You can stand up again in about 6 minutes." With a progress bar, "71 C, ready at 65 C". If a stop is also in force: "The robot is also stopped." [Clear stop] |
 | Servo hot or battery empty, not lying yet | "The robot lies down to protect it." After a Stop on the way: "Let the robot lie down." |
-| Control board offline | "Control board not responding". "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch: if it stands, it will drop. Then check the USB cable and turn it on again." |
+| Control board offline | "Control board not responding". "The robot can't be moved or stopped from here. That is normal while its power switch is off: the servos have no power then. Lidar, camera and logs work without the control board. Otherwise turn off its power switch before you touch the robot: if it stands, it will drop. Then check the USB cable and turn it on again." The board says nothing in both cases, so the page cannot say which it is; it names only sensors that give data. In the log it is "Control board stopped responding", not "Stopped". |
 | Lidar or camera silent | "Lidar: no data. Check its cable." On every screen, until it sends again. Of a camera the page knows it only after a screen has shown it. |
 | Servo hot, the end of the arm | "Wrist motor overheated (66 C). The arm is resting." |
 | The same fault a third time in an hour | in its details: "Third time in an hour. Turn off the robot and check the leg." |

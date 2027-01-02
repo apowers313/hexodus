@@ -4,9 +4,10 @@ GET state is answered by guard.State; GET update by update.UpdateStatus; every P
 Requests that have no answer in the table of section 12.3 are answered with 204 and no body.
 """
 
+from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import AfterValidator, Field
 
 from hexodus.wire.messages.common import (
     Code,
@@ -22,6 +23,7 @@ from hexodus.wire.messages.common import (
     Version,
 )
 from rospider_os.messages.network import Failure, KnownWifi, Password, WifiName, WifiNetwork
+from rospider_os.messages.update import LogPart
 
 Range = tuple[float, float]
 MEDIA_NAME = r"^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\.webm)$"
@@ -474,6 +476,36 @@ class CheckReport(Message):
     now: Seconds
     time: Maybe[str] = None
     items: list[CheckItem]
+
+
+def _is_time(text: str) -> str:
+    datetime.fromisoformat(text)  # raises ValueError for the 31st of February
+    return text
+
+
+LogTime = Annotated[str, Field(pattern=r"^[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}\.[0-9]{6}Z$")]
+
+
+class AskLogLines(Request):
+    """What may stand behind the address of GET logs/lines."""
+
+    lines: Annotated[int, Field(strict=False, ge=1, le=500)] = 200
+    before: Maybe[Annotated[LogTime, AfterValidator(_is_time)]] = None  # as an answer gave it
+    part: Maybe[LogPart] = None
+
+
+class LogLine(Message):
+    time: LogTime
+    part: LogPart
+    text: str  # of a longer one the first 1000 letters
+    result: Maybe[Literal["ok", "wrong", "not_checked"]] = None  # of a line of the system check
+
+
+class LogLines(Message):
+    """GET logs/lines, newest first."""
+
+    lines: list[LogLine]
+    before: Maybe[LogTime] = None  # asks for older ones; left out: there are none. It may come with no line at all
 
 
 class SetBatteryWarning(Request):

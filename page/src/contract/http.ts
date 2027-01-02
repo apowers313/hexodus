@@ -23,6 +23,17 @@ export interface ApplicationKeyMade {
 export interface ApplicationKeys {
   keys: ApplicationKey[];
 }
+/**
+ * What may stand behind the address of GET logs/lines.
+ */
+export interface AskLogLines {
+  /**
+   * @default 200
+   */
+  lines?: number;
+  before?: string;
+  part?: 'camera' | 'lidar' | 'walking' | 'safety' | 'website' | 'recorder' | 'wifi' | 'system';
+}
 export interface Battery {
   voltage?: number;
   judged?: number;
@@ -247,6 +258,19 @@ export interface LegInfo {
   title: string;
   joints: string[];
   hip_at: [number, number, number];
+}
+export interface LogLine {
+  time: string;
+  part: 'camera' | 'lidar' | 'walking' | 'safety' | 'website' | 'recorder' | 'wifi' | 'system';
+  text: string;
+  result?: 'ok' | 'wrong' | 'not_checked';
+}
+/**
+ * GET logs/lines, newest first.
+ */
+export interface LogLines {
+  lines: LogLine[];
+  before?: string;
 }
 /**
  * POST login. `name` is what the others see: as delivered the kind of computer.

@@ -89,7 +89,7 @@ test('Home says that the camera records', async ({ page, open }) => {
 test('a filled list of Logs says from when it counts', async ({ page, open }) => {
   await open('/log', 'standing');
   await page.locator('#stop').click();
-  await expect(page.getByText('Older entries: stops only')).toBeVisible();
+  await expect(page.getByText(/^Faults and movements: since [\d:]{8}, when this website was opened$/)).toBeVisible();
   await open('/faults', 'warm');
   await page.getByRole('tab', { name: 'Faults', exact: true }).click();
   await expect(page.getByText(/^Since \d\d:\d\d:\d\d, when this website was opened$/)).toBeVisible();

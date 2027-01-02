@@ -7,6 +7,9 @@
   min-width: 0;
   border: 0;
 }
+.logs .headrow .part select {
+  font-weight: 600;
+}
 .logs .headrow > .b {
   gap: 4px;
 }
@@ -22,7 +25,7 @@
 .entry,
 .lhead {
   display: grid;
-  grid-template-columns: 62px 104px 150px minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--fs) * 4.8) calc(var(--fs) * 8) 150px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 8px;
   width: 100%;
@@ -37,7 +40,7 @@
   color: var(--soft);
 }
 .entry,
-.lgrid .foot {
+.lgrid .last {
   border-top: 1px solid var(--line);
 }
 .entry:hover,
@@ -57,7 +60,7 @@
   overflow-wrap: anywhere;
 }
 .entry .st,
-.lgrid .foot {
+.lgrid .last {
   font-size: var(--fs-s);
 }
 .entry .kind {
@@ -81,7 +84,7 @@
 .entry .caution .sign {
   color: var(--warn);
 }
-.lgrid .foot {
+.lgrid .last {
   padding: 4px 8px;
   color: var(--soft);
 }
@@ -125,7 +128,7 @@
   }
   .entry,
   .lhead {
-    grid-template-columns: 62px 96px minmax(0, 1fr) auto;
+    grid-template-columns: calc(var(--fs) * 4.8) calc(var(--fs) * 7.4) minmax(0, 1fr) auto;
   }
 }
 @media (max-width: 760px) {
@@ -139,6 +142,9 @@
     order: 1;
     flex-basis: 100%;
     gap: 0;
+  }
+  .logs .headrow .part {
+    order: 1;
   }
   .lgrid {
     grid-template-columns: minmax(0, 1fr);

@@ -1043,6 +1043,51 @@ def test_the_log_has_the_services_of_the_board_too(computer: Computer) -> None:
     assert "-u rospider* -u watcher.service " in computer.calls()[-1]
 
 
+ENTRIES = [
+    {"__REALTIME_TIMESTAMP": "1798674752000009", "_SYSTEMD_UNIT": "init.scope", "UNIT": "rospider-camera.service",
+     "MESSAGE": "Started rospider-camera.service"},
+    {"__REALTIME_TIMESTAMP": "1798674752000008", "_SYSTEMD_UNIT": "rospider-lidar.service",
+     "MESSAGE": [27, 91, 51, 49, 109, 114, 101, 100, 255, 10]},
+    {"__REALTIME_TIMESTAMP": "1798674752000007", "_SYSTEMD_UNIT": "rospider-ros@mine.service", "MESSAGE": None},
+    {"__REALTIME_TIMESTAMP": "1798674752000006", "_SYSTEMD_UNIT": "watcher.service", "MESSAGE": "x" * 4000},
+    {"__REALTIME_TIMESTAMP": "1798674752000005", "_SYSTEMD_UNIT": "rospider-network.service", "MESSAGE": "open"},
+]  # fmt: skip
+
+
+def log_lines(computer: Computer, **request: str) -> tuple[list[dict[str, Any]], str]:
+    (computer.place.host_etc / "host.json").write_text('{"board": "test-board", "services": ["watcher.service"]}')
+    (computer.root / "entries").write_text("".join(json.dumps(entry) + "\n" for entry in ENTRIES))
+    (computer.root / "tools/journalctl").write_text(
+        f'#!/bin/sh\necho "$*" >> "$CALLS"\ncat {computer.root / "entries"}\n'
+    )
+    ours, theirs = socket.socketpair()
+    with ours, theirs, ours.makefile("rb") as lines:
+        ours.sendall(json.dumps({"t": "logs", **request}).encode() + b"\n")
+        update.Service(computer.place, theirs).serve()
+        theirs.close()
+        answer = json.loads(lines.readline())
+        text = lines.read()
+    assert answer["bytes"] == len(text)
+    return [json.loads(line) for line in text.splitlines()], computer.calls()[-1]
+
+
+def test_some_lines_of_the_log_each_with_its_part(computer: Computer) -> None:
+    lines, call = log_lines(computer, lines="5")
+    assert [line["part"] for line in lines] == ["camera", "lidar", "system", "system", "wifi"]
+    assert [line["time"] for line in lines] == [1798674752000000 + n for n in (9, 8, 7, 6, 5)]
+    assert lines[1]["text"] == "[31mred\ufffd"  # no sign that a screen would obey
+    assert lines[2]["text"] and len(lines[3]["text"]) == 1000
+    assert " -r " in call and " -n 5 " in call and "--until" not in call
+    assert "-u rospider* -u watcher.service" in call
+
+
+def test_the_log_before_a_time_and_of_one_part(computer: Computer) -> None:
+    _, call = log_lines(computer, lines="200", before="1798674752000000", part="camera")
+    assert call.endswith(" --until @1798674751.999999 -u rospider-camera.service")
+    _, call = log_lines(computer, lines="200", part="system")
+    assert "-u watcher.service" in call and "-u rospider*" not in call and "-u rospider-camera" not in call
+
+
 def test_logs(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:
     (computer.root / "tools/journalctl").write_text("#!/bin/sh\nseq 1 1000\n")
     monkeypatch.setattr(update, "LONGEST_LOG", 100)
