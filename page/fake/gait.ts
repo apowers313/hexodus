@@ -26,6 +26,7 @@ const [STROKE, LONG_STROKE] = [0.045, 0.07];
 const SHARES = [0.15, 0.45] as const;
 const LAG = 0.9;
 const SHARE_RATE = 0.4;
+const MORE_SHARES = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45];
 const LIFTS = [0.025, 0.018, 0.012];
 const STRAY = 0.045;
 const [SPLAY, LEAN] = [0.2, 0.17];
@@ -45,6 +46,12 @@ interface Stance {
   share: number;
   skips: boolean[];
 }
+interface Fit {
+  of: string;
+  speed: Vec;
+  lift: number;
+  least: number;
+}
 const clip = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
 const one = (v: number) => ((v % 1) + 1) % 1;
 
@@ -54,17 +61,19 @@ export class Gait {
   private feet: Vec[] = [];
   /** the angles of the rounds in which it comes to rest */
   private ending: { at: number[]; velocity: Vec }[] = [];
-  private fitted: { of: string; speed: Vec; lift: number } | undefined;
+  private fitted: Fit | undefined;
   private readonly file: GaitFile;
   private readonly dt: number;
   private readonly order: [number, number][];
   private readonly middle: [number, number][];
-  private readonly least: number;
+  private readonly slowest: number;
+  /** the smallest share for the present wish */
+  private least: number;
 
   constructor(file: GaitFile) {
     this.file = file;
     this.dt = 1 / file.rounds_per_second;
-    this.least = Math.max(SHARES[0], AIR / (file.body.step_cycle ?? 1));
+    this.slowest = this.least = Math.max(SHARES[0], AIR / (file.body.step_cycle ?? 1));
     const side = (leg: Leg) => Math.sign(leg.hip_at[1]);
     this.order = file.leg.map((leg) => [
       file.leg.filter((l) => side(l) === side(leg) && l.hip_at[0] < leg.hip_at[0]).length,
@@ -109,7 +118,8 @@ export class Gait {
       return down.at;
     }
     if (!asked.some(Boolean)) return this.angles(this.feet, pose);
-    const { speed, lift } = this.fit(asked, pose);
+    const { speed, lift, least } = this.fit(asked, pose);
+    this.least = least;
     this.lift = lift;
     this.goal = speed;
     this.stance = this.step(this.stance ?? this.begin(speed), speed, lift);
@@ -218,22 +228,32 @@ export class Gait {
     return { feet, velocity, landing, phase: one(was.phase + turned), share, skips };
   } // prettier-ignore
 
-  /** The fastest walk in this direction that the legs can do in this pose, and how high the feet lift. */
-  private fit(wish: Vec, pose: Vec): { of: string; speed: Vec; lift: number } {
+  /** The fastest walk in this direction that the legs can do in this pose, how high the feet lift, and the least share
+   * for that. */
+  private fit(wish: Vec, pose: Vec): Fit {
     const of = [...wish, ...pose].join();
     if (this.fitted?.of === of) return this.fitted;
     const { x = 1, y = 1, turn = 1 } = this.file.body.max_speed ?? {};
     const over = Math.max(1, Math.hypot(wish[0] / x, wish[1] / y, wish[2] / turn));
     const slower = Math.min(1, speedAt(SHARES[1]) / Math.max(this.fastest(wish) / over, 1e-9)) / over;
     const at = (part: number) => wish.map((v) => v * slower * part) as Vec;
-    for (const part of PARTS)
-      for (const lift of LIFTS)
-        if (this.cycleFits(at(part), lift, pose)) return (this.fitted = { of, speed: at(part), lift });
-    return (this.fitted = { of, speed: [0, 0, 0], lift: LIFTS.at(-1) ?? 0 });
+    const least = this.slowest;
+    for (const part of PARTS) {
+      const speed = at(part);
+      const share = shareAt(this.fastest(speed), least);
+      const lift = LIFTS.find((high) => this.cycleFits(speed, share, high, pose));
+      if (lift === undefined) continue;
+      // shorter steps, more often: the knees have time to lift higher
+      for (const high of LIFTS.filter((l) => l > lift))
+        for (const more of MORE_SHARES.filter((m) => m > share + 1e-9))
+          if (this.cycleFits(speed, more, high, pose)) return (this.fitted = { of, speed, lift: high, least: more });
+      return (this.fitted = { of, speed, lift, least });
+    }
+    return (this.fitted = { of, speed: [0, 0, 0], lift: LIFTS.at(-1) ?? 0, least });
   }
   /** Does a whole steady cycle stay inside limits and speeds of the joints? */
-  private cycleFits(speed: Vec, lift: number, pose: Vec): boolean {
-    const [speeds, share, { file }] = [this.speeds(speed), this.share(this.fastest(speed)), this];
+  private cycleFits(speed: Vec, share: number, lift: number, pose: Vec): boolean {
+    const [speeds, { file }] = [this.speeds(speed), this];
     const floor = (AIR * (1 - share)) / share;
     const joints = file.leg.flatMap((leg) => leg.joints.map((name) => file.joint.find((j) => j.name === name)));
     const rows = Array.from({ length: 13 }, (_, n) => {
@@ -254,7 +274,7 @@ export class Gait {
   private speeds = ([ahead, aside, turn]: Vec) =>
     this.middle.map(([x, y]) => [ahead - turn * y, aside + turn * x] as const);
   private fastest = (velocity: Vec) => Math.max(...this.speeds(velocity).map(([x, y]) => Math.hypot(x, y)));
-  private share = (speed: number) => clip((speed * AIR) / (STROKE + speed * AIR), this.least, SHARES[1]);
+  private share = (speed: number) => shareAt(speed, this.least);
 
   /** Angles for feet over a level floor: geometry.py, into_body() and Legs.angles(). */
   private angles(feet: Vec[], [height, roll, pitch]: Vec): number[] {
@@ -275,6 +295,7 @@ export class Gait {
     });
   }
 }
+const shareAt = (speed: number, least: number) => clip((speed * AIR) / (STROKE + speed * AIR), least, SHARES[1]);
 const speedAt = (share: number) => (LONG_STROKE * share) / ((1 - share) * AIR);
 function longest(x: number, y: number, bx: number, by: number): number {
   const square = bx * bx + by * by;

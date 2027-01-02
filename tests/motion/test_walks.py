@@ -21,6 +21,7 @@ KEEP = (math.nan, math.nan, math.nan)
 Parts = list[tuple[int, tuple[float, float, float]]]
 STOP = (16, (0.0, 0.0, 0.0))
 # Not at top speed: there the check of its plans holds the robot up for moments, which the website does not imitate.
+# Nor at 0.03 or 0.04 m/s to the side: there that check lets one foot lift less for a few rounds.
 WALKS: dict[str, tuple[Parts, tuple[float, float, float]]] = {  # rounds and speed of each part, and the pose
     "slowly ahead": ([(100, (0.02, 0.0, 0.0)), STOP], KEEP),
     "ahead, faster, then back": (
@@ -28,7 +29,7 @@ WALKS: dict[str, tuple[Parts, tuple[float, float, float]]] = {  # rounds and spe
         KEEP,
     ),
     "to the left, and on after a rest": (
-        [(60, (0.0, 0.04, 0.0)), (20, (0.0, 0.0, 0.0)), (60, (0.0, 0.06, 0.0)), STOP],
+        [(60, (0.0, 0.05, 0.0)), (20, (0.0, 0.0, 0.0)), (60, (0.0, 0.06, 0.0)), STOP],
         KEEP,
     ),
     "turning": ([(80, (0.0, 0.0, -0.25)), (60, (0.0, 0.0, 0.5)), STOP], KEEP),
