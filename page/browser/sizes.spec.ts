@@ -84,21 +84,18 @@ test.describe('Home with a finger', () => {
       await open('/', 'standing', { controls });
       await keepStanding(page);
       for (const key of ['ArrowUp', 'ArrowRight']) await page.keyboard.down(key);
-      const title = page.locator('.group[aria-label="Body"] header');
+      await page.getByRole('button', { name: 'Body', exact: true }).click();
+      const title = page.getByRole('region', { name: 'Body' }).locator('header');
       await expect(title).toContainText('Tilt forward 9, right 9 deg');
       for (const key of ['ArrowUp', 'ArrowRight']) await page.keyboard.up(key);
       for (const [width, height] of WINDOWS) {
         await page.setViewportSize({ width, height });
-        await laidOut(page, controls === 'keyboard', width, height);
-        const opener = page.locator('.opener', { hasText: 'Body' });
-        if (await opener.isVisible()) await opener.click();
+        await laidOut(page, width, height);
         await pass(150);
         // the note that the way ahead is not in view comes with the tilt, and is not what is looked at here
         const faults = async () =>
           (await page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).filter((fault) => !/vnote|middle of the picture/.test(fault));
         await expect.poll(faults, `${width} x ${height}`).toEqual([]);
-        const shut = page.locator('.shut').filter({ visible: true });
-        if (await shut.count()) await shut.click();
       }
     });
 }); // prettier-ignore
