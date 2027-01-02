@@ -21,6 +21,8 @@ signal.signal(signal.SIGINT, signal.default_int_handler)
 
 def _idle(is_so: bool) -> None:
     """While no test is under way it is no wonder that the time stands still: the conductor does not tell it then."""
+    if os.environ["SIMULATED_TIME"] == "no":  # these tests keep the real clock
+        return
     with Path(os.environ["SIMULATED_TIME"]).open("r+b") as shared:
         shared.write(bytes([is_so]))  # the first thing in tests/simulated_time/shared.hpp
 
