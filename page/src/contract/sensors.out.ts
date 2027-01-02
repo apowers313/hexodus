@@ -7,7 +7,15 @@ export interface SensorItem {
   now: number;
   taken: number;
   frame: string;
+  library?: LibraryFacts;
   parts: Part[];
+}
+/**
+ * What the library of the camera's maker says of the pictures, as it says it. The units are not known.
+ */
+export interface LibraryFacts {
+  rgb_exposure: number;
+  capture_timestamp: number;
 }
 /**
  * What the bytes of one part are. Parts follow the line in the order of the list, without gaps.

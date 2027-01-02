@@ -34,6 +34,7 @@ dev = [
   "pyright[nodejs]",
   "pytest",
   "pytest-asyncio",
+  "pytest-xdist",
   "ruff",
 ]
 

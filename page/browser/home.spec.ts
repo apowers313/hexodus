@@ -6,6 +6,7 @@ import { expect, keepStanding, middle, panelOf, test, pass } from './setup.ts';
 const map = (page: Page) => page.getByRole('region', { name: 'Lidar map' });
 const model = (page: Page) => page.getByRole('region', { name: 'Robot model' });
 const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click();
+const focus = (page: Page, name: string) => page.getByRole('slider', { name }).focus();
 const width = async (of: ReturnType<typeof map>) => (await of.boundingBox())?.width ?? 0;
 const bothOpen = { 'panel map': '{"open":true}', 'panel robot': '{"open":true}' };
 
@@ -60,32 +61,30 @@ test.describe('on a phone', () => {
     await expect(model(page)).toBeVisible();
     await expect(map(page)).toHaveCount(0);
     // moved to the other corner, where the waiting one belongs, it changes places with it and stays in sight
-    await press(page, 'Move robot model to the left');
+    await focus(page, 'Position of the robot model');
+    await page.keyboard.press('ArrowLeft');
     await expect(model(page)).toHaveAttribute('data-corner', 'l');
     await expect(map(page)).toHaveCount(0);
-    for (let i = 0; i < 3; i++) {
-      const before = await width(model(page));
-      await press(page, 'Resize robot model');
-      await expect.poll(async () => Math.abs((await width(model(page))) - before)).toBeGreaterThan(8); // every press
-    }
   });
 
-  test('the three signs of a panel are there at every width, each a finger wide', async ({ page, open }) => {
+  test('the cross and the corner of a panel take a finger at every width, and the stripes stay small', async ({ page, open }) => {
     const tiny = '{"open":true,"w":60,"h":60}';
     await open('/', 'standing', { controls: 'joysticks' });
-    for (const [stored, size] of [[bothOpen, 180], [{ 'panel map': tiny, 'panel robot': tiny }, 148]] as const) {
+    for (const [stored, size] of [[bothOpen, 180], [{ 'panel map': tiny, 'panel robot': tiny }, 120]] as const) {
       await page.evaluate((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, stored);
       await page.reload();
       for (const [panel, what] of [[map(page), 'map'], [model(page), 'robot model']] as const) {
         await expect.poll(() => width(panel)).toBeCloseTo(size, 0);
         const box = await panel.boundingBox();
-        for (const name of [`Resize ${what}`, RegExp(`^Move ${what}`), `Close ${what}`]) {
-          const sign = await panel.getByRole('button', { name }).boundingBox();
-          if (!box || !sign) throw new Error(`no ${name}`);
-          expect(Math.min(sign.width, sign.height)).toBeGreaterThanOrEqual(44);
-          expect(sign.x).toBeGreaterThanOrEqual(box.x);
-          expect(sign.x + sign.width).toBeLessThanOrEqual(box.x + box.width);
-        }
+        const sign = await panel.getByRole('button', { name: `Close ${what}` }).boundingBox();
+        const grip = await panel.locator('.grip').boundingBox();
+        if (!box || !sign || !grip) throw new Error('not there');
+        expect(Math.min(sign.width, sign.height)).toBeGreaterThanOrEqual(44);
+        expect(sign.x + sign.width).toBeLessThanOrEqual(box.x + box.width);
+        expect(Math.max(grip.width, grip.height)).toBeLessThanOrEqual(14);
+        // 42 pixels from either edge the corner still takes the finger
+        const x = (await panel.getAttribute('data-corner')) === 'l' ? box.x + box.width - 42 : box.x + 42;
+        expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [x, box.y + box.height - 42] as const)).toBe('grip');
       }
     }
   }); // prettier-ignore
@@ -95,8 +94,13 @@ test('a panel is closed, brought back and resized, and the device keeps it', asy
   await open('/', 'lying');
   await expect(map(page).locator('p, footer, dl')).toHaveCount(0); // no text but its title, and what is drawn
   const before = await width(map(page));
-  await press(page, 'Resize map');
-  await expect.poll(() => width(map(page))).toBeGreaterThan(before);
+  const corner = await map(page).locator('.grip').boundingBox();
+  if (!corner) throw new Error('no corner');
+  await page.mouse.move(corner.x + 6, corner.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 79, corner.y + 43, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => width(map(page))).toBeCloseTo(before + 73, 0);
   const large = await width(map(page));
   await press(page, 'Close robot model');
   await expect(model(page)).toHaveCount(0);
@@ -111,24 +115,63 @@ test('a panel is closed, brought back and resized, and the device keeps it', asy
   await expect(page.getByRole('button', { name: /^Show map\. Nearest object 0\.4\d m, ahead left$/ })).toHaveText(/^Map 0\.4\d m$/);
 }); // prettier-ignore
 
-test('a panel goes to the other corner by its arrow or by its title, and the other makes room', async ({ page, open }) => {
+test('a panel goes to the other corner by its title, and never leaves the picture on the way', async ({ page, open }) => {
   await open('/', 'lying');
   const corner = async (of: ReturnType<typeof map>, is: 'l' | 'r') => {
     await expect(of).toHaveAttribute('data-corner', is);
     await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
   };
   await corner(map(page), 'l');
-  await press(page, 'Move map to the right');
+  const take = async (to: (title: { x: number; y: number }) => [number, number]) => {
+    const title = await map(page).locator('header b').boundingBox();
+    if (!title) throw new Error('no title');
+    await page.mouse.move(title.x + 5, title.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(...to(title), { steps: 5 });
+    const [pan, sight] = [await map(page).boundingBox(), await page.locator('.home .sight').boundingBox()];
+    if (!pan || !sight) throw new Error('no map');
+    expect(pan.x).toBeGreaterThanOrEqual(sight.x - 1);
+    expect(pan.y).toBeGreaterThanOrEqual(sight.y - 1);
+    expect(pan.x + pan.width).toBeLessThanOrEqual(sight.x + sight.width + 1);
+    expect(pan.y + pan.height).toBeLessThanOrEqual(sight.y + sight.height + 1);
+    await page.mouse.up();
+  };
+  await take(({ x, y }) => [x + 205, y + 25]); // not half of the way
+  await corner(map(page), 'l');
+  await take(() => [1435, 2]); // onto STOP
   await corner(map(page), 'r');
   await expect(model(page)).toBeVisible();
-  const title = await map(page).locator('header b').boundingBox();
-  if (!title) throw new Error('no title');
-  await page.mouse.move(title.x + 5, title.y + 5);
-  await page.mouse.down();
-  await page.mouse.move(title.x - 800, title.y + 30, { steps: 5 });
-  await page.mouse.up();
+  await take(() => [2, 850]);
   await corner(map(page), 'l');
-  await expect(page.getByRole('button', { name: 'Move map to the right' })).toBeVisible();
+  await page.reload();
+  await corner(map(page), 'l');
+}); // prettier-ignore
+
+test('with the keys alone a panel is moved and resized, and the robot stays as it is', async ({ page, open, server }) => {
+  await open('/', 'standing');
+  await keepStanding(page);
+  const size = async () => { const b = await model(page).boundingBox(); return b && [Math.round(b.width), Math.round(b.height)]; };
+  const before = await size();
+  if (!before) throw new Error('no model');
+  const [w = 0, h = 0] = before;
+  const corner = page.getByRole('slider', { name: 'Size of the robot model' });
+  await focus(page, 'Size of the robot model');
+  await page.keyboard.press('ArrowLeft'); // its corner is at the left: away from the robot is wider
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(size).toEqual([w + 16, h + 16]);
+  await expect(corner).toHaveAttribute('aria-valuetext', `${w + 16} by ${h + 16}`);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(size).toEqual(before);
+  await focus(page, 'Position of the robot model');
+  await page.keyboard.press('ArrowRight'); // it is there
+  await expect(model(page)).toHaveAttribute('data-corner', 'r');
+  await page.keyboard.press('ArrowLeft');
+  await expect(model(page)).toHaveAttribute('data-corner', 'l');
+  await expect(page.getByRole('slider', { name: 'Position of the robot model' })).toHaveAttribute('aria-valuetext', 'Left');
+  await expect(map(page)).toBeVisible();
+  await pass(300);
+  expect(server.robot.status).toBe('ready'); // the arrow keys tilt the body elsewhere
 }); // prettier-ignore
 
 test('the corner of a panel resizes it, and moves nothing', async ({ page, open, server }) => {
@@ -183,7 +226,7 @@ for (const [mapAt, robotAt] of [['l', 'r'], ['r', 'l'], ['l', 'l'], ['r', 'r']] 
   for (const by of ['a mouse', 'a finger'])
     test.describe(`map ${mapAt}, robot ${robotAt}`, () => {
       test.use({ hasTouch: by === 'a finger', viewport: { width: 1366, height: 768 } });
-      test(`each panel is resized by its corner and by its button, laid out for ${by}`, async ({ page, open }) => {
+      test(`each panel is resized by its corner, laid out for ${by}`, async ({ page, open }) => {
         const at = (corner: string, n: number) => JSON.stringify({ open: true, corner, at: n });
         await open('/', 'standing', { controls: 'joysticks', stored: { 'panel map': at(mapAt, 1), 'panel robot': at(robotAt, 2) } });
         await keepStanding(page);
@@ -203,12 +246,6 @@ for (const [mapAt, robotAt] of [['l', 'r'], ['r', 'l'], ['l', 'l'], ['r', 'r']] 
             expect((after[0] - before[0]) * way, `${what}, width`).toBeGreaterThan(20);
             expect((after[1] - before[1]) * way, `${what}, height`).toBeGreaterThan(15);
           }
-          const heights = new Set<number>();
-          for (let i = 0; i < 3; i++) {
-            await press(page, `Resize ${what}`);
-            heights.add(Math.round((await size())[1]));
-          }
-          expect(heights.size, `${what}, by its button`).toBe(3);
         }
       });
     }); // prettier-ignore
@@ -229,7 +266,7 @@ test('a panel keeps its new size when the browser was too busy to draw it before
 }); // prettier-ignore
 
 test('a touch on the map does not walk, and on a small map a drag says what to do', async ({ page, open, server }) => {
-  await open('/', 'standing', { stored: { 'panel map': '{"open":true,"size":"s"}' } });
+  await open('/', 'standing', { stored: { 'panel map': '{"open":true,"w":190}' } });
   await keepStanding(page);
   const drag = async () => {
     const box = await page.locator('.lidarmap').boundingBox();
@@ -246,7 +283,8 @@ test('a touch on the map does not walk, and on a small map a drag says what to d
   await expect(page.locator('.toast')).toHaveText('Enlarge the map to walk by dragging');
   expect(server.robot.status).toBe('ready');
   await page.mouse.up();
-  await press(page, 'Resize map');
+  await focus(page, 'Size of the map');
+  await page.keyboard.press('ArrowRight');
   await drag();
   await expect.poll(() => server.robot.status).toBe('moving');
   await page.mouse.up();

@@ -899,7 +899,7 @@ void Core::end_permission(std::string_view why, Time now) {
   authority_.permission.reset();
   event(event::permission_ended, {{"client", number}, {"reason", why}}, now);
   if (authority_.holder && authority_.holder->client == number && why != reason::stopped)
-    lose_control(why == reason::closed ? reason::closed : reason::permission_ended, std::nullopt, now);
+    lose_control(why == reason::closed || why == reason::lay_down ? why : reason::permission_ended, std::nullopt, now);
 }
 
 void Core::settle(std::string_view why, const std::optional<Party>& by, Time now) {
@@ -1320,6 +1320,7 @@ JointSet Core::advance_moving(Time now) {
   used_ = player_.next(rounds_.number());
   misses_ = fresh ? (used_ == Player::Used::first ? 0 : 1) : misses_ + 1;
   if (misses_ > 0) ++count_.plans_missed;
+  if (misses_ == 2) ++count_.held_up;  // the ending begins: a walk brakes, and a plan in time sets it going again
   const auto& plan = player_.plan();
   if (plan && (used_ == Player::Used::first || used_ == Player::Used::second)) {
     const double turned = moved_[2] + plan->velocity[2] * robot_.round_seconds / 2;

@@ -142,6 +142,7 @@ async def test_the_tools_are_those_of_the_architecture(tools: Client) -> None:
         "request_control",
         "move",
         "posture",
+        "shut_down",
         "release_control",
         "stop",
     }
@@ -293,6 +294,21 @@ async def test_a_move_with_an_end_of_its_own(tools: Client, real: SimulatedRobot
     assert "Walked 2 steps" in await call(tools, "move", forward=0.1, steps=2)
 
 
+async def test_a_move_says_that_it_was_held_up(tools: Client, real: SimulatedRobot) -> None:
+    await call(tools, "request_control", reason="walk")
+    await call(tools, "posture", to="stand")
+
+    def late() -> None:
+        patience.until(lambda: real.walks)
+        patience.pause(real, 1)
+        real.hold_up()
+
+    with patience.meanwhile(late):
+        text = await call(tools, "move", forward=0.1, seconds=3)
+    assert "It was held up once on the way" in text and "why it came less far" in text
+    assert "held up" not in await call(tools, "move", forward=0.1, seconds=1)
+
+
 @pytest.mark.parametrize(
     ("ends", "why"),
     [
@@ -408,3 +424,25 @@ async def test_over_standard_input_and_output(real: SimulatedRobot, owner: Owner
     await asyncio.gather(move, return_exceptions=True)
     await until(lambda: real.holder is None)
     assert real.last_end in ("closed", "released")
+
+
+async def test_it_shuts_down_only_with_permission_and_after_lying_down(
+    tools: Client, owner: Owner, real: SimulatedRobot
+) -> None:
+    assert "request_control" in await refused(tools, "shut_down")
+    await call(tools, "request_control", reason="The owner wants it off")
+    await call(tools, "posture", to="stand")
+    said = await call(tools, "shut_down")
+    assert 'display says "Safe to switch off", turn off the power switch' in said
+    assert "Only somebody at the robot can turn it on again" in said
+    assert real.state["force"] == "limp" and real.host.off.is_set()
+
+
+async def test_a_stop_while_it_lies_down_keeps_it_on(tools: Client, owner: Owner, real: SimulatedRobot) -> None:
+    await call(tools, "request_control", reason="The owner wants it off")
+    await call(tools, "posture", to="stand")
+    going = asyncio.create_task(refused(tools, "shut_down"))
+    await until(lambda: real.status == "lying_down")
+    real.press_stop()
+    assert "was stopped" in await going
+    assert real.state["force"] == "holding" and not real.host.off.is_set()

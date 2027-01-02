@@ -38,7 +38,7 @@ export function Bar({ menu }: { menu: ReactNode }) {
   const bar = useRef<HTMLElement>(null);
   const [sign, words] = stateWords(view);
   const dark = blind(view);
-  const filmed = dark ? undefined : recorder.seconds();
+  const filmed = dark ? undefined : recorder.now();
   const level = dark ? undefined : faultList[0]?.level;
   const marks = ['', 'marked', 'marked marked2'][Number(filmed !== undefined) + Number(level !== undefined)] ?? '';
   // The name leaves when there is no room for it, and the state may then take two lines.
@@ -66,7 +66,7 @@ export function Bar({ menu }: { menu: ReactNode }) {
       {menu}
       {item('state', 'st', <><i className={`dot ${/ring|offline|question|plug/.test(sign) ? 'off' : ''}`} /><strong>{words}</strong><small>{who}</small></>)}
       <span className="grow" />
-      {filmed !== undefined && item('video', 'vd', <><i className="reddot" /><span>{clock(filmed)}</span></>, `Recording video, ${clock(filmed)}`)}
+      {filmed !== undefined && item('video', 'vd', <><i className="reddot" /><span>{clock(filmed.seconds)}</span></>, `Recording ${filmed.what}, ${clock(filmed.seconds)}`)}
       {level && (
         <button type="button" className={`item fl ${level}`} onClick={() => go('/logs/active')}
           aria-label={`${faultList.length} active ${faultList.length === 1 ? 'fault' : 'faults'}`}>

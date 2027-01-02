@@ -249,8 +249,10 @@ class Simulation:
             memory = Path(tempfile.gettempdir())
             _sweep(memory)
         self.run = Path(tempfile.mkdtemp(prefix="rospider-", dir=memory))
-        self._alive = (self.run / ALIVE).open("w")
+        new = self.run / f"{ALIVE}-soon"  # only when it is locked has it the name that another simulator looks for
+        self._alive = new.open("w")
         fcntl.flock(self._alive, fcntl.LOCK_EX)
+        new.rename(self.run / ALIVE)
         self._temporary = folder is None
         self.key, self.assistant_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         self.password = secrets.token_urlsafe(12)

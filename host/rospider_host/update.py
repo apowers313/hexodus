@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from rospider_host import HOST, origin, trial
 from rospider_host.files import Failed, Place, ToolFailed, read_json, run, write_json
@@ -26,6 +26,7 @@ from rospider_host.releases import SIGNED, Releases, copy, free, order
 LONGEST_REQUEST = 200
 LONGEST_LIST = 65536
 ROOTS_WITHIN = 60  # seconds for new keys of Sigstore; without them the last ones do
+OFF_BEGINS = 60  # seconds: Ubuntu lets a program hold a shutdown back for 30 (InhibitDelayMaxSec)
 LONGEST_LOG = 50 * 1024 * 1024
 NOT_FOUND, CANNOT_WRITE = 22, 23  # exit codes of curl
 NOT_THERE = "The release page has no such release for this robot's computer."
@@ -33,6 +34,30 @@ SPARE = 500 * 1000 * 1000  # stays free on the card
 REQUESTS: dict[str, set[str]] = {
     name: {"t"} for name in ("status", "check", "go_back", "restart", "power_off", "logs")
 } | {"install": {"t", "version"}}
+# The services of each part of the log. What is none of these is the system.
+PARTS = {
+    "camera": "rospider-camera",
+    "lidar": "rospider-lidar",
+    "walking": "rospider-motion",
+    "safety": "rospider-guard",
+    "website": "rospider-web",
+    "recorder": "rospider-recorder",
+    "wifi": "rospider-network",
+}
+# The system check is made at the start by the web program: its lines are among those of `system`.
+SYSTEM = [
+    "rospider.target",
+    "rospider-web.service",
+    *(f"rospider-{name}*" for name in ("firewall", "name", "setup", "settings", "trial", "update", "mcp", "ros")),
+]
+# With `lines` the request `logs` is for some lines only.
+SOME_LINES = {
+    "lines": re.compile("[1-9][0-9]?|[1-4][0-9][0-9]|500"),
+    "before": re.compile("[1-9][0-9]{0,16}"),  # microseconds since 1970
+    "part": re.compile("|".join([*PARTS, "system"])),
+}
+LONGEST_TEXT = 1000  # letters of a line; the download has all of them
+UNPRINTABLE = re.compile("[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
 
 
 def main(place: Place) -> int:
@@ -45,12 +70,26 @@ def understand(line: bytes) -> dict[str, str]:
     try:
         found = json.loads(line)
         kind = found["t"]
-        right = found.keys() == REQUESTS[kind] and all(type(value) is str for value in found.values())
+        right = all(type(value) is str for value in found.values())
+        if kind == "logs" and "lines" in found:
+            right = right and all(SOME_LINES[key].fullmatch(found[key]) for key in found.keys() - {"t"})
+        else:
+            right = right and found.keys() == REQUESTS[kind]
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         right = False
     if not right or ("version" in found and not SIGNED.fullmatch(found["version"])):
         raise Failed("bad_message")
     return found
+
+
+def _log_line(entry: dict[str, Any]) -> dict[str, Any]:
+    unit = str(entry.get("UNIT") or entry.get("_SYSTEMD_UNIT") or "")  # UNIT: systemd tells something about it
+    message = entry.get("MESSAGE")
+    if isinstance(message, list):  # journalctl gives bytes when one of them is no plain letter
+        message = bytes(cast("list[int]", message)).decode("utf-8", "replace")
+    text = "(This line is too long to show here.)" if message is None else UNPRINTABLE.sub("", str(message))
+    part = next((part for part, name in PARTS.items() if unit == f"{name}.service"), "system")
+    return {"time": int(entry["__REALTIME_TIMESTAMP"]), "part": part, "text": text[:LONGEST_TEXT]}
 
 
 class Service:
@@ -70,6 +109,8 @@ class Service:
         try:
             if kind == "status":
                 self._answer(self.status())
+            elif "lines" in request:
+                self._log_lines(**{key: value for key, value in request.items() if key != "t"})
             elif kind == "logs":
                 self._logs()
             else:
@@ -152,7 +193,6 @@ class Service:
 
     def _logs(self) -> None:
         """Of our programs, and of what the board adds. The newest lines, when there are too many."""
-        own = [word for unit in self.place.settings().get("services", []) for word in ("-u", unit)]
         with tempfile.TemporaryFile(dir=self.place.host_run) as file:
             command = [
                 "journalctl",
@@ -161,9 +201,7 @@ class Service:
                 "short-iso",
                 "--since",
                 "-7d",
-                "-u",
-                "rospider*",
-                *own,
+                *self._units("rospider*"),
                 "-n",
                 "400000",
             ]
@@ -181,6 +219,35 @@ class Service:
                     self.sock.sendall(piece)
             except OSError:
                 pass  # the reader has gone
+
+    def _units(self, *ours: str) -> list[str]:
+        return [word for unit in (*ours, *self.place.settings().get("services", [])) for word in ("-u", unit)]
+
+    def _log_lines(self, lines: str, before: str = "", part: str = "") -> None:
+        """The newest lines, or the newest before a time, one JSON object each. Work and answer stay small however
+        long the log is: nothing older than these lines is read."""
+        command = ["journalctl", "--no-pager", "-q", "-r", "-o", "json", "--output-fields=MESSAGE,UNIT,_SYSTEMD_UNIT"]
+        if part in PARTS:
+            command += ["-u", f"{PARTS[part]}.service"]
+        else:
+            command += self._units(*(SYSTEM if part else ["rospider*"]))
+
+        def read(*which: str) -> list[dict[str, Any]]:
+            done = subprocess.run([*command, *which], capture_output=True, stdin=subprocess.DEVNULL, check=False)
+            return [_log_line(json.loads(entry)) for entry in done.stdout.splitlines()]
+
+        def at(time: int) -> str:
+            return "@{}.{:06}".format(*divmod(time, 10**6))
+
+        found = read("-n", lines, "--since", "-7d", *(("--until", at(int(before) - 1)) if before else ()))
+        if len(found) == int(lines) and found[0]["time"] == found[-1]["time"]:
+            # Lines written at once have one time, and who reads on asks for what is before it. So these come whole,
+            # even when they are more than asked for.
+            found = read("--since", at(found[0]["time"]), "--until", at(found[0]["time"]))
+        text = b"".join(json.dumps(line).encode() + b"\n" for line in found)
+        self._answer({"t": "result", "ok": True, "bytes": len(text)})
+        with contextlib.suppress(OSError):  # the reader has gone
+            self.sock.sendall(text)
 
     # ---- actions
 
@@ -288,7 +355,17 @@ class Service:
     def _power_off(self) -> None:
         self._lock_guard()
         self._accept()
-        run("systemctl", "poweroff", "--no-block")
+        try:
+            run("systemctl", "poweroff", "--no-block")
+            # That only queued it. Until the guard ends this connection keeps everybody from arming; systemd ends this
+            # service after the guard (Before= in rospider-update@.service).
+            while self._guard and not self._guard.ended(OFF_BEGINS):
+                asked = ["systemctl", "is-system-running"]
+                done = subprocess.run(asked, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+                if done.stdout.strip() in ("running", "degraded", "starting"):  # no answer proves nothing
+                    raise Failed("internal", "The computer did not begin to shut down.")
+        except (Failed, ToolFailed, OSError) as error:
+            self._later("power_off", "", error)
 
     # ---- fetching
 

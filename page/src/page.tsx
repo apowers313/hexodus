@@ -30,6 +30,7 @@ import { Controls } from './ui/controls.ts';
 import { Frame } from './ui/frame.tsx';
 import { shortcuts } from './ui/groups.tsx';
 import { listen } from './ui/press.ts';
+import { type Off, ShutDown } from './ui/shut-down.tsx';
 import { entryOf, GROUPS, isGroup, isStep, leadsTo, otherSensors } from './ui/screens.ts';
 import { awakeOn } from './ui/look.ts';
 import { play } from './ui/sound.ts';
@@ -41,6 +42,7 @@ export function Page() {
   const [robot, setRobot] = useState('');
   const [phase, setPhase] = useState<'asking' | 'sign-in' | 'in' | NonNullable<SessionInfo['setup']>>('asking');
   const [note, setNote] = useState('');
+  const [off, setOff] = useState<Off>();
   const [trouble, setTrouble] = useState('');
   const current = useRef<Session>(undefined);
   const entering = useRef(false);
@@ -106,10 +108,22 @@ export function Page() {
     },
     [leave],
   );
+  const turnedOff = useCallback(
+    (how: Off) => {
+      leave();
+      setOff(how);
+    },
+    [leave],
+  );
+  const back = useCallback(() => {
+    setOff(undefined);
+    void enter();
+  }, [enter]);
+  if (off) return <ShutDown robot={robot} off={off} back={back} />;
   if (phase === 'code' || phase === 'own_wifi') return <SetUp key={phase} robot={robot} way={phase} enter={again} />;
   if (phase === 'closed') return <SetupClosed robot={robot} enter={again} />;
   if (phase === 'sign-in') return <SignIn key={note} robot={robot} enter={() => void enter()} note={note} />;
-  if (phase === 'in' && session) return <Inside session={session} signedOut={signedOut} />;
+  if (phase === 'in' && session) return <Inside session={session} signedOut={signedOut} off={turnedOff} />;
   return (
     <main className="plain" role="status">
       <p>{trouble || 'Connecting...'}</p>
@@ -171,7 +185,12 @@ function Screen({ path }: { path: string }) {
   }
 }
 
-function Inside({ session, signedOut }: { session: Session; signedOut: (why: string) => void }) {
+interface Ends {
+  session: Session;
+  signedOut: (why: string) => void;
+  off: App['off'];
+}
+function Inside({ session, signedOut, off }: Ends) {
   const { live, info } = session;
   const view = useSyncExternalStore(live.subscribe, live.get);
   const [asks, setPath] = usePath();
@@ -196,8 +215,12 @@ function Inside({ session, signedOut }: { session: Session; signedOut: (why: str
     },
     [controls],
   );
-  // before the page is seen: from then on every key counts, Esc above all
-  useLayoutEffect(() => listen(controls, info, () => setPop(shortcuts(info))), [controls, info, setPop]);
+  // before the page is seen: from then on every key counts, Esc above all. A recording has nothing that a key could move or stop
+  const played = info.replay !== undefined;
+  useLayoutEffect(
+    () => (played ? undefined : listen(controls, info, () => setPop(shortcuts(info)))),
+    [controls, info, setPop, played],
+  );
 
   const close = useCallback(() => setPop(null), [setPop]);
   const leave = useCallback(() => {
@@ -263,7 +286,7 @@ function Inside({ session, signedOut }: { session: Session; signedOut: (why: str
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const { view: now } = live;
-      if (controls.moving()) {
+      if (!played && controls.moving()) {
         live.stop();
         return;
       }
@@ -272,17 +295,31 @@ function Inside({ session, signedOut }: { session: Session; signedOut: (why: str
         setPop(null);
         return;
       }
-      if (now.inControl || now.stop || lost(now)) live.stop();
+      if (!played && (now.inControl || now.stop || lost(now))) live.stop();
       else if (location.pathname.startsWith('/robot/')) setPath('/robot'); // no servo is chosen any more
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [live, controls, setPop, setPath]);
+  }, [live, controls, setPop, setPath, played]);
 
   const faultList = session.faults();
   const app: App = useMemo(
-    () => ({ ...session, controls, view, state, faultList, path, go, choices, choose, pop: setPop, confirm, signOut }),
-    [session, controls, view, state, faultList, path, go, choices, setPop, confirm, signOut],
+    () => ({
+      ...session,
+      controls,
+      view,
+      state,
+      faultList,
+      path,
+      go,
+      choices,
+      choose,
+      pop: setPop,
+      confirm,
+      signOut,
+      off,
+    }),
+    [session, controls, view, state, faultList, path, go, choices, setPop, confirm, signOut, off],
   );
   const [, screen = '', part = ''] = path.split('/');
   const title =

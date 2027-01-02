@@ -82,6 +82,8 @@ const VIEWS: [path: string, state: string, text: string | RegExp, first?: (page:
   ['/logs/active', 'warm', 'Let it cool before walking.', keepStanding],
   ['/logs/faults', 'hot', 'Warning'],
   ['/logs/all', 'lying', 'Download logs'],
+  ['/logs/all', 'noBoard', 'The Wi-Fi was tried: joined.'],
+  ['/logs/system', 'noBoard', 'Not checked'],
   ['/logs/all', 'stoppedElsewhere', 'Stopped from Laptop'],
   ['/settings', 'lying', 'Appearance'],
   ['/settings/maintenance', 'lying', 'No problems found'],
@@ -319,6 +321,75 @@ test('the line opens its fault under Logs', async ({ page, open }) => {
   await expect(page.getByRole('heading', { name: 'Left front knee is warm' })).toBeVisible();
 });
 
+test("Logs has what the robot's programs wrote, also while the control board is silent", async ({
+  page,
+  open,
+  server,
+}) => {
+  await open('/logs', 'noBoard');
+  const chosen = page.getByRole('region', { name: 'Chosen entry' });
+  await expect(chosen).toContainText('That is normal while its power switch is off');
+  await expect(chosen).toContainText('Lidar, camera and logs work without the control board.');
+  const part = page.getByRole('combobox', { name: 'Part' });
+  const entries = page.locator('.entry');
+  expect(server.logAsked).toBe(0); // the active faults need none of it
+  await part.selectOption('Camera');
+  await expect(page).toHaveURL(/\/logs\/camera$/);
+  await expect(entries).toHaveText([/^[\d:]{8}CameraRobotrospider-camera .*waiting for readers$/]);
+  await part.selectOption('System');
+  await expect(entries.filter({ hasText: 'Lidar: 0.1 s old.' })).toHaveText(/OK$/);
+  await expect(entries.filter({ hasText: 'Battery: Unknown while' })).toHaveText(/Not checked$/);
+  await pass(2000);
+  await page.reload(); // what the page itself saw is gone; the robot still knows its stops
+  await part.selectOption('All');
+  await expect(entries.filter({ hasText: 'Control board stopped responding' })).toHaveCount(1);
+  await expect(entries.filter({ hasText: 'waiting for readers' })).toHaveCount(1);
+  const last = page.getByText('Faults and movements: since');
+  await last.scrollIntoViewIfNeeded();
+  const [line, main] = [await last.boundingBox(), await page.getByRole('main').boundingBox()];
+  expect(line?.y).toBeGreaterThan(main?.y ?? 0); // under the list, not behind the bar
+  const times = await entries.locator('time').allTextContents();
+  expect(times).toEqual([...times].sort().reverse());
+});
+test('Logs asks for what is new only while it shows it, and brings what is older when asked', async ({
+  page,
+  open,
+  server,
+}) => {
+  const line = (n: number) => ({
+    time: `2026-01-01T00:00:${String(n).padStart(2, '0')}.000000Z`,
+    part: 'lidar' as const,
+    text: `line ${n}`,
+  });
+  server.log = Array.from({ length: 50 }, (_, i) => line(50 - i)).flatMap((l) => Array.from({ length: 5 }, () => l));
+  await open('/logs/lidar', 'lying');
+  const entries = page.locator('.entry');
+  await expect(entries).toHaveCount(200);
+  await expect(entries.first()).toContainText('line 50');
+  await page.getByRole('button', { name: 'Show older' }).click();
+  await expect(entries).toHaveCount(250);
+  await expect(entries.last()).toContainText('line 1');
+  await expect(page.getByRole('button', { name: 'Show older' })).toHaveCount(0);
+  const asked = server.logAsked;
+  await pass(31_000);
+  await expect(entries).toHaveCount(250); // what somebody reads stays
+  expect(server.logAsked).toBe(asked);
+  await page.getByRole('combobox', { name: 'Part' }).selectOption('All');
+  await expect.poll(() => server.logAsked).toBe(asked + 1);
+  await pass(31_000);
+  await expect.poll(() => server.logAsked).toBe(asked + 2);
+  await goTo(page, 'Sensors');
+  await pass(31_000);
+  expect(server.logAsked).toBe(asked + 2);
+});
+test('Logs says why it cannot show lines of an older system, and shows the rest', async ({ page, open, server }) => {
+  server.logFails = "This robot's system software is too old to show log lines here. Download the logs instead.";
+  await open('/logs/all', 'noBoard');
+  await pass(2000);
+  await page.reload();
+  await expect(page.getByRole('status').filter({ hasText: 'too old to show log lines' })).toBeVisible();
+  await expect(page.locator('.entry').filter({ hasText: 'Control board stopped responding' })).toHaveCount(1);
+});
 test('Logs opens on what is wrong now, and its filters divide the rest', async ({ page, open, server }) => {
   const { robot } = server;
   await open('/logs', 'warm');
@@ -396,7 +467,7 @@ test.describe('a robot with eight servos and nothing else', () => {
   test('shows what it has and no more', async ({ page, open }) => {
     await open('/', 'standing');
     const names = await (await menuOf(page)).getByRole('button').allInnerTexts();
-    expect(names).toEqual(['Home', 'Robot', 'Sensors', 'Logs', expect.stringMatching(/^Settings/)]);
+    expect(names).toEqual(['Home', 'Robot', 'Sensors', 'Logs', expect.stringMatching(/^Settings/), 'Shut down...']);
     await expect(page.locator('.bar .bt')).toHaveCount(0);
     await keepStanding(page);
     await expect.poll(() => page.evaluate(faultsOfLayout, { zoomed: false, signIn: false })).toEqual([]);
@@ -515,7 +586,7 @@ test('an old address leads to the screen that took its place', async ({ page, op
 test('Media stands at the top level of the menu, and no screen Camera or Lidar is left', async ({ page, open }) => {
   await open('/media', 'media');
   const entries = page.getByRole('navigation', { name: 'Screens' }).getByRole('button');
-  await expect(entries).toHaveText(['Home', 'Robot', 'Media', 'Sensors', 'Logs', /^Settings/]); // where an update is there, it says so
+  await expect(entries).toHaveText(['Home', 'Robot', 'Media', 'Sensors', 'Logs', /^Settings/, 'Shut down...']); // where an update is there, it says so
   const left = await entries.locator('span').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().left));
   expect(new Set(left).size).toBe(1);
   await expect(page.getByRole('tab')).toHaveCount(0);
@@ -568,7 +639,7 @@ for (const [width, height, path] of [
     ]) {
       await button.click();
       await expect(button).toHaveAttribute('aria-expanded', 'true');
-      await expect(menu.getByRole('button')).toHaveCount(6);
+      await expect(menu.getByRole('button')).toHaveCount(7);
       for (const entry of await menu.getByRole('button').all()) await expect(entry).toBeInViewport({ ratio: 1 });
       const [line, list] = [await page.locator('.msg').boundingBox(), await menu.boundingBox()];
       expect(list?.y).toBeCloseTo((line?.y ?? 0) + (line?.height ?? 0), 0);

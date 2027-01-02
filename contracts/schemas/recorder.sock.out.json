@@ -22,6 +22,10 @@
     "video": {
      "$ref": "#/$defs/VideoState",
      "title": "Video"
+    },
+    "recording": {
+     "$ref": "#/$defs/RecordingState",
+     "title": "Recording"
     }
    },
    "required": [
@@ -31,17 +35,18 @@
    "type": "object"
   },
   "MediaFile": {
-   "description": "A picture or video on the robot. `time` is left out when the clock was not set.",
+   "description": "A picture, video or recording on the robot. `time` is left out when the clock was not set.",
    "properties": {
     "name": {
-     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
      "title": "Name",
      "type": "string"
     },
     "kind": {
      "enum": [
       "picture",
-      "video"
+      "video",
+      "recording"
      ],
      "title": "Kind",
      "type": "string"
@@ -115,10 +120,71 @@
    "title": "MediaRefused",
    "type": "object"
   },
+  "RecordingNow": {
+   "properties": {
+    "name": {
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
+     "title": "Name",
+     "type": "string"
+    },
+    "seconds": {
+     "minimum": 0,
+     "title": "Seconds",
+     "type": "number"
+    },
+    "longest": {
+     "minimum": 0,
+     "title": "Longest",
+     "type": "number"
+    },
+    "bytes": {
+     "title": "Bytes",
+     "type": "integer"
+    },
+    "pictures": {
+     "title": "Pictures",
+     "type": "integer"
+    },
+    "missed": {
+     "title": "Missed",
+     "type": "integer"
+    },
+    "waiting": {
+     "title": "Waiting",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "seconds",
+    "longest",
+    "bytes",
+    "pictures",
+    "missed",
+    "waiting"
+   ],
+   "title": "RecordingNow",
+   "type": "object"
+  },
+  "RecordingState": {
+   "description": "GET recording, and the answer of POST recording and POST recording/end.",
+   "properties": {
+    "recording": {
+     "$ref": "#/$defs/RecordingNow",
+     "title": "Recording"
+    },
+    "last": {
+     "$ref": "#/$defs/VideoEnd",
+     "title": "Last"
+    }
+   },
+   "title": "RecordingState",
+   "type": "object"
+  },
   "VideoEnd": {
    "properties": {
     "name": {
-     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
      "title": "Name",
      "type": "string"
     },
@@ -143,7 +209,7 @@
   "VideoNow": {
    "properties": {
     "name": {
-     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm)$",
+     "pattern": "^(picture-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.jpg|video-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.webm|recording-[0-9]{6}-([0-9]{8}T[0-9]{6}Z|no-date)\\.mcap)$",
      "title": "Name",
      "type": "string"
     },

@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""The last text on the robot's display. systemd calls this at the very end, when no file system is open for writing any
+more, with what comes next as its word. The board keeps the text as long as it has power.
+"""
+
+import fcntl
+import os
+import struct
+import sys
+import termios
+import time
+
+PORT = "/dev/rospider/board"  # only the ROSpider's rules give this name
+LINE_2 = b"\xaa\x55\x0a\x14\x02\x12Safe to switch off"
+
+
+def crc(data: bytes) -> int:
+    value = 0
+    for byte in data:
+        value ^= byte
+        for _ in range(8):
+            value = value >> 1 ^ (0x8C if value & 1 else 0)
+    return value
+
+
+def show(port: str) -> None:
+    """As the guard opens it (guard/drivers/rospider_board/board.cpp). Never waits for the board."""
+    fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        # Both control lines off in one call: RTS on with DTR off is the board's reset.
+        lines = struct.unpack("i", fcntl.ioctl(fd, termios.TIOCMGET, bytes(4)))[0]
+        fcntl.ioctl(fd, termios.TIOCMSET, struct.pack("i", lines & ~(termios.TIOCM_DTR | termios.TIOCM_RTS)))
+    except OSError:
+        if not port.startswith("/dev/pts/"):  # a pseudo terminal, in a test, has no such lines
+            raise
+    mode = termios.tcgetattr(fd)
+    mode[0] = mode[1] = mode[3] = 0  # raw
+    mode[2] = termios.CS8 | termios.CLOCAL | termios.CREAD  # without HUPCL: closing leaves the lines alone
+    mode[4] = mode[5] = termios.B1000000
+    termios.tcsetattr(fd, termios.TCSANOW, mode)
+    os.write(fd, LINE_2 + bytes((crc(LINE_2[2:]),)))
+    time.sleep(0.2)  # until it has left the computer
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["poweroff"]:
+    try:
+        show(PORT)
+    except OSError as error:  # no board, or no answer from it: then the display says nothing
+        print(f"rospider-display: {error}", file=sys.stderr)

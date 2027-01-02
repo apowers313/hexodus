@@ -194,6 +194,12 @@ For a device in your own home that is expected.</p>
     )
 
 
+def hangs_at_a_name(browser: str) -> bool:
+    """Apple's browser engine, also inside Chrome, Edge and Firefox on an iPhone or iPad. For a name whose certificate
+    it does not know it shows no warning and waits for good (Safari 27.2, 2027-01-02). For a number it does warn."""
+    return bool(re.search(r" Version/.* Safari/|CriOS/|EdgiOS/|FxiOS/", browser))
+
+
 def number_here(scope: Scope) -> str:
     """The robot's IPv4 number in the network through which this came."""
     arrived = str((scope.get("server") or ("", None))[0])
@@ -203,16 +209,19 @@ def number_here(scope: Scope) -> str:
 def without_https(name: str, page: str) -> ASGIApp:
     """All that answers on the plain port in a network: the way to `page`, whatever is asked. For programs only that.
 
-    Who came by the robot's number keeps it: the name may not work on that computer."""
+    Who came by the robot's number keeps it: the name may not work on that computer. Apple's browsers are led to it."""
 
     async def answer(scope: Scope, receive: Receive, send: Send) -> None:
         number = by_number(HTTPConnection(scope)) if scope["type"] == "http" else ""
-        there = f"https://{number}" if number else page
         read = scope["type"] == "http" and scope["method"] in ("GET", "HEAD") and not scope["path"].startswith("/api/")
         if read:
             browser = HTTPConnection(scope).headers.get("user-agent", "")
+            if hangs_at_a_name(browser):
+                number = number or number_here(scope)
+            there = f"https://{number}" if number else page
             await before_warning(name, there, browser, "" if number else number_here(scope))(scope, receive, send)
         else:
+            there = f"https://{number}" if number else page
             await RedirectResponse(f"{there}/", 307)(scope, receive, send)
 
     return answer

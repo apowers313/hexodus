@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -25,6 +26,12 @@ struct Lens {
   std::array<double, 5> distortion{};
 };
 
+// What the maker's library says of a set, passed on as it is: the units are not known.
+struct LibraryFacts {
+  int64_t rgb_exposure = 0;
+  uint64_t capture_timestamp = 0;
+};
+
 // Color and depth show the same view and are equally large. Width and height are even. Depth lies where a lens without
 // distortion would show it, also when the color picture is distorted.
 struct PictureSet {
@@ -34,6 +41,7 @@ struct PictureSet {
   Bytes color;  // NV12: the brightness of every pixel, then Cb and Cr of every four. Full range, as in JPEG
   Bytes depth;  // 16 bits a pixel, little endian, millimeters; 0 is "no value"
   Lens lens;    // of the color picture; without its distortion that of the depth picture
+  std::optional<LibraryFacts> facts;
 
   [[nodiscard]] std::size_t pixels() const {
     return static_cast<std::size_t>(width) * static_cast<std::size_t>(height);

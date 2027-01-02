@@ -1,7 +1,7 @@
 // Calibration and updates with the real web program and the real update service.
 import { expect } from '@playwright/test';
 import { shows } from '../browser/setup.ts';
-import { button, goTo, lie, PAGE_ADDRESS, stand, test } from './hands.ts';
+import { button, goTo, lie, notes, PAGE_ADDRESS, stand, test } from './hands.ts';
 
 test('measures what is level, and the programs restart with it', async ({ page }) => {
   await page.goto(`${PAGE_ADDRESS}/settings/maintenance`);
@@ -14,7 +14,10 @@ test('measures what is level, and the programs restart with it', async ({ page }
   await expect.poll(back).toBe(true);
   const clear = page.locator('.msg').getByRole('button', { name: 'Clear stop' });
   await expect(clear.or(page.locator('.posture')).first()).toBeVisible();
-  if (await clear.isVisible()) await clear.click();
+  if (await clear.isVisible()) {
+    await clear.click();
+    await expect.poll(() => notes(page)).toContain('Stop cleared');
+  }
   await goTo(page, 'Home');
   await stand(page);
   await lie(page);

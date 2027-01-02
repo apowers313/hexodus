@@ -326,17 +326,7 @@ class Trial:
             self._fail(
                 f"in the ending of plan {which[i] // 2} a foot on the floor moves {lifted[i] * 1000:.0f} mm up or down"
             )
-        margins = np.concatenate(
-            [
-                margin_of(
-                    level[i : i + 20_000],
-                    from_body(
-                        centers[which[i : i + 20_000], None], poses_over(feet[i : i + 20_000], stay[i : i + 20_000])
-                    ),
-                )
-                for i in range(0, len(feet), 20_000)
-            ]
-        )
+        margins = margin_of(level, from_body(centers[which, None], poses_over(feet, stay)))
         self._judge(feet, level, margins, which[1:] == which[:-1], lambda i: f"in the ending of plan {which[i] // 2}")
         return float(margins.min())
 
@@ -399,8 +389,13 @@ def poses_over(feet: Array, down: NDArray[np.bool_]) -> Array:
 
 def margin_of(level: Array, centers: Array) -> Array:
     """From the center of mass to the edge of the feet that are down, seen from above."""
-    reach = (level[..., :2] - centers[..., :2]) @ AROUND
-    return np.where(level[..., 2, None] > DOWN, -math.inf, reach).max(1).min(1)
+    found = np.empty(len(level))
+    for i in range(0, len(level), 256):  # so few that they stay in the cache of the processor: many times quicker
+        part = level[i : i + 256]
+        reach = (part[..., :2] - centers[i : i + 256, ..., :2]) @ AROUND
+        reach[part[..., 2] > DOWN] = -math.inf
+        found[i : i + 256] = reach.max(1).min(1)
+    return found
 
 
 def carried(feet: Array, centers: Array) -> tuple[Array, Array]:
@@ -425,7 +420,9 @@ def carried(feet: Array, centers: Array) -> tuple[Array, Array]:
         seen, center = feet @ turned, (centers[:, None] @ turned)[:, 0]
         seen[..., 2] -= seen[:, trio[0], 2, None]
         below = seen[..., 2].min(1) < -DOWN / 15
-        margin = np.where(flat | below, -math.inf, margin_of(seen, center[:, None]))
+        margin = np.full(len(feet), -math.inf)
+        floor = ~(flat | below)
+        margin[floor] = margin_of(seen[floor], center[floor, None])
         corners = seen[:, trio, :2] - center[:, None, :2]
         after = np.roll(corners, -1, 1)
         sides = corners[..., 0] * after[..., 1] - corners[..., 1] * after[..., 0]

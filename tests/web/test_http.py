@@ -28,11 +28,17 @@ from rospider_os.web.guard import STOP_EVERY
 
 NEW = "another long password"
 # What the table of section 12.3 says: who besides a signed-in page.
-PROGRAM_TOO = {"GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover"}
+PROGRAM_TOO = {
+    "GET /computer", "POST /display", "GET /media", "GET /media/{name}", "GET /media/{name}/cover",
+    "POST /recording", "POST /recording/end",
+    "POST /update/power-off",  # the assistant only after it laid the robot down
+}  # fmt: skip
 ASSISTANT_TOO = {
     "GET /state", "GET /stops", "GET /robot", "GET /robot/urdf", "GET /robot/model", "POST /stop",
     "GET /sensors/{name}/{kind}",
     "POST /media/picture", "GET /video", "POST /video", "POST /video/end", "GET /meters",
+    "GET /recording",
+    "GET /replay", "POST /replay",
 }  # fmt: skip
 ANYBODY = {"GET /session", "POST /login", "POST /setup"}
 
@@ -75,7 +81,7 @@ async def test_who_may_do_what(robot: Robot) -> None:
                 who,
                 code,
             )
-    assert not robot.updates.got
+    assert robot.updates.got == OFF, "by the program"
 
 
 async def test_session(robot: Robot) -> None:
@@ -495,17 +501,67 @@ async def test_updates(robot: Robot) -> None:
     robot.updates.answer = {"t": "status", "ok": True, "running": "0.1.0", "good": "0.1.0", "host": 1}
     assert (await page.get("update")).json() == robot.updates.answer
     robot.updates.answer = {"t": "result", "ok": True}
-    for action in ("check", "go-back", "restart", "power-off"):
+    for action in ("check", "go-back", "restart"):
         assert (await page.post(f"update/{action}")).json() == robot.updates.answer
     assert (await page.post("update/install", json={"version": "1.3.0"})).status_code == 200
     assert _code(await page.post("update/install", json={"version": "../1"})) == "bad_message"
     assert _code(await page.post("update/format")) == "bad_message"
-    assert [r["t"] for r in robot.updates.got] == ["status", "check", "go_back", "restart", "power_off", "install"]
+    assert [r["t"] for r in robot.updates.got] == ["status", "check", "go_back", "restart", "install"]
     assert robot.updates.got[-1] == {"t": "install", "version": "1.3.0"}
     robot.updates.answer = {"t": "result", "ok": False, "error": "motors_on"}
     assert _code(await page.post("update/restart")) == "motors_on"
     await robot.updates.close()
     assert _code(await page.get("update")) == "not_supported"
+
+
+OFF = [{"t": "power_off"}]
+LAID = {"who": {"kind": "assistant", "name": "Assistant"}, "reason": "lay_down"}
+
+
+async def test_a_page_and_a_program_shut_the_computer_down(robot: Robot) -> None:
+    for client in (await robot.page(), robot.client(KEY)):
+        robot.updates.got.clear()
+        assert http.ShutDown.model_validate_json((await client.post("update/power-off")).content).within > 0
+        assert robot.updates.got == OFF
+    assert _code(await robot.client().post("update/power-off")) == "not_signed_in"
+    foreign = robot.client(origin="http://elsewhere")
+    foreign.cookies = (await robot.page()).cookies
+    assert _code(await foreign.post("update/power-off")) == "not_allowed"
+    assert robot.updates.got == OFF
+
+
+async def test_nobody_shuts_down_what_somebody_else_has_in_hand_or_what_stands(robot: Robot) -> None:
+    page = await robot.page()
+    robot.updates.answer = {"t": "result", "ok": False, "error": "motors_on"}  # the host has asked the guard
+    assert _code(await page.post("update/power-off")) == "motors_on"
+    robot.updates.got.clear()
+    robot.guard.fields["holder"] = {"kind": "program", "name": "walk.py", "client": 9, "since": 1.0}
+    await until(lambda: robot.web.shared.state.holder)
+    answer = await page.post("update/power-off")
+    assert _code(answer) == "held_by_other" and answer.json()["error"]["holder"]["name"] == "walk.py"
+    assert not robot.updates.got
+
+
+@pytest.mark.parametrize(
+    ("end", "may"),
+    [
+        ({}, True),
+        ({"reason": "permission_ended"}, False),  # the owner took it back
+        ({"reason": "released"}, False),
+        ({"who": {"kind": "page", "name": "Desktop"}}, False),
+        ({"now": 1.0}, False),  # long ago
+        (None, False),
+    ],
+)
+async def test_the_assistant_shuts_down_only_what_it_was_allowed_to_lay_down(
+    robot: Robot, end: dict[str, object] | None, may: bool
+) -> None:
+    if end is not None:
+        robot.guard.fields["last_end"] = {"now": robot.guard.state().now} | LAID | end
+        await until(lambda: robot.web.shared.state.last_end)
+    answer = await robot.client(ASSISTANT).post("update/power-off")
+    assert robot.updates.got == (OFF if may else [])
+    assert may or _code(answer) == "not_allowed"
 
 
 async def test_the_log_file(robot: Robot, secrets: Path) -> None:
@@ -528,6 +584,75 @@ async def test_the_log_file(robot: Robot, secrets: Path) -> None:
     assert PASSWORD not in text and KEY not in text
     await robot.updates.close()
     assert "Not available" in (await page.get("logs")).text
+
+
+async def test_log_lines(robot: Robot) -> None:
+    page = await robot.page()
+    robot.updates.lines = [
+        (1798674752123456, "camera", "rospider-camera 0.1.3: aurora930, waiting for readers"),
+        (1798674752000003, "website", "WARNING rospider_os.web.stops: Stopped by page Mac: stop_button "),
+        (1798674752000002, "website", "WRONG       Lidar: The sensor is not connected. Check its cable."),
+        (1798674752000002, "website", "not checked Servos: Unknown without servo power."),
+        (1798674752000002, "website", "ok          Camera: 0.1 s old."),
+        (1798674752000002, "website", "INFO __main__: System check:"),
+        (1798674752000001, "website", "INFO __main__: Ready: /run/rospider/web/api.sock"),
+    ]
+    answer = (await page.get("logs/lines")).json()
+    assert robot.updates.got[-1] == {"t": "logs", "lines": "200"}
+    assert answer == {
+        "lines": [
+            {"time": "2026-12-30T23:52:32.123456Z", "part": "camera",
+             "text": "rospider-camera 0.1.3: aurora930, waiting for readers"},
+            {"time": "2026-12-30T23:52:32.000003Z", "part": "website",
+             "text": "Warning: Stopped by page Mac: stop_button "},
+            {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "wrong",
+             "text": "Lidar: The sensor is not connected. Check its cable."},
+            {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "not_checked",
+             "text": "Servos: Unknown without servo power."},
+            {"time": "2026-12-30T23:52:32.000002Z", "part": "system", "result": "ok", "text": "Camera: 0.1 s old."},
+            {"time": "2026-12-30T23:52:32.000001Z", "part": "website", "text": "Ready: /run/rospider/web/api.sock"},
+        ]
+    }  # fmt: skip
+    # the system check is found under System, and nothing else of the web program
+    only = (await page.get("logs/lines?part=system&lines=500")).json()
+    assert robot.updates.got[-1] == {"t": "logs", "lines": "500", "part": "system"}
+    assert {line["part"] for line in only["lines"]} == {"system"} and len(only["lines"]) == 3
+
+
+async def test_older_log_lines_come_whole_and_once(robot: Robot) -> None:
+    page = await robot.page()
+    times = [9, 8, 7, 7, 7, 6, 5, 5, *[4] * 9, 3]
+    robot.updates.lines = [(1798674752000000 + t, "camera", f"line {n}") for n, t in enumerate(times)]
+    read, before = list[str](), ""
+    for _ in times:
+        found = (await page.get(f"logs/lines?lines=4{before and f'&before={before}'}")).json()
+        read += [line["text"] for line in found["lines"]]
+        if not (before := found.get("before", "")):
+            break
+    assert not before
+    assert read == [line[2] for line in robot.updates.lines]
+
+
+@pytest.mark.parametrize(
+    "asks",
+    ["lines=0", "lines=501", "lines=many", "part=ssh.service", "part=", "before=yesterday", "follow=1",
+     "before=2026-02-31T00:00:00.000000Z", "before=1969-02-01T00:00:00.000000Z", "before=2026-12-30T23:52:32Z"],
+)  # fmt: skip
+async def test_a_wrong_question_for_log_lines_goes_no_farther(robot: Robot, asks: str) -> None:
+    page = await robot.page()
+    assert _code(await page.get(f"logs/lines?{asks}")) == "bad_message"
+    assert not robot.updates.got
+
+
+async def test_log_lines_are_for_a_signed_in_page_and_a_newer_host(robot: Robot) -> None:
+    assert _code(await robot.client().get("logs/lines")) == "not_signed_in"
+    assert _code(await robot.client(KEY).get("logs/lines")) == "not_allowed"
+    page = await robot.page()
+    robot.updates.answer = {"t": "result", "ok": False, "error": "bad_message"}
+    answer = await page.get("logs/lines")
+    assert _code(answer) == "needs_host" and "Download the logs" in answer.text
+    await robot.updates.close()
+    assert _code(await page.get("logs/lines")) == "not_supported"
 
 
 async def test_the_check_names_what_is_wrong(robot: Robot) -> None:
@@ -603,7 +728,9 @@ async def test_openapi_file_is_current(folders: Path) -> None:
     text = openapi.text()
     assert (paths.TREE / "contracts/openapi.json").read_text(encoding="ascii") == text
     schemas = json.loads(text)["components"]["schemas"]
-    of_messages = {name for name in HTTP if name not in ("UpdateStatus",)}
+    of_messages = {
+        name for name in HTTP if name not in ("UpdateStatus", "AskLogLines")
+    }  # the latter stands in the address
     assert of_messages <= set(schemas)
     assert schemas["SessionInfo"]["required"] == ["name", "signed_in"]
     refs = {part.split('"')[0] for part in text.split("#/components/schemas/")[1:]}

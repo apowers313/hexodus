@@ -7,7 +7,7 @@ from script import KEY, Script
 from simulated import SimulatedRobot, built
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")  # not longer: its time would go on beside all that comes later, and cost as much
 def _simulated() -> Iterator[SimulatedRobot]:
     if not built():
         pytest.skip("the guard is not built: tools/check cpp")

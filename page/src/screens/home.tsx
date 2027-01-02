@@ -69,7 +69,7 @@ function More({ keys, show, few, groups }: { keys: boolean; show: (next: Shows) 
   const recorders = useRecorders();
   const install = useInstall();
   const camera = cameraOf(info) !== undefined;
-  const walks = info.actions.includes('walk');
+  const walks = !info.replay && info.actions.includes('walk');
   // an iPhone has no full screen, and on an iPad a swipe down ends it, which is how the arm is moved
   const full = document.fullscreenEnabled && !/iPad|iPhone|Macintosh.*Mobile/.test(navigator.userAgent);
   const whole = () =>
@@ -105,10 +105,12 @@ function More({ keys, show, few, groups }: { keys: boolean; show: (next: Shows) 
       <div className="lines">
         {groups}
         {few && camera && recorders.map(({ name, act, why }) => !why && line(name, act))}
-        <button type="button" className="line" onClick={() => pop(shortcuts(info))}>
-          <span>Keyboard shortcuts</span>
-          <i className="chev" />
-        </button>
+        {!info.replay && (
+          <button type="button" className="line" onClick={() => pop(shortcuts(info))}>
+            <span>Keyboard shortcuts</span>
+            <i className="chev" />
+          </button>
+        )}
         {install && line('Install app', install)}
         {full && line(document.fullscreenElement ? 'Leave full screen' : 'Full screen', whole)}
       </div>
@@ -242,9 +244,10 @@ export function Home() {
     }
   }); // prettier-ignore
 
-  const body = info.actions.includes('pose');
-  const arm = info.joints.some((j) => j.direct);
-  const walks = info.actions.includes('walk');
+  const moves = !info.replay; // a recording is only looked at
+  const body = moves && info.actions.includes('pose');
+  const arm = moves && info.joints.some((j) => j.direct);
+  const walks = moves && info.actions.includes('walk');
   const swapped = kept('walkJoystick', DRIVING.walkJoystick) === 'right';
   // one rule for both pairs: across the floor at one side, height and turning at the other
   const [first, second] = (
@@ -256,7 +259,7 @@ export function Home() {
     ([side, upper, lower]) =>
       !keys && (
         <div key={side} className={`pad ${side}`}>
-          {four && controls.hand && <Stick stick={upper} />}
+          {four && moves && controls.hand && <Stick stick={upper} />}
           {walks && <Stick stick={lower} />}
         </div>
       ),
@@ -309,7 +312,7 @@ export function Home() {
         )}
         {has.robot && (
           <Panel name="robot" title="Robot" what="robot model" chip="Robot" link={{ text: 'Open', act: () => app.go('/robot') }} {...shared}>
-            {(width) => <PanelModelBox leads={width >= 200} old={old} />}
+            {(width) => <PanelModelBox leads={moves && width >= 200} old={old} />}
           </Panel>
         )}
       </div>
@@ -326,10 +329,10 @@ export function Home() {
           <div className="rows">
             <div className="foot" ref={foot}>{!tray && <NextStep />}</div>
             <div className="tools">
-              {info.actions.includes('stand') && <Posture look="tool" />}
+              {moves && info.actions.includes('stand') && <Posture look="tool" />}
               {walks && keys && <SpeedButton />}
-              <GripSign />
-              {camera && controls.hand && <PickUpSign />}
+              {moves && <GripSign />}
+              {moves && camera && controls.hand && <PickUpSign />}
               {taking && <GrabButton />}
               {camera && <span className="shots"><Recorders /></span>}
               <span className="groups">{body && opener('body', 'Body')}{arm && opener('arm', 'Arm and gripper')}</span>
@@ -344,7 +347,7 @@ export function Home() {
           </div>
         </div>
         {second}
-        {tall && <StopButton second />}
+        {tall && moves && <StopButton second />}
       </div>
     </div>
   ); // prettier-ignore

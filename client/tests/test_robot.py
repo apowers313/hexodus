@@ -129,6 +129,40 @@ def test_battery_computer_and_display(scripted: Robot, script: Script) -> None:
     assert script.asked[-1] == ("display", {"text": "Hello", "seconds": 3})
 
 
+def test_it_lies_down_and_then_shuts_down(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    """With the control that this program has. That of another ends nothing."""
+    with Robot() as other, pytest.raises(HeldByOther):
+        other.shut_down()
+    assert real.state["force"] == "holding" and not real.host.off.is_set()
+    assert robot.shut_down() > 0
+    assert real.state["force"] == "limp" and real.host.off.is_set()
+
+
+def test_one_that_lies_shuts_down_and_one_on_its_feet_takes_control_for_it(robot: Robot, real: SimulatedRobot) -> None:
+    real.lie_down()
+    with robot.control("idle"):  # of no use to it, and in the way
+        robot.shut_down()
+    assert real.host.off.is_set()
+    real.host.start_again()
+    with robot.control("stands up") as c:
+        c.arm()
+        c.stand()
+    robot.shut_down()
+    assert real.state["force"] == "limp" and real.host.off.is_set()
+
+
+def test_a_stop_while_it_lies_down_shuts_nothing_down(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
+    def stop() -> None:
+        until(lambda: real.status == "lying_down")
+        real.press_stop()
+
+    with meanwhile(stop), pytest.raises(Stopped):
+        robot.shut_down()
+    with pytest.raises(Stopped):  # a person looks first
+        robot.shut_down()
+    assert real.state["force"] == "holding" and not real.host.off.is_set()
+
+
 @pytest.mark.parametrize(("rate", "rounds"), [(30, 30), (10, 10), (20, 20)])
 def test_which_states_come_at_the_rate_asked(rate: float, rounds: int) -> None:
     """Out of a second of the robot."""
@@ -490,6 +524,20 @@ def test_a_walk_says_what_measured_its_way(standing: Control, real: SimulatedRob
     way = standing.walk(forward=0.1, meters=0.15)
     assert way.by == "steps" and way.estimated == pytest.approx((0.15, 0, 0), abs=0.02)
     assert standing.walk(forward=0.1, seconds=0.2).by == "steps"
+
+
+def test_a_walk_says_that_it_was_held_up(standing: Control, real: SimulatedRobot) -> None:
+    free = standing.walk(forward=0.1, seconds=3)
+    assert free.held_up == 0
+    with later(real, 1, lambda: (real.hold_up(), pause(real, 1), real.hold_up())):
+        held = standing.walk(forward=0.1, seconds=3)
+    assert held.held_up == 2
+    assert held.commanded == pytest.approx(free.commanded, abs=0.01)
+    assert held.estimated[0] < free.estimated[0] - 0.03
+    with later(real, 1, real.hold_up):
+        held = standing.walk(forward=0.1, meters=0.2)
+    assert held.held_up == 1 and held.estimated[0] == pytest.approx(0.2, abs=0.02)
+    assert standing.walk(forward=0.1, seconds=0.5).held_up == 0
 
 
 def test_a_walk_with_a_gait_by_name(standing: Control, robot: Robot, real: SimulatedRobot) -> None:
@@ -907,6 +955,16 @@ def test_a_silent_sensor_raises_pythons_own_error(robot: Robot, real: SimulatedR
     real.sensors.held.add("scan")
     with pytest.raises(TimeoutError, match="scan sent nothing for 1 s"):
         next(scans)
+
+
+def test_everything_is_recorded_until_it_is_ended(scripted: Robot, script: Script) -> None:
+    name = "recording-000003-no-date.mcap"
+    script.pages["recording"] = {"recording": {"name": name, "seconds": 0.0}}
+    assert scripted.record_everything(20) == name
+    assert script.asked[-1] == ("recording", {"seconds": 20})
+    script.pages["recording/end"] = {}
+    scripted.end_recording()
+    assert script.asked[-1][0] == "recording/end"
 
 
 def test_pictures_and_videos_on_the_robot(scripted: Robot, script: Script, tmp_path: Path) -> None:

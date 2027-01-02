@@ -548,7 +548,7 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
         page.post("/api/v1/login", json={"password": secrets[1], "name": "Desktop"})
         body = {"current": PASSWORD, "new": secrets[3]}
         assert page.post("/api/v1/password", json=body).status_code == 204
-        log = page.get("/api/v1/logs").text
+        log = page.get("/api/v1/logs").text + page.get("/api/v1/logs/lines?lines=500").text
     with computer.http(Authorization=f"Bearer {secrets[-1]}") as program:
         assert program.post("/api/v1/stop", json={"reason": "to be recorded"}).status_code == 204
     until(lambda: (computer.var / "web/stops.json").exists())
@@ -556,9 +556,9 @@ def test_no_secret_in_logs_and_recordings(computer: Computer) -> None:
     def written() -> int:
         return sum(file.stat().st_size for file in (computer.var / "recordings").rglob("*.mcap"))
 
-    for _ in range(2):  # the recorder writes once a second: what the second time holds came after the stop
-        before = written()
-        until(lambda before=before: written() > before)
+    # While every joint is limp only the stop makes the recorder write. The rest it writes at its end, below.
+    before = written()
+    until(lambda: written() > before)
     secrets.append((computer.secrets / "password").read_text().strip().rpartition("$")[2])
     os.kill(computer.inside("rospider-recorder.service"), signal.SIGTERM)
     computer.started["rospider-recorder.service"].wait(HANG)

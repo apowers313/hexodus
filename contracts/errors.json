@@ -141,6 +141,10 @@
    "http": 404,
    "text": "Not found."
   },
+  "replay": {
+   "http": 409,
+   "text": "This is a recording, not the robot. Nothing can be steered."
+  },
   "wifi_wrong_password": {
    "http": 409,
    "text": "The robot couldn't join: wrong Wi-Fi password."

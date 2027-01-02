@@ -54,6 +54,9 @@ export const api = {
   meters: () => read<Http.Meters>('meters'),
   stops: () => read<Http.Stops>('stops'),
   settings: () => read<Http.SettingsReport>('settings'),
+  /** Some lines that the robot's programs wrote, newest first. */
+  logLines: (part?: Http.LogLine['part'], before?: string) =>
+    read<Http.LogLines>(`logs/lines?${new URLSearchParams({ ...(part && { part }), ...(before && { before }) })}`, 60),
   check: () => read<Http.CheckReport>('check', 60),
   update: () => read<Http.UpdateStatus>('update'),
   setup: () => read<Http.SetupInfo>('setup'),
@@ -82,6 +85,11 @@ export const api = {
   recordVideo: async (seconds?: number) =>
     (await (await post('video', seconds === undefined ? undefined : { seconds }, 30)).json()) as Http.VideoState,
   endVideo: async () => (await (await post('video/end', undefined, 30)).json()) as Http.VideoState,
+  recording: () => read<Http.RecordingState>('recording'),
+  recordEverything: async () => (await (await post('recording', undefined, 30)).json()) as Http.RecordingState,
+  endRecording: async () => (await (await post('recording/end', undefined, 30)).json()) as Http.RecordingState,
+  replay: () => read<Http.ReplayState>('replay'),
+  setReplay: async (body: Http.SetReplay) => (await (await post('replay', body)).json()) as Http.ReplayState,
   batteryWarning: (percent: number) => post('settings/battery-warning', { percent }),
   lieDownAfter: (seconds: number) => post('settings/lie-down-after', { seconds }),
   chimes: () => read<Http.Chimes>('chimes'),
@@ -93,7 +101,7 @@ export const api = {
   install: (version: string) => update('install', { version }),
   goBack: () => update('go-back'),
   restart: () => update('restart'),
-  powerOff: () => update('power-off'),
+  powerOff: async () => (await (await post('update/power-off', undefined, 65)).json()) as Http.ShutDown,
   /** Goes on after the page is gone. */
   stop: async (): Promise<{ guardSilent: boolean }> => {
     try {

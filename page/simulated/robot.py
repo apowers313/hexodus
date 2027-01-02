@@ -76,20 +76,42 @@ def update_service(robot: Simulation, place: Place, connection: socket.socket) -
     service = Service(place, connection)
     service.releases.stop = lambda: None
     service.releases.boot = lambda: restart(robot)
+    service._power_off = service._accept  # never this computer  # pyright: ignore[reportPrivateUsage]
     service.serve()
 
 
+# Simulated time stands still while anybody works, so while this waits for the next step without sleeping. It goes on
+# by as many milliseconds as a line says, and freely when the other side is gone.
+STEPS = """
+import os, select, time
+os.write(1, b"\\n")
+while True:
+    while not select.select([0], [], [], 0)[0]:
+        os.sched_yield()  # others first
+    line = os.read(0, 20)
+    if not line:
+        break
+    time.sleep(int(line) / 1000)
+    os.write(1, b"\\n")
+"""
+
+
 def hand(robot: Simulation, connection: socket.socket) -> None:
-    """One line of a test: `home`, `until it rests`, or a command of the simulator."""
-    line = connection.recv(200).decode().strip()
+    """One line of a test: `home`, `until it rests`, `round`, `time`, or a command of the simulator."""
+    line, answer = connection.recv(200).decode().strip(), "done"
+    if line == "time":
+        subprocess.run([sys.executable, "-c", STEPS], stdin=connection, stdout=connection, check=False)
+        return
     if line == "home":
         home(robot)
     elif line == "until it rests":
         while robot.witness.state.get("status") in ("moving", "settling"):
             time.sleep(0.05)
+    elif line == "round":
+        answer = str(robot.witness.state["round"])
     else:
         obey(robot, line)
-    connection.sendall(b"done\n")
+    connection.sendall(f"{answer}\n".encode())
 
 
 def listen(path: Path, answer: Callable[[socket.socket], None]) -> socket.socket:

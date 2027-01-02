@@ -89,7 +89,7 @@ const holderName = (holder: Party, me: string | undefined) =>
 export type Sign =
   | 'spin' | 'offline' | 'device' | 'check' | 'ring' | 'dot' | 'arrow' | 'octagon' | 'warning' | 'caution' | 'assistant'
   | 'link' | 'battery' | 'clock' | 'question' | 'plug' | 'cross' | 'minus' | 'plus' | 'info' | 'download' | 'camera' | 'video'
-  | 'size' | 'aside' | 'square'; // prettier-ignore
+  | 'square' | 'power'; // prettier-ignore
 
 /** No value on the page can be trusted: no connection, or a Stop that nobody has answered. */
 export const blind = (view: View) => view.link !== 'on' || !view.state || view.stop === 'wait' || view.stop === 'fail';
@@ -293,7 +293,9 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
         }); // prettier-ignore
         break;
       case 'supply_off':
-        add(code, level, 'The servos have no power', switchOn(info), { parts: ['battery'] });
+        add(code, level, 'The servos have no power', `${switchOn(info)} ${goesOn(info, around, 'servo power')}`, {
+          parts: ['battery'],
+        });
         break;
       case 'settings_refused': {
         const mistake = around.mistakes[0];
@@ -354,7 +356,8 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
           code,
           level,
           'Control board not responding',
-          "The robot can't be moved or stopped from here. Before you touch it, turn off its power switch: if it stands, it will drop. Then check the USB cable and turn it on again.",
+          // the board says nothing then, so nobody can know which of the two it is
+          `The robot can't be moved or stopped from here. That is normal while its power switch is off: the servos have no power then. ${goesOn(info, around, 'the control board')} Otherwise turn off its power switch before you touch the robot: if it stands, it will drop. Then check the USB cable and turn it on again.`,
           {
             parts: ['battery', 'tilt'],
           },
@@ -385,6 +388,12 @@ export function faultsNow(view: View, info: RobotInfo, around: Around): Fault[] 
       facts: [['Latency', `${view.delay} ms`], ['Limit', '500 ms']],
     }); // prettier-ignore
   return found.sort((a, b) => Number(b.level === 'warning') - Number(a.level === 'warning'));
+}
+/** What needs neither the control board nor the power of the servos, but for a sensor that gives nothing. */
+function goesOn(info: RobotInfo, { silent }: Around, without: string): string {
+  const titles = info.sensors.filter((s) => !silent?.includes(s.name)).map((s) => lower(s.title));
+  const all = [...titles, 'logs'];
+  return upper(`${[all.slice(0, -1).join(', '), all.at(-1)].filter(Boolean).join(' and ')} work without ${without}.`);
 }
 /** What the robot did by itself, and what a person is to do, from the sentences of a fault. */
 export function didAndDo(more: string): [did: string, todo: string] {
@@ -508,6 +517,13 @@ export function stoppedBy(by: Party | undefined, me: string | undefined): string
   return `Stopped by ${who(by)}`;
 }
 
+/** The same as an entry of the log, which tells why a robot stopped itself. */
+export function stopEntry(by: Party | undefined, reason: string | undefined, me: string | undefined) {
+  if (by?.kind === 'guard' && reason === 'board_silent')
+    return { text: 'Control board stopped responding', more: 'That is normal when the power switch is turned off.' };
+  return { text: stoppedBy(by, me) + (by?.kind === 'guard' ? whyOf(reason) : '') };
+}
+
 // ---------------------------------------------------------------- refusals
 
 /** The page arms the robot by itself, so the robot's own sentence would not help here. */
@@ -561,8 +577,8 @@ export function eventEntry(event: Event, view: View, info: RobotInfo, at: number
   const line = (kind: Entry['kind'], text: string, more?: string): Entry => ({ at, text, kind, from, more });
   switch (event.what) {
     case 'stopped': {
-      const why = by?.kind === 'guard' ? whyOf(event.reason) : '';
-      return line('stop', stoppedBy(by, me) + why, event.part && jointTitle(info, event.part));
+      const { text, more } = stopEntry(by, event.reason, me);
+      return line('stop', text, more ?? (event.part && jointTitle(info, event.part)));
     }
     case 'stop_cleared':
       return line('stop', 'Stop cleared');

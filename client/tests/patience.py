@@ -14,12 +14,12 @@ HANG = 900.0
 ROUND = 1 / 30  # seconds of the guard
 
 
-def until(done: Callable[[], object], what: Callable[[], object] = str) -> Any:
-    """What it found."""
+def until(done: Callable[[], object], what: Callable[[], object] = str, every: float = 0.01) -> Any:
+    """What it found. `every`: more seconds for a question that costs much, such as one to the web program."""
     end = time.monotonic() + HANG
     while not (found := done()):
         assert time.monotonic() < end, f"it did not happen: {what()}"
-        time.sleep(0.01)
+        time.sleep(every)
     return found
 
 

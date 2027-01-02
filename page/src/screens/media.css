@@ -70,6 +70,12 @@
   color: #fff;
   font-size: var(--fs-s);
 }
+.all {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #fff;
+}
 .thumbs small {
   display: block;
   padding: 2px 8px;

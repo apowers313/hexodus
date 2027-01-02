@@ -1,7 +1,7 @@
 """The recorder: python -m rospider_os.recorder
 
 State and scans are kept while a servo holds and for one minute afterward, events always. Beside that it keeps pictures
-and videos for the owner when the web program asks for them (media.py).
+and videos for the owner when the web program asks for them (media.py), and recordings of everything (everything.py).
 """
 
 import asyncio
@@ -19,6 +19,7 @@ from hexodus.wire.messages.sensors import SensorRequest
 from hexodus.wire.sensors import SensorReader
 from rospider_os import paths, settings
 from rospider_os.recorder import viewer
+from rospider_os.recorder.everything import Everything
 from rospider_os.recorder.media import Media, serve
 from rospider_os.recorder.store import Item, Store
 from rospider_os.robotfile import load_robot
@@ -34,13 +35,14 @@ log = logging.getLogger("recorder")
 
 
 class Recorder:
-    def __init__(self, store: Store) -> None:
-        self._store = store
+    def __init__(self, store: Store, everything: Everything | None = None) -> None:
+        self._store, self._everything = store, everything or Everything({}, None, store.room)
         self._items: list[Item] = []
         self._size = 0
         self._head: Item | None = None
         self._faults: list[str] = []
         self._until = float("-inf")
+        self._keeps = False  # state and scans, for the ring
         self._active = asyncio.Event()
 
     def line(self, line: bytes) -> None:
@@ -53,16 +55,19 @@ class Recorder:
         match message:
             case GuardHello():
                 self._head = Item("/hello", message.now, line)
+                self._everything.add(self._head)
             case State():
                 if message.force in ("holding", "mixed"):
                     self._until = message.now + TAIL
-                if message.now < self._until:
-                    self._active.set()
-                    self._add(Item("/state", message.now, line))
-                else:
-                    self._active.clear()
+                self._keeps = message.now < self._until
+                self._look()
+                item = Item("/state", message.now, line)
+                self._everything.add(item)
+                if self._keeps:
+                    self._add(item)
             case Event():
                 self._items.append(Item("/event", message.now, line))
+                self._everything.add(self._items[-1])
                 by_itself = message.by is not None and message.by.kind == "guard"
                 if (message.what == "stopped" and by_itself) or (
                     message.what == "lying_down" and message.reason in OWN_ACTIONS
@@ -70,6 +75,13 @@ class Recorder:
                     self._faults.append(message.reason or message.what)
             case _:
                 pass
+
+    def _look(self) -> None:
+        """Whether anybody wants scans now."""
+        if self._keeps or self._everything.recording:
+            self._active.set()
+        else:
+            self._active.clear()
 
     def _add(self, item: Item) -> None:
         if self._size < WAITING:
@@ -87,11 +99,12 @@ class Recorder:
                         self.line(await guard.read())
                 finally:
                     await guard.close()
-            self._active.clear()
+            self._keeps = False
+            self._look()
             await asyncio.sleep(AGAIN)
 
     async def scans(self, name: str, socket: str) -> None:
-        """Asks for every scan while state is recorded. A sensor that is missing leaves a gap."""
+        """Asks for every scan while state is recorded, or everything. A sensor that is missing leaves a gap."""
         while True:
             await self._active.wait()
             with contextlib.suppress(OSError, Refusal):
@@ -101,7 +114,10 @@ class Recorder:
                     while self._active.is_set():
                         answer = await reader.ask(SensorRequest(want={"scan": "raw"}, after=number, wait_ms=1000))
                         number = answer.item.number
-                        self._add(Item(f"/{name}", answer.item.taken, viewer.scan(answer, time.time() - clock.now())))
+                        item = Item(f"/{name}", answer.item.taken, viewer.scan(answer, time.time() - clock.now()))
+                        self._everything.add(item)
+                        if self._keeps:
+                            self._add(item)
                 finally:
                     await reader.close()
             await asyncio.sleep(AGAIN)
@@ -142,12 +158,12 @@ async def run() -> None:
     owner = settings.load_joined().owner
     known = load_robot(owner.robot).sensor
     sensors = [s for s in known if "scan" in s.kinds]
-    camera = next((paths.sensor_socket(s.socket) for s in known if "color" in s.kinds), None)
-    store = Store(
-        paths.var_dir() / "recordings", int(owner.recorder.keep_gib * 2**30), viewer.schemas([s.name for s in sensors])
-    )
-    recorder = Recorder(store)
-    media = Media(paths.media_dir(), camera, store.room)
+    camera = next(((s.name, paths.sensor_socket(s.socket), s.kinds) for s in known if "color" in s.kinds), None)
+    topics = viewer.schemas([s.name for s in sensors])
+    store = Store(paths.var_dir() / "recordings", int(owner.recorder.keep_gib * 2**30), topics)
+    everything = Everything(topics, camera, store.room)
+    recorder = Recorder(store, everything)
+    media = Media(paths.media_dir(), camera[1] if camera else None, store.room, everything)
     notify("READY=1")
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(alive())  # also while a slow card holds up its thread: a new start would not make it faster

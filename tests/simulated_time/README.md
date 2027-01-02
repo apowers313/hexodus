@@ -11,21 +11,22 @@ for an hour takes a moment.
 build/dev/tests/simulated_time/simulated-time COMMAND...
 ```
 
-With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, and how much here.
+With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, and how much here. The seconds that pytest
+tells are those of the real clock (`client/tests/session.py`). With `-n` each of the runs side by side has a clock of its own.
 
 ## What to know when you write a test
 
 - **Write it as usual**: `time.sleep`, `until`, timeouts, threads, processes. All of them use the simulated clock, also `time.time()`.
 - **Work takes no time.** Two things that used to come one after the other, because a program needs a while to start, now come at
   the same moment. Wait for what you need, as always.
-- **A loop that never waits stops the time for everybody.** Put `time.sleep` into it. Every ten minutes the run then names who works. It goes on all the
+- **A loop that never waits stops the time for everybody.** Put `time.sleep` into it. While a test is under way, every ten minutes the run then names who works. It goes on all the
   same, because a slow computer may need that long for an honest calculation.
 - **A program started without `LD_PRELOAD` and `SIMULATED_TIME`** in its environment waits on the real clock, and the others do
   not wait for it. Hand both on when you give a program an environment of its own, as `tests/system/units.py` does.
 - **It says nothing about the robot's computer.** Whether that one keeps its times is measured there: `tests/board/check.py`,
   `tests/robot/key_to_servo.py`.
 
-The tests of the page on the whole simulated robot (`page/simulated`) have a browser outside, which keeps the real clock. For them there is
+The tests of the page on the whole simulated robot (`page/simulated`) have a browser outside, whose clock `page/simulated/time.ts` turns together with that of the robot. For them there is
 `simulated-time --beside-real COMMAND...`: the time of the robot still waits for everybody who works, so no answer of the
 simulated board comes too late, but it is never ahead of the real one.
 
@@ -45,6 +46,10 @@ slept all the time. (While a thread goes to sleep or starts a program the kernel
 in which call it waits, and the kernel answers only when it has left the processor.) If that holds for all, there was a moment when nobody worked. And nobody was about to: the kernel wakes the
 reader of a message before the one who sends it goes on. Three things the kernel does later, on its own, and the conductor looks for
 each: what was written to a pseudo terminal, packets of a processor with much to do, and connections with very small buffers.
+
+**Who ends a wait?** Something real may end it at the same time as the conductor: a timer of the kernel, the graphics card, a program with the real
+clock. So the moment of a wait is one number in the shared memory, and the conductor takes it by an exchange: either the moment comes, or the wait has
+ended and the conductor looks again.
 
 Programs that are left when the command has ended are killed: nobody moves their clock any more.
 

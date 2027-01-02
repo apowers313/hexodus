@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from hexodus.wire.messages.guard import Event, GuardHello, State
+from hexodus.wire.messages.sensors import Part, SensorItem
 from hexodus.wire.sensors import Answer
 from rospider_os.paths import TREE
 from rospider_os.recorder.store import FORMAT
@@ -107,9 +108,72 @@ def scan(answer: Answer, offset: float) -> bytes:
     return json.dumps(message, separators=(",", ":")).encode()
 
 
+# ---------------------------------------------------------------- pictures, as ROS 2 writes them
+
+_HEADER = """================================================================================
+MSG: std_msgs/Header
+builtin_interfaces/Time stamp
+string frame_id
+================================================================================
+MSG: builtin_interfaces/Time
+int32 sec
+uint32 nanosec
+"""
+_COLOR = f"std_msgs/Header header\nstring format\nuint8[] data\n{_HEADER}"
+_DEPTH = f"""std_msgs/Header header
+uint32 height
+uint32 width
+string encoding
+uint8 is_bigendian
+uint32 step
+uint8[] data
+{_HEADER}"""
+
+
+def pictures(name: str) -> dict[str, tuple[str, str, bytes]]:
+    """Topic -> name, kind and text of the schema, for the camera of that name.
+
+    The pictures themselves are in the form of ROS 2, which viewers show and which adds 60 bytes to each.
+    """
+    full = SensorItem.model_json_schema(by_alias=True)
+    about = _simple(full, full.get("$defs", {}))
+    return {
+        f"/{name}": ("rospider.SensorItem", "jsonschema", json.dumps(about).encode()),
+        f"/{name}/color": ("sensor_msgs/msg/CompressedImage", "ros2msg", _COLOR.encode()),
+        f"/{name}/depth": ("sensor_msgs/msg/Image", "ros2msg", _DEPTH.encode()),
+    }
+
+
+def _text(text: str) -> bytes:
+    """A string, and zeros up to the next number of four bytes."""
+    data = text.encode() + b"\0"
+    return struct.pack("<I", len(data)) + data + bytes(-len(data) % 4)
+
+
+def picture(part: Part, data: bytes, frame: str, time: float) -> bytes:
+    """A JPEG, or distances of 16 bits in millimeters, as a message of ROS 2. time: of the day."""
+    second, rest = divmod(max(0.0, time), 1)
+    head = b"\0\1\0\0" + struct.pack("<iI", int(second), int(rest * 1e9)) + _text(frame)
+    if part.as_ == "jpeg":
+        return head + _text("jpeg") + struct.pack("<I", len(data)) + data
+    width, height = part.width or 0, part.height or 0
+    size = struct.pack("<II", height, width)
+    return head + size + struct.pack("<I6sBxII", 6, b"16UC1", 0, 2 * width, len(data)) + data
+
+
+def picture_data(message: bytes, size: int) -> bytes:
+    """The `size` bytes of a picture that `picture` has packed: they are its end."""
+    return message[len(message) - size :]
+
+
 def contract() -> str:
     """The format number and every field, also those that viewers do not understand."""
     topics = {topic: model.model_json_schema() for topic, model in TOPICS.items()} | {"/scan": _SCAN}
+    # only in a recording of everything, for a camera of this name
+    topics |= {
+        topic: SensorItem.model_json_schema(by_alias=True) if kind == "jsonschema" else {"ros2msg": name}
+        for topic, (name, kind, _) in pictures("camera").items()
+    }
     return json.dumps({"format": FORMAT, "topics": topics}, indent=1) + "\n"
 
 

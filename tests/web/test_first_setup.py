@@ -534,6 +534,12 @@ def test_both_sides_mean_the_same_address() -> None:
     assert all(WifiNetwork(name="x", signal=1, kind=k) for k in ("password", "open", "user_name", "other"))  # type: ignore[arg-type]
 
 
+def test_a_person_is_told_to_open_the_name_without_https():
+    """Apple's browsers hang at https and a name that they do not know."""
+    assert first_setup.address.to_open("robot-7f3a", short=True) == "http://robot-7f3a.local"
+    assert first_setup.address.to_open("robot-7f3a", short=False) == "https://robot-7f3a.local:8443"
+
+
 def test_a_damaged_file_does_not_put_a_code_into_the_log(folders: Path, caplog: pytest.LogCaptureFixture) -> None:
     (paths.run_dir() / "network.json").write_text(json.dumps({"format": 2, "code": "k7m2-9xpw"}))
     assert first_setup.told() == NetworkTold(format=1)
@@ -599,14 +605,14 @@ async def test_the_page_before_the_warning_offers_the_number_to_who_came_by_name
     monkeypatch.setattr(first_setup, "interface_has", interface_has)
     app = first_setup.without_https("robot-7f3a", "https://robot-7f3a.local")
 
-    async def page(asked: str, arrived: str) -> str:
+    async def page(asked: str, arrived: str, browser: str = CHROMIUM) -> str:
         async def on_robot(scope: Any, receive: Any, send: Any) -> None:
             await app(scope | {"server": (arrived, 8080)}, receive, send)
 
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(on_robot), base_url="http://x", timeout=HANG
         ) as client:
-            return (await client.get("/", headers={"Host": asked})).text
+            return (await client.get("/", headers={"Host": asked, "User-Agent": browser})).text
 
     for arrived in ("192.0.2.7", "fe80::7%wlan0"):
         text = await page("robot-7f3a.local", arrived)
@@ -614,6 +620,15 @@ async def test_the_page_before_the_warning_offers_the_number_to_who_came_by_name
         assert 'href="https://192.0.2.7/"' in text
         assert "192.168.7.1" not in text  # that network is another one
     assert "does not open" not in await page("192.0.2.7", "192.0.2.7")
+
+    # Apple's browsers hang at a name whose certificate they do not know, and show their warning for a number.
+    for browser in (
+        f"{MAC}AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+        f"{PHONE}Version/27.2 Mobile/15E148 Safari/604.1",
+        f"{PHONE}CriOS/143.0.0.0 Mobile/15E148 Safari/604.1",
+    ):
+        text = await page("robot-7f3a.local", "192.0.2.7", browser)
+        assert '<a href="https://192.0.2.7/">Continue</a>' in text and "https://robot-7f3a.local" not in text
 
 
 @pytest.mark.parametrize(

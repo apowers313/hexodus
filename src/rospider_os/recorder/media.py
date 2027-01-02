@@ -1,7 +1,8 @@
-"""Pictures and videos for the owner, taken with the robot's camera and kept in recordings/media/ until deleted.
+"""Pictures, videos and recordings for the owner, kept in recordings/media/ until deleted.
 
 media/picture-000012-20261230T211405Z.jpg          the number gives the order, also when the clock was wrong
 media/video-000013-20261230T211500Z.webm           and beside it .jpg, its first picture
+media/recording-000014-20261230T212000Z.mcap       everything at once (everything.py)
 
 A video goes on without a client: until somebody ends it, its time is up, or the card is nearly full.
 """
@@ -26,18 +27,32 @@ from hexodus.wire.messages import MAX_TO_GUARD, Message, Refusal, parse
 from hexodus.wire.messages.sensors import SensorRequest
 from hexodus.wire.sensors import Answer, SensorReader
 from rospider_os import files, paths
-from rospider_os.messages.http import LONGEST_VIDEO, MEDIA_NAME, MediaFile, MediaList, VideoEnd, VideoNow, VideoState
+from rospider_os.messages.http import (
+    LONGEST_VIDEO,
+    MEDIA_NAME,
+    MediaFile,
+    MediaList,
+    RecordingState,
+    VideoEnd,
+    VideoNow,
+    VideoState,
+)
 from rospider_os.messages.media import (
+    AskRecording,
     AskVideo,
     DeleteMedia,
+    EndRecording,
     EndVideo,
     ListMedia,
     MediaDone,
     MediaRefused,
+    RecordEverything,
     RecordVideo,
     TakePicture,
 )
-from rospider_os.recorder import webm
+from rospider_os.recorder import everything as whole
+from rospider_os.recorder import store, webm
+from rospider_os.recorder.everything import Everything
 from rospider_os.transport import LineServer
 
 CLUSTER = 2.0  # seconds between two writes: what a power cut can cost
@@ -47,6 +62,7 @@ SHORTEST = 1 / 15  # seconds between two pictures of a video
 ENCODER = 10.0  # seconds: a program that needs longer for one picture hangs
 NAME = re.compile(MEDIA_NAME)
 STAMP = "%Y%m%dT%H%M%SZ"
+KINDS: dict[str, Literal["picture", "video", "recording"]] = {".jpg": "picture", ".webm": "video", ".mcap": "recording"}
 
 log = logging.getLogger("media")
 
@@ -116,10 +132,12 @@ class Media:
         folder: Path,
         camera: Path | None,  # its socket
         room: Callable[[], int],  # bytes that may still be written
+        everything: Everything | None = None,
         *,
         clock_set: Callable[[], bool] = clock.is_set,
     ) -> None:
         self._folder, self._camera, self._room, self._clock_set = folder, camera, room, clock_set
+        self._everything = everything or Everything({}, None, room)
         self._video: _Video | None = None
         self._last: VideoEnd | None = None
         self._number = 0
@@ -135,7 +153,7 @@ class Media:
             try:
                 if path.suffix == ".new":
                     path.unlink()
-                elif NAME.match(path.name) and path.suffix == ".webm" and _length(path) is None:
+                elif NAME.match(path.name) and path.suffix != ".jpg" and _length(path) is None:
                     self._finish(path)
             except OSError as error:
                 log.warning("%s could not be repaired: %s", path.name, error.strerror)
@@ -144,9 +162,12 @@ class Media:
 
     def _finish(self, path: Path) -> None:
         try:
-            log.info("%s: %.0f s", path.name, webm.complete(path))
-        except webm.Damaged:
-            log.warning("%s holds no picture and is deleted", path.name)
+            if path.suffix == ".mcap":
+                log.warning("%s had no proper end: %d messages were saved", path.name, whole.complete(path))
+            else:
+                log.info("%s: %.0f s", path.name, webm.complete(path))
+        except (webm.Damaged, whole.Damaged):
+            log.warning("%s holds nothing and is deleted", path.name)
             _remove(path)
 
     def files(self) -> list[MediaFile]:
@@ -157,14 +178,14 @@ class Media:
     def _about(self, path: Path) -> MediaFile | None:
         try:
             size = path.stat().st_size
-            if path.suffix == ".webm" and path.name not in self._lengths and (length := _length(path)):
+            if path.suffix != ".jpg" and path.name not in self._lengths and (length := _length(path)):
                 self._lengths[path.name] = length
         except OSError:
             return None  # deleted meanwhile
         stamp = path.stem.split("-", 2)[2]
         return MediaFile(
             name=path.name,
-            kind="video" if path.suffix == ".webm" else "picture",
+            kind=KINDS[path.suffix],
             bytes=size,
             time=None if stamp == "no-date" else f"{datetime.strptime(stamp, STAMP).isoformat()}Z",
             seconds=self._lengths.get(path.name),
@@ -178,7 +199,9 @@ class Media:
 
     async def _need_room(self) -> None:
         if await asyncio.to_thread(self._room) <= 0:
-            raise Refusal("no_space", "The robot's storage is nearly full. Delete pictures or videos first.")
+            raise Refusal(
+                "no_space", "The robot's storage is nearly full. Delete pictures, videos or recordings first."
+            )
 
     # ------------------------------------------------------------ what can be asked for
 
@@ -233,16 +256,38 @@ class Media:
         return self.state()
 
     async def delete(self, name: str) -> None:
-        if self._video and self._video.path.name == name:
-            raise Refusal("busy", "This video is still being recorded. End it first.")
+        made = self._everything.recording
+        if name in {p.path.name for p in (self._video, made) if p}:
+            raise Refusal("busy", "This is still being recorded. End it first.")
         with _card():
             if not await asyncio.to_thread(_remove, self._folder / name):
-                raise Refusal("not_found", "The robot has no picture or video of that name.")
+                raise Refusal("not_found", "The robot has no picture, video or recording of that name.")
 
     async def close(self) -> None:
         if (video := self._video) and video.task:
             video.task.cancel()
             await asyncio.wait([video.task])
+        await self._everything.close()
+
+    # ------------------------------------------------------------ everything
+
+    def recording(self) -> RecordingState:
+        return self._everything.state()
+
+    async def record(self, seconds: float | None) -> RecordingState:
+        async with self._begins:
+            if self._everything.recording:
+                raise Refusal("busy", "Everything is being recorded already.")
+            await self._need_room()
+            with _card():
+                path = await asyncio.to_thread(self._new, "recording", "mcap")
+                await self._everything.begin(path, seconds)
+            return self.recording()
+
+    async def end_recording(self) -> RecordingState:
+        """Returns when the file is finished. Without a recording it changes nothing."""
+        await self._everything.end()
+        return self.recording()
 
     # ------------------------------------------------------------ one video
 
@@ -360,6 +405,9 @@ def _cover(video: Path) -> Path:
 
 
 def _length(path: Path) -> float | None:
+    """None: it has no end yet."""
+    if path.suffix == ".mcap":
+        return store.length(path)
     try:
         return webm.seconds(path)
     except webm.Damaged:
@@ -452,6 +500,12 @@ async def _answer(media: Media, request: object) -> MediaDone:
             return MediaDone(t="done", video=await media.end())
         case AskVideo():
             return MediaDone(t="done", video=media.state())
+        case RecordEverything():
+            return MediaDone(t="done", recording=await media.record(request.seconds))
+        case EndRecording():
+            return MediaDone(t="done", recording=await media.end_recording())
+        case AskRecording():
+            return MediaDone(t="done", recording=media.recording())
         case DeleteMedia():
             await media.delete(request.name)
             return MediaDone(t="done")

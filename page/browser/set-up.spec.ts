@@ -92,7 +92,7 @@ test('the keyboard alone sets the robot up', async ({ page, server }) => {
   await page.keyboard.type(server.wifiPassword);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: "Watch the robot's display" })).toBeVisible();
-  await expect(page.getByRole('link')).toHaveAttribute('href', `https://${server.robot.info.name}.local`);
+  await expect(page.getByRole('link')).toHaveAttribute('href', `http://${server.robot.info.name}.local`);
   expect(await layout(page)).toEqual([]);
   expect(server.password).toBe(CHOSEN);
 });

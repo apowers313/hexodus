@@ -54,5 +54,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
       - run: tools/setup --sandbox
       - run: tools/check ros
-      - run: tools/dev python -m pytest tests/host
+      - run: tools/dev python -m pytest -n auto --dist worksteal tests/host
         if: ${{ !cancelled() }}

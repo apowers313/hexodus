@@ -54,6 +54,11 @@ rm -rf --one-file-system "$work/new"
 mkdir -p "$work/new/pictures"
 "$root/tools/dev" python -c "import sys; from PIL import Image
 for n in range(10): Image.effect_noise((640, 480), 60).convert('RGB').save(f'{sys.argv[1]}/{n}.jpg')" "$work/new/pictures"
+(
+  export NANO_WORK=$work
+  . "$root/boards/jetson-nano/common.sh"
+  cp "$(fetch "$E2FSCK_AMD64_URL" "$E2FSCK_AMD64_SHA256")" "$work/new/e2fsck.deb"
+)
 SANDBOX=$work/emulator "$root/tools/sandbox/enter" env FAKEROOTDONTTRYCHOWN=1 fakeroot-sysv \
   bash /src/tests/power/make-card /src/build/power/new > "$work/card.log" 2>&1 || { tail -n 20 "$work/card.log" >&2; exit 1; }
 mv "$work/new/card.img" "$work/new/starter" "$work/"

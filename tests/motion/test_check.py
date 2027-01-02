@@ -15,7 +15,7 @@ import pytest
 
 from rospider_os import motion, paths
 from rospider_os.motion import GaitFailed, Observation, Plan, WayPoint, Wish, check, gaits, legged
-from rospider_os.motion.trial import Trial, robot_for
+from rospider_os.motion.trial import DOWN, Trial, margin_of, robot_for
 
 NAMES = list(robot_for("rospider")[0].joints)
 PUBLISHED = paths.TREE / "docs/interfaces/rospider_motion/__init__.pyi"
@@ -211,3 +211,14 @@ def test_the_published_interface_is_the_real_one() -> None:
                 assert [a.arg for a in (*method.args.args, *method.args.kwonlyargs)] == list(
                     inspect.signature(getattr(real, method.name)).parameters
                 )
+
+
+def test_the_way_to_the_edge_counts_only_feet_that_carry() -> None:
+    """A square of 20 cm, its middle 3 cm from the center of mass. In the later rounds one of its feet is lifted."""
+    level = np.zeros((600, 4, 3))
+    level[..., :2] = np.array([[0.1, 0.1], [-0.1, 0.1], [-0.1, -0.1], [0.1, -0.1]])
+    level[300:, 0, 2] = 2 * DOWN
+    found = margin_of(level, np.tile([0.03, 0.0, 0.0], (600, 1, 1)))
+    assert found[:300] == pytest.approx(0.07, abs=1e-4)
+    # Now beyond the edge that is left. It looks only every 2 degrees.
+    assert found[300:] == pytest.approx(-0.03 / math.sqrt(2), abs=3e-3)

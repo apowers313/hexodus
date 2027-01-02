@@ -30,6 +30,8 @@ def check(path: Path) -> list[str]:
     data = path.read_bytes()
     if b"\0" in data:
         return []  # a picture or the like
+    if path.name.endswith(".sigstore.json"):
+        return []  # a signature of GitHub, kept byte for byte
     shown = path.relative_to(ROOT)
     wrong: list[str] = []
     for number, line in enumerate(data.split(b"\n"), 1):

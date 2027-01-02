@@ -28,7 +28,7 @@ from typing import Any, Self
 from hexodus import model, sensors
 from hexodus.errors import ConnectionLost, ControlLost, HeldByOther, OutOfLimits, Refused, RobotError
 from hexodus.link import ANSWER, Lease, Link, find_way
-from hexodus.model import Computer, Description, Event, Gait, Media, Moved, State, Velocity
+from hexodus.model import Computer, Description, Event, Gait, Media, Moved, Replay, State, Velocity
 from hexodus.moving import Driver, Movement, Outcome, Walk
 from hexodus.order import Pose, Unit, seen_from, walk_end, walk_rate, way
 from hexodus.own_body import OwnBody
@@ -39,6 +39,7 @@ from hexodus.wire.messages.guard import Pose as BodyPose
 __all__ = ["Camera", "Control", "Lidar", "Robot", "Sensor"]
 
 STOP_ANSWER = 1.0  # seconds
+OFF_ANSWER = 65.0  # the robot asks another of its programs, which answers after 60 s at the latest
 SLOW_ANSWER = 10.0  # all joints are read first, or a movement settles
 INTERRUPTED = 2.0  # seconds the robot gets to come to rest after a cancellation
 CAMERA_ANSWER = 30.0  # it may rest, and the robot's storage may be slow
@@ -144,6 +145,22 @@ class Robot:
         """Up to 18 plain characters on the small display. "" ends it. Not for the assistant's key."""
         await self._http("POST", "display", {"text": text, "seconds": seconds})
 
+    async def shut_down(self) -> float:
+        """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
+        it on again. Use the power switch only when the display says "Safe to switch off". Returns seconds: a robot that
+        still answers after them did not shut down.
+
+        Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
+        Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
+        control = self._control if self._link.lease else None
+        state = await self.state()
+        if state.force != "limp" and state.supply != "off":
+            control = control or await self.control("Shut down")
+            await control.lie_down()
+        if control:  # of one that lay already
+            await control.release()
+        return (await self._http("POST", "update/power-off", seconds=OFF_ANSWER)).json()["within"]
+
     # ------------------------------------------------------------ sensors
 
     def sensor(self, name: str) -> "Sensor":
@@ -186,7 +203,7 @@ class Robot:
             known("measured", "commanded"), known("commanded", "measured"), state["posture"] == "standing"
         )
 
-    # ------------------------------------------------------------ pictures and videos kept on the robot
+    # ------------------------------------------------------------ pictures, videos and recordings on the robot
 
     async def media(self) -> Sequence[Media]:
         """Newest first. They are deleted on the page."""
@@ -206,8 +223,25 @@ class Robot:
         """Ends it, whoever began it, and returns when its file is finished. Without a video nothing changes."""
         await self._http("POST", "video/end", seconds=CAMERA_ANSWER)
 
+    async def record_everything(self, seconds: float | None = None) -> str:
+        """Returns its name when it has begun. It goes on without this program, as that of hexodus.Robot does.
+        Not for the assistant's key."""
+        body = None if seconds is None else {"seconds": seconds}
+        return str((await self._http("POST", "recording", body, CAMERA_ANSWER)).json()["recording"]["name"])
+
+    async def end_recording(self) -> None:
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes.
+        Not for the assistant's key."""
+        await self._http("POST", "recording/end", seconds=CAMERA_ANSWER)
+
+    async def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:
+        """Only for a recording that is played in place of a robot, as that of hexodus.Robot."""
+        wanted = {name: value for name, value in (("paused", paused), ("at", at)) if value is not None}
+        answer = (await self._http("POST", "replay", wanted) if wanted else await self._http("GET", "replay")).json()
+        return Replay(answer["at"], answer["length"], answer["paused"], answer["time"])
+
     async def download(self, name: str, path: str) -> None:
-        """Copies a picture (JPEG) or video (WebM) to a file on this computer."""
+        """Copies a picture (JPEG), video (WebM) or recording (MCAP) to a file on this computer."""
         await asyncio.to_thread(lambda: self._link.way.web.download(f"media/{name}", path))
 
     # ------------------------------------------------------------ stopping and driving
@@ -342,6 +376,8 @@ class Control:
         A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
         gait: one of `description.gaits` by name; None: the robot chooses, as fits the speed. A gait that is slower than
         the speeds walks as fast as it can; `speed` of the answer says how fast.
+        `held_up` of the answer: how often it braked on the way and began again, because the walking program was late. A
+        walk of `seconds` comes out shorter for it.
         `by` of the answer says where `estimated` comes from: a walk of `meters` or `radians` is measured with the
         lidar where that can tell, else calculated from the legs, and then feet that slip are not noticed.
         A walk that ends early raises; `moved` of the error says how far it came."""
@@ -360,13 +396,13 @@ class Control:
         if not all(map(math.isfinite, speeds)):
             raise ValueError(f"A speed is a number, not {', '.join(f'{part:g}' for part in speeds)}")
         async with self._movement(self._rest), self._telling() as before:
+            held_up = self._held_up()
             walk = Walk(speeds, "seconds", seconds, _future(), gait=gait, announced=self._announced)
             if seconds > 0:
                 await self._play(walk)
             await self._settle()
-            return Moved(
-                walk.commanded, seen_from(before, self._link.state["moved"]), Velocity(*walk.speed or (0, 0, 0))
-            )
+            estimated, speed = seen_from(before, self._link.state["moved"]), Velocity(*walk.speed or (0, 0, 0))
+            return Moved(walk.commanded, estimated, speed, held_up=self._held_up() - held_up)
 
     def _gait(self, name: str) -> Gait:
         known = self._robot.gaits
@@ -379,6 +415,7 @@ class Control:
         """The walking program ends it."""
         number = self._link.state.get("walked", {}).get("number", 0) + 1  # that of the walk before may still be told
         async with self._movement(self._rest), self._telling(number, unit, amount) as before:
+            held_up = self._held_up()
             walk = Walk(speeds, unit, amount, _future(), gait=gait, number=number)
             outcome = await self._play(walk, "walk_ended")
             await self._settle()
@@ -386,12 +423,16 @@ class Control:
                 raise RobotError("The walk ended before its goal.", outcome.code)
             estimated, speed = seen_from(before, self._link.state["moved"]), Velocity(*walk.speed or (0, 0, 0))
             commanded = estimated if unit == "steps" else way(speed, amount / walk_rate(speed, unit))
-            return Moved(commanded, estimated, speed, walk.by)
+            return Moved(commanded, estimated, speed, walk.by, self._held_up() - held_up)
+
+    def _held_up(self) -> int:
+        """Since the safety program started. One from before this counter says nothing."""
+        return self._link.state["counters"].get("held_up", 0)
 
     @contextlib.asynccontextmanager
     async def _telling(self, number: int = 0, unit: str = "", amount: float = 0) -> AsyncGenerator[Pose]:
         """An error says how far the walk came. Gives the place from which that counts."""
-        before = self._link.state["moved"]
+        before, held_up = self._link.state["moved"], self._held_up()
         try:
             yield before
         except RobotError as error:
@@ -402,6 +443,8 @@ class Control:
                 gone = f"{walked['gone']:.0f}" if unit == "steps" else f"{walked['gone']:.2f}"
                 how = "measured with the lidar" if walked.get("by") == "lidar" else "by calculation"
                 error.args = (f"{error} It came {gone} of {amount:g} {unit} far, {how}.",)
+            if times := self._held_up() - held_up:
+                error.args = (f"{error} How often it was held up, because the walking program was late: {times}.",)
             raise
 
     async def pose(self, height: float | None = None, roll: float = 0, pitch: float = 0) -> None:

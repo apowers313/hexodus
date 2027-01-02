@@ -2,7 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import type { Point } from '../browser/setup.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
-import { button, goTo, lie, stand, state, test } from './hands.ts';
+import { button, goTo, lie, notes, stand, state, test } from './hands.ts';
 
 /** What the robot was told last, joint by joint. */
 function told(page: Page): () => Record<string, number> {
@@ -38,20 +38,14 @@ async function push(page: Page, stick: string, right: number, up: number) {
   await page.mouse.down();
   await page.mouse.move(x + (right * ring.width) / 2, y - (up * ring.height) / 2, { steps: 4 });
 }
-/**
- * The same, until this is what the robot does. The simulated robot goes by the clock of this computer: a picture that comes
- * late ends a push, the page says so, and one more push goes on.
- */
+/** The same, until this is what the robot does. A note says why it does not, and ends the test. */
 async function pushes(page: Page, stick: string, right: number, up: number, goes: () => unknown) {
-  const said = page.locator('.toast');
-  for (;;) {
-    await expect(said).toHaveCount(0);
-    await push(page, stick, right, up);
-    await expect.poll(async () => !!(await goes()) || (await said.count()) > 0, `${stick} ${right} ${up}`).toBe(true);
-    if (await goes()) return;
-    await page.mouse.up();
-    await expect(state(page)).toHaveText('Standing');
-  }
+  const { length } = await notes(page);
+  await push(page, stick, right, up);
+  await expect
+    .poll(async () => !!(await goes()) || (await notes(page)).length > length, `${stick} ${right} ${up}`)
+    .toBe(true);
+  expect((await notes(page)).slice(length)).toEqual([]);
 }
 const walks = (page: Page, stick: string, right: number, up: number, says: string) =>
   pushes(page, stick, right, up, () => state(page).filter({ hasText: says }).count());
@@ -109,73 +103,61 @@ test('each joystick moves its own part, and nothing moves when it is let go', as
   await lie(page);
 });
 
-/**
- * Holds the one button until its word is this, each time until the page says how that ended. As with a walk, a picture that
- * comes late ends a hold, or the way to where the floor is seen, and the button goes on with it. `press`: what is done where the
- * page asks for a press; the mark stays when a hold is ended.
- */
-async function holds(page: Page, until: RegExp, press: () => Promise<unknown>) {
-  const grab = page.locator('.grab');
-  const said = page.locator('.toast');
-  const done = grab.filter({ hasText: until });
-  const asks = grab.filter({ hasText: /^Press/ });
-  let marked = false;
-  for (;;) {
-    await expect(said).toHaveCount(0);
-    await expect(grab).toHaveText(/^(Hold to|Press)/);
-    if (await done.count()) return;
-    const looks = (await grab.textContent())?.startsWith('Hold to look');
-    if (!looks && !marked) await press();
-    marked ||= !looks;
-    await expect(grab).toHaveText(/^Hold to/);
-    const box = await grab.boundingBox();
-    if (!box) throw new Error('no button to hold');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await expect((looks ? said.or(asks) : said).or(done).first()).toBeVisible();
-    for (const text of await said.allTextContents()) {
-      expect(text).not.toMatch(/^(Nothing taken|The hand touched|Look whether)/);
-      if (text === 'Check the mark') marked = false;
-    }
-    await page.mouse.up();
+const grab = (page: Page) => page.locator('.grab');
+/** Holds the one button, which offers this, until the page says how that ended. */
+async function holds(page: Page, offers: string, ends: RegExp) {
+  await expect(grab(page)).toHaveText(new RegExp(`^${offers}`));
+  await expect(page.locator('.toast')).toHaveCount(0);
+  const { length } = await notes(page);
+  const box = await grab(page).boundingBox();
+  if (!box) throw new Error('no button to hold');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect.poll(async () => (await notes(page)).length).toBeGreaterThan(length);
+  await page.mouse.up();
+  expect((await notes(page))[length]).toMatch(ends);
+}
+/** Takes the block that is in the picture: steps closer first where the hand does not reach it. */
+async function takes(page: Page, where: Where) {
+  const press = async () => {
+    await expect.poll(async () => !!(await block(page, where))).toBe(true);
+    await page.mouse.click(...((await block(page, where)) ?? [NaN, NaN]));
+    await expect(page.locator('.markbead, [data-path=mark] circle').first()).toBeVisible(); // bars, or a ring where it is too far
+    await expect(grab(page)).toHaveText(/^Hold to (grab|step closer)/);
+  };
+  await press();
+  if ((await grab(page).textContent())?.startsWith('Hold to step closer')) {
+    await holds(page, 'Hold to step closer', /^Check the mark/);
+    await press();
   }
+  await holds(page, 'Hold to grab', /^Holding/);
+  await expect(page.locator('.tools').getByRole('button', { name: 'Holding' })).toBeVisible();
 }
 
 test('from standing: sees the block, takes it wherever it is pressed, and puts it down', async ({ page }) => {
   await joysticks(page);
-  const grab = page.locator('.grab');
-  const marked = page.locator('.markbead, [data-path=mark] circle').first(); // bars, or a ring where it is too far
-  const look = async () => {
+  const looks = async (asks: RegExp) => {
     await button(page, 'Pick up from the floor').click();
-    await expect(grab).toHaveText(/^(Hold to|Press)/);
+    await expect(grab(page)).toHaveText(asks);
   };
-  await look();
+  const leaves = async () => {
+    await button(page, 'Look ahead again').click();
+    await expect(grab(page)).toHaveCount(0);
+    await expect(page.locator('.going')).toHaveCount(0);
+  };
+  // nobody has walked or led the hand: the block is in the picture as soon as the camera looks down
+  await looks(/^Press on the thing/);
   for (const where of ['front', 'middle', 'back'] as const) {
-    // nobody has walked or led the hand: the block is in the picture as soon as the camera looks down
-    if ((await grab.textContent())?.startsWith('Press'))
-      await expect.poll(async () => !!(await block(page, where))).toBe(true);
-    await holds(page, /^(Hold to put down|Press where)/, async () => {
-      const to = await block(page, where);
-      if (!to) throw new Error('the block is out of sight');
-      await page.mouse.click(...to);
-      await expect(marked).toBeVisible();
-    });
-    await expect(page.locator('.tools').getByRole('button', { name: 'Holding' })).toBeVisible();
-    await button(page, 'Look ahead again').click();
-    await expect(grab).toHaveCount(0);
-    await expect(page.locator('.going')).toHaveCount(0);
+    await takes(page, where);
+    await leaves();
     await expect(page.locator('.tools').getByRole('button', { name: 'Holding' })).toBeVisible(); // it is still in the jaws
-    await look();
-    await holds(page, /^(Hold to grab|Press on)/, async () => {
-      const cam = await page.locator('.cam img').boundingBox();
-      if (!cam) throw new Error('no picture');
-      await page.mouse.click(cam.x + cam.width / 2, cam.y + cam.height * 0.7);
-      await expect(marked).toBeVisible();
-    });
-    await button(page, 'Look ahead again').click();
-    await expect(grab).toHaveCount(0);
-    await expect(page.locator('.going')).toHaveCount(0);
-    if (where !== 'back') await look();
+    await looks(/^Press where it goes/);
+    const cam = await page.locator('.cam img').boundingBox();
+    if (!cam) throw new Error('no picture');
+    await page.mouse.click(cam.x + cam.width / 2, cam.y + cam.height * 0.7);
+    await holds(page, 'Hold to put down', /^(Gripper opened|Touched something)/);
+    await leaves();
+    if (where !== 'back') await looks(/^Press on the thing/);
   }
   await lie(page);
 });

@@ -32,6 +32,7 @@ part() { # the device of the partition with this name
     $b grep -q "^PARTNAME=$1\$" $entry && $b sed -n 's#^DEVNAME=#/dev/#p' $entry && return
   done
 }
+open() { $b mount -t ext4 -o ro "$1" /run/system; }
 load() { # reads the kernel of this system and gets it ready to take over. False when anything of that fails
   say "system $1"
   waited=0
@@ -40,7 +41,15 @@ load() { # reads the kernel of this system and gets it ready to take over. False
     [ $waited -gt 100 ] && say "no $1" && return 1
     $b sleep 0.2
   done
-  $b mount -t ext4 -o ro "$device" /run/system || { say "cannot open $device"; return 1; }
+  # A cut of the power can leave half of a new first block. The kernel then refuses the whole file system, before it looks
+  # at the journal that would mend it. e2fsck takes the copy of that block, and the journal. It repairs only what is not
+  # clean, asks nothing, and has no time limit: a repair that is cut off begins again at the next start.
+  open "$device" || {
+    say "cannot open $device, repairing it: this may take minutes, leave the robot switched on"
+    /sbin/e2fsck -y "$device"
+    say "the repair ended with $?"
+    open "$device"
+  } || { say "cannot open $device"; return 1; }
   $b cp /run/system/boot/Image /run/Image && $b cp /run/system/boot/start.dtb /run/start.dtb &&
     line=$($b cat /run/system/boot/cmdline) && [ -n "$line" ] || { say "cannot read the kernel of $1"; line=; }
   $b umount /run/system

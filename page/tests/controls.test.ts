@@ -341,6 +341,32 @@ describe('what goes by itself', () => {
     expect(at('gripper')).toBeCloseTo(closed, 2);
     await rests();
   });
+  it.each(['grip-open', 'body-level', goPose('reach_forward')])(
+    'does not give %s up while the robot is still on its way, however slowly its time goes',
+    async (id) => {
+      const open = line.robot.info.joints.find((j) => j.opening)?.opening?.[1] ?? NaN;
+      c.press('body-forward', 'key');
+      await pass(900);
+      c.letGo('body-forward', 'key');
+      await rests();
+      line.robot.dt /= 40; // as that of a simulated robot on a busy computer
+      c.go(id);
+      for (let i = 0; i < 400 && c.shown.on.includes(id); i++) await pass(1000);
+      if (id === 'grip-open') expect(Math.abs(at('gripper') - open)).toBeLessThan(0.01);
+      else if (id === 'body-level') expect(Math.abs(c.standsNow()?.pitch ?? 9)).toBeLessThan(0.5 * DEG);
+      else expect(poseNow(line.robot.info, line.live.view.state)).toBe('reach_forward');
+      expect(c.shown.on).toEqual([]);
+    },
+  );
+  it('gives the gripper up when it does not get there', async () => {
+    for (const joint of line.robot.info.joints) if (joint.opening) joint.speed = 0;
+    c.go('grip-open');
+    await pass(1000);
+    expect(c.shown.on).toContain('grip-open');
+    await pass(4000);
+    expect(c.shown.on).toEqual([]);
+    await rests();
+  });
   it('opens the gripper on the way to a position that points at the floor, and a cancel ends both', async () => {
     const open = line.robot.info.joints.find((j) => j.opening)?.opening?.[1] ?? NaN;
     const shut = at('gripper');

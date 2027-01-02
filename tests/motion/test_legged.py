@@ -5,7 +5,7 @@ import math
 import random
 import sys
 import tracemalloc
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -13,8 +13,9 @@ import numpy as np
 import pytest
 from parts import without
 
-from rospider_os.motion import LastPlan, Plan, Wish, legged
+from rospider_os.motion import LastPlan, Observation, Plan, Wish, legged
 from rospider_os.motion.geometry import Legs, from_body, pose_over, tilt
+from rospider_os.motion.limb import Limb
 from rospider_os.motion.trial import GaitFailed, Trial, carried, robot_for, sliding
 
 ROBOT, OWN, STANDING = robot_for("rospider")
@@ -65,6 +66,37 @@ def test_it_starts_and_brakes_gently() -> None:
     test.go(walking(test, -0.15, 0, 0), 60)
     speeds = np.array([plan.velocity_estimate[0] for plan in test.plans])
     assert np.abs(np.diff(speeds)).max() <= 0.8 * DT + 1e-9
+
+
+@pytest.mark.parametrize("velocity", [(0, 0.04, 0), (0, -0.05, 0), (0, 0.1, 0), (0.07, -0.006, 0)])
+def test_a_walk_never_breaks_off_by_itself(velocity: tuple[float, float, float]) -> None:
+    """On a robot, 2027-01-02, it halted twice within three seconds of a start. The knee of a foot that came back from
+    farther away than in a steady walk would have needed a few percent more speed than it may have."""
+    test, rng = trial(), np.random.default_rng(1)
+    for _ in range(10):  # each from where the one before has left the feet
+        ramp, rounds = int(rng.integers(1, 20)), int(rng.integers(60, 200))
+        for i in range(rounds):  # as a thumb pushes a joystick
+            part = min(1.0, (i + 1) / ramp)
+            test.go(walking(test, *(part * v for v in velocity)), 1)
+        assert all(plan.aims for plan in test.plans[-rounds:])  # it goes on with its steps
+        test.go(walking(test, 0, 0, 0), 20)
+    test.look()
+
+
+def test_the_arm_goes_on_once_a_round_however_many_ways_the_legs_try(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It catches up a little with each of its plans: with one for each try it was faster than it may be."""
+    test, rng, plan, planned = trial(), np.random.default_rng(1), Limb.plan, list[int]()
+
+    def counted(limb: Limb, now: Observation, wish: Wish, ending: Sequence[float], *, held: bool = False) -> Plan:
+        if not held:
+            planned.append(now.round)
+        return plan(limb, now, wish, ending, held=held)
+
+    monkeypatch.setattr(Limb, "plan", counted)
+    for _ in range(5):  # to the side, where many rounds after a start need more than one try
+        test.go(walking(test, 0, 0.1, 0), int(rng.integers(60, 200)))
+        test.go(walking(test, 0, 0, 0), 20)
+    assert len(planned) == len(set(planned)) > 300
 
 
 def test_the_owners_speed_is_the_limit() -> None:
@@ -375,14 +407,15 @@ def test_a_plan_costs_the_same_however_long_the_robot_walks() -> None:
     for i in range(2 * 2300):  # the same wishes twice, 77 seconds each: a plan that has to try several ways is rare
         costs.append(work(lambda i=i: plan(i % 2300)))
         test.use(made.pop().first, LastPlan("first"))
-    first, last = np.array(costs[1:2300]).max(0), np.array(costs[2300:]).max(0)  # without the very first: it sets up
-    assert (last <= 1.1 * first).all(), f"lines and bytes of the dearest plan: {first} at first, {last} later"
-    # Today 99 of 100 plans take up to 1468 lines and 130 kB, the dearest 3230 and 172 kB. On the Nano 99 of 100 took
-    # up to 10.6 ms of the 16.7 there are, so a fifth more still fits; the longest took 16.5 (ARCHITECTURE.md, 11.5), so
-    # of that one only what is no real growth. Who needs more measures there first, then raises these.
-    most = np.percentile(costs[1:], 99, axis=0)
+    parts = np.array(costs[1:2300]), np.array(costs[2300:])  # without the very first: it sets up
+    first, last = (np.percentile(part, 99, axis=0) for part in parts)  # how often the dearest tries again is chance
+    assert (last <= 1.1 * first).all(), f"lines and bytes of 99 of 100 plans: {first} at first, {last} later"
+    # Today 99 of 100 plans take up to 1520 lines and 130 kB, the dearest 3030 and 172 kB. On the Nano 99 of 100 took
+    # up to 10.6 ms of the 16.7 there are, so a fifth more still fits; the longest took 16.5, with 3230 lines
+    # (ARCHITECTURE.md, 11.5), so that one may not grow. Who needs more measures there first, then raises these.
+    most, dearest = np.percentile(costs[1:], 99, axis=0), np.array(costs[1:]).max(0)
     assert (most <= (1760, 156_000)).all(), f"lines and bytes of 99 of 100 plans: {most}"
-    assert (np.maximum(first, last) <= (3400, 180_000)).all(), f"lines and bytes of the dearest plan: {first}, {last}"
+    assert (dearest <= (3200, 180_000)).all(), f"lines and bytes of the dearest plan: {dearest}"
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:

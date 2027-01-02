@@ -1,6 +1,6 @@
 """Releases on the card: starting, trying, going back, power cuts; and the update service in front of them.
 
-Not tested here: the request that switches the computer off, beyond that it is understood.
+Not tested here: that systemd really switches the computer off.
 """
 
 import contextlib
@@ -660,7 +660,9 @@ def test_settings_that_the_new_release_would_refuse(computer: Computer, shop: Ca
     assert found.running() == "1.2.0"
 
 
-@pytest.mark.parametrize("asked", [{"t": "install", "version": "1.3.0"}, {"t": "go_back"}, {"t": "restart"}])
+@pytest.mark.parametrize(
+    "asked", [{"t": "install", "version": "1.3.0"}, {"t": "go_back"}, {"t": "restart"}, {"t": "power_off"}]
+)
 def test_nothing_happens_without_the_guards_yes(
     computer: Computer, shop: Callable[..., None], asked: dict[str, str]
 ) -> None:
@@ -968,6 +970,35 @@ def test_the_programs_start_again_on_request(computer: Computer) -> None:
     assert done == ["stop", "daemon-reload", "start"]
 
 
+@pytest.mark.parametrize("says", ["running", "degraded"])
+def test_a_shutdown_that_never_begins_gives_the_lock_back_and_is_told(computer: Computer, says: str) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+    (computer.root / "tools/systemctl").write_text(f'#!/bin/sh\necho "systemctl $*" >> "$CALLS"\necho {says}\n')
+    assert ask(computer, {"t": "power_off"}).ok  # returns when the service has ended, and its lock with it
+    called = [call for call in computer.calls() if call.startswith("systemctl")]
+    assert called == ["systemctl poweroff --no-block", "systemctl is-system-running"]
+    last = status(computer).last
+    assert last and (last.action, last.ok, last.message) == (
+        "power_off",
+        False,
+        "The computer did not begin to shut down.",
+    )
+
+
+def test_a_shutdown_that_fails_is_told_afterward(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:
+    add(computer, "1.2.0")
+    guard_locks(computer)
+
+    def fails(*_: str) -> None:
+        raise OSError("no systemd here")
+
+    monkeypatch.setattr(update, "run", fails)
+    assert ask(computer, {"t": "power_off"}).ok  # accepted, before it is tried
+    last = status(computer).last
+    assert last and (last.action, last.ok, last.message) == ("power_off", False, "no systemd here")
+
+
 def test_no_internet(computer: Computer) -> None:
     add(computer, "1.2.0")
     guard_locks(computer)
@@ -1041,6 +1072,87 @@ def test_the_log_has_the_services_of_the_board_too(computer: Computer) -> None:
         ours.sendall(b'{"t":"logs"}\n')
         update.Service(computer.place, theirs).serve()
     assert "-u rospider* -u watcher.service " in computer.calls()[-1]
+
+
+ENTRIES = [
+    {"__REALTIME_TIMESTAMP": "1798674752000009", "_SYSTEMD_UNIT": "init.scope", "UNIT": "rospider-camera.service",
+     "MESSAGE": "Started rospider-camera.service"},
+    {"__REALTIME_TIMESTAMP": "1798674752000008", "_SYSTEMD_UNIT": "rospider-lidar.service",
+     "MESSAGE": [27, 91, 51, 49, 109, 114, 101, 100, 255, 10]},
+    {"__REALTIME_TIMESTAMP": "1798674752000007", "_SYSTEMD_UNIT": "rospider-ros@mine.service", "MESSAGE": None},
+    {"__REALTIME_TIMESTAMP": "1798674752000006", "_SYSTEMD_UNIT": "watcher.service", "MESSAGE": "x" * 4000},
+    {"__REALTIME_TIMESTAMP": "1798674752000005", "_SYSTEMD_UNIT": "rospider-network.service", "MESSAGE": "open"},
+]  # fmt: skip
+
+
+# As journalctl does it, for what the update service asks: newest first, from, until, and so many.
+JOURNAL = """
+import json, os, sys
+asked = dict(zip(sys.argv, sys.argv[1:]))
+time = lambda name, other: round(float(asked[name][1:]) * 10**6) if asked.get(name, "")[:1] == "@" else other
+open(os.environ["CALLS"], "a").write(" ".join(sys.argv[1:]) + "\\n")
+found = [line for line in open(sys.argv[0] + ".entries")
+         if time("--since", 0) <= int(json.loads(line)["__REALTIME_TIMESTAMP"]) <= time("--until", 1 << 60)]
+print(*found[: int(asked.get("-n", len(found)))], sep="", end="")
+"""
+
+
+def test_lines_written_at_once_are_never_divided(computer: Computer) -> None:
+    """The reader asks for what is before the time of the last line, so the rest of its time would never be seen."""
+    times = [9, 8, *[7] * 12, 6]
+    (computer.root / "tools/journalctl").write_text(f"#!{sys.executable}{JOURNAL}")
+    (computer.root / "tools/journalctl.entries").write_text(
+        "".join(
+            json.dumps({"__REALTIME_TIMESTAMP": str(1798674752000000 + time), "MESSAGE": f"line {n}"}) + "\n"
+            for n, time in enumerate(times)
+        )
+    )
+
+    def ask_lines(**request: str) -> list[str]:
+        ours, theirs = socket.socketpair()
+        with ours, theirs, ours.makefile("rb") as answer:
+            ours.sendall(json.dumps({"t": "logs", **request}).encode() + b"\n")
+            update.Service(computer.place, theirs).serve()
+            theirs.close()
+            return [json.loads(line)["text"] for line in list(answer)[1:]]
+
+    assert ask_lines(lines="4") == [f"line {n}" for n in range(4)]
+    assert ask_lines(lines="4", before="1798674752000008") == [f"line {n}" for n in range(2, 14)]
+    assert ask_lines(lines="4", before="1798674752000007") == ["line 14"]
+
+
+def log_lines(computer: Computer, **request: str) -> tuple[list[dict[str, Any]], str]:
+    (computer.place.host_etc / "host.json").write_text('{"board": "test-board", "services": ["watcher.service"]}')
+    (computer.root / "entries").write_text("".join(json.dumps(entry) + "\n" for entry in ENTRIES))
+    (computer.root / "tools/journalctl").write_text(
+        f'#!/bin/sh\necho "$*" >> "$CALLS"\ncat {computer.root / "entries"}\n'
+    )
+    ours, theirs = socket.socketpair()
+    with ours, theirs, ours.makefile("rb") as lines:
+        ours.sendall(json.dumps({"t": "logs", **request}).encode() + b"\n")
+        update.Service(computer.place, theirs).serve()
+        theirs.close()
+        answer = json.loads(lines.readline())
+        text = lines.read()
+    assert answer["bytes"] == len(text)
+    return [json.loads(line) for line in text.splitlines()], computer.calls()[-1]
+
+
+def test_some_lines_of_the_log_each_with_its_part(computer: Computer) -> None:
+    lines, call = log_lines(computer, lines="5")
+    assert [line["part"] for line in lines] == ["camera", "lidar", "system", "system", "wifi"]
+    assert [line["time"] for line in lines] == [1798674752000000 + n for n in (9, 8, 7, 6, 5)]
+    assert lines[1]["text"] == "[31mred\ufffd"  # no sign that a screen would obey
+    assert lines[2]["text"] and len(lines[3]["text"]) == 1000
+    assert " -r " in call and " -n 5 " in call and "--until" not in call
+    assert "-u rospider* -u watcher.service" in call
+
+
+def test_the_log_before_a_time_and_of_one_part(computer: Computer) -> None:
+    _, call = log_lines(computer, lines="200", before="1798674752000000", part="camera")
+    assert call.endswith(" -u rospider-camera.service -n 200 --since -7d --until @1798674751.999999")
+    _, call = log_lines(computer, lines="200", part="system")
+    assert "-u watcher.service" in call and "-u rospider*" not in call and "-u rospider-camera" not in call
 
 
 def test_logs(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:

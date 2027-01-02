@@ -23,6 +23,17 @@ export interface ApplicationKeyMade {
 export interface ApplicationKeys {
   keys: ApplicationKey[];
 }
+/**
+ * What may stand behind the address of GET logs/lines.
+ */
+export interface AskLogLines {
+  /**
+   * @default 200
+   */
+  lines?: number;
+  before?: string;
+  part?: 'camera' | 'lidar' | 'walking' | 'safety' | 'website' | 'recorder' | 'wifi' | 'system';
+}
 export interface Battery {
   voltage?: number;
   judged?: number;
@@ -248,6 +259,19 @@ export interface LegInfo {
   joints: string[];
   hip_at: [number, number, number];
 }
+export interface LogLine {
+  time: string;
+  part: 'camera' | 'lidar' | 'walking' | 'safety' | 'website' | 'recorder' | 'wifi' | 'system';
+  text: string;
+  result?: 'ok' | 'wrong' | 'not_checked';
+}
+/**
+ * GET logs/lines, newest first.
+ */
+export interface LogLines {
+  lines: LogLine[];
+  before?: string;
+}
 /**
  * POST login. `name` is what the others see: as delivered the kind of computer.
  */
@@ -256,11 +280,11 @@ export interface Login {
   name: string;
 }
 /**
- * A picture or video on the robot. `time` is left out when the clock was not set.
+ * A picture, video or recording on the robot. `time` is left out when the clock was not set.
  */
 export interface MediaFile {
   name: string;
-  kind: 'picture' | 'video';
+  kind: 'picture' | 'video' | 'recording';
   bytes: number;
   time?: string;
   seconds?: number;
@@ -363,6 +387,12 @@ export interface NewPassword {
   new: string;
 }
 /**
+ * POST recording. Without `seconds` it goes on until POST recording/end, and for half an hour at most.
+ */
+export interface NewRecording {
+  seconds?: number;
+}
+/**
  * POST video. Without `seconds` it goes on until POST video/end, and for half an hour at most.
  */
 export interface NewVideo {
@@ -399,6 +429,35 @@ export interface Pose {
   height?: number;
   roll?: number;
   pitch?: number;
+}
+export interface RecordingNow {
+  name: string;
+  seconds: number;
+  longest: number;
+  bytes: number;
+  pictures: number;
+  missed: number;
+  waiting: boolean;
+}
+/**
+ * GET recording, and the answer of POST recording and POST recording/end.
+ */
+export interface RecordingState {
+  recording?: RecordingNow;
+  last?: VideoEnd;
+}
+export interface VideoEnd {
+  name: string;
+  why: 'asked' | 'time' | 'no_space' | 'failed';
+}
+/**
+ * GET replay, and the answer of POST replay: where the recording is that is played.
+ */
+export interface ReplayState {
+  at: number;
+  length: number;
+  paused: boolean;
+  time: string;
 }
 /**
  * GET robot. What the robot does not have is absent.
@@ -460,6 +519,7 @@ export interface RobotInfo {
      */
     [k: string]: [number, number];
   };
+  replay?: string;
 }
 export interface SensorInfo {
   name: string;
@@ -535,6 +595,13 @@ export interface SetLieDownAfter {
   seconds: number;
 }
 /**
+ * POST replay. What is left out stays.
+ */
+export interface SetReplay {
+  paused?: boolean;
+  at?: number;
+}
+/**
  * POST setup, only while the robot has no password. On a network `code` and `password`; the answer signs in.
  * On the robot's own Wi-Fi `password` and the Wi-Fi to join; the answer comes before the robot leaves.
  */
@@ -587,6 +654,12 @@ export interface WifiNetwork {
   name: string;
   signal: number;
   kind: 'password' | 'open' | 'user_name' | 'other';
+}
+/**
+ * The computer shuts down now. Only somebody at the robot can turn it on again.
+ */
+export interface ShutDown {
+  within: number;
 }
 export interface State {
   now: number;
@@ -751,10 +824,6 @@ export interface UpdateStatus {
   doing?: 'check' | 'install' | 'go_back' | 'restart' | 'power_off' | 'logs';
   step?: 'fetching' | 'checking' | 'starting' | 'on_trial';
   last?: LastAction;
-}
-export interface VideoEnd {
-  name: string;
-  why: 'asked' | 'time' | 'no_space' | 'failed';
 }
 export interface VideoNow {
   name: string;

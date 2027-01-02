@@ -113,7 +113,7 @@ export async function begin(told: Told): Promise<Session> {
   const askVideo = () => {
     if (!lost(live.view) && !document.hidden) void recorder.ask();
   };
-  const films = info.sensors.some((s) => s.kinds.includes('color'));
+  const films = info.sensors.some((s) => s.kinds.includes('color')) && !info.replay;
   if (films) askVideo();
   const videoTimer = films ? setInterval(askVideo, 2000) : undefined;
   const seen = () => live.setVisible(!document.hidden);
@@ -129,7 +129,7 @@ export async function begin(told: Told): Promise<Session> {
     else sessionStorage.removeItem('stop');
   });
   live.start();
-  if (unconfirmed) live.stop();
+  if (unconfirmed && !info.replay) live.stop(); // at this address there may have been a robot before
   if (sessionStorage.getItem('back')) live.note('Reconnected');
   sessionStorage.removeItem('back');
   live.setVisible(!document.hidden);

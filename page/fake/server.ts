@@ -11,10 +11,15 @@ import type {
   Calibration,
   CheckReport,
   ErrorDetail,
+  LogLine,
+  LogLines,
   MediaFile,
   Meters,
+  RecordingState,
+  ReplayState,
   SelfCheck,
   SettingsReport,
+  SetReplay,
   SetupInfo,
   UpdateStatus,
   VideoState,
@@ -72,6 +77,8 @@ export class FakeServer {
   fails: Record<string, ErrorDetail> = {};
   /** nothing answers: no page, no message, open connections fall silent */
   dark = false;
+  /** it takes the order to shut down, and does not do it */
+  staysOn = false;
   /** no room for another window: what the robot says then */
   full = '';
   /** the web program answers, the safety program does not */
@@ -98,6 +105,11 @@ export class FakeServer {
     t: 'status', ok: true, running: '0.4.1', good: '0.4.1', previous: '0.4.0', host: 1,
     newest: { version: '0.4.2', notes: 'Fixes video that pauses after some minutes. Walks more smoothly on carpet.', host: 1 },
   }; // prettier-ignore
+  /** what its programs wrote, newest first; left out: what a robot writes at its start. And how often somebody asked */
+  log: LogLine[] | undefined;
+  logAsked = 0;
+  /** the robot's system is older than this question */
+  logFails = '';
   /** the robot reaches the page with the releases */
   /** what comes of looking for an update; empty: it works */
   lookFails: { error?: string; message?: string } = {};
@@ -129,6 +141,11 @@ export class FakeServer {
   media: MediaFile[] = [];
   video: { name: string; begun: number; longest: number } | undefined;
   videoEnded: VideoState['last'];
+  /** the recording of everything that is being made */
+  recording: { name: string; begun: number } | undefined;
+  recordingEnded: RecordingState['last'];
+  /** it is a recording that is played; the robot's `replay` holds its name */
+  replay: ReplayState | undefined;
   /** what every request about pictures and videos is refused with */
   mediaFails: string | undefined;
 
@@ -437,7 +454,7 @@ export class FakeServer {
         else reply(404, '');
         return;
       }
-      const file = /^\/api\/v1\/media\/((?:picture|video)-[\w-]+\.\w+)(\/cover)?$/.exec(path);
+      const file = /^\/api\/v1\/media\/((?:picture|video|recording)-[\w-]+\.\w+)(\/cover)?$/.exec(path);
       if (file && request.method === 'GET') {
         await this.mediaFile(file[1] ?? '', file[2] !== undefined, request, answer);
         return;
@@ -459,9 +476,11 @@ export class FakeServer {
     if (!this.media.some((f) => f.name === name)) throw new Wrong('not_found');
     const camera = this.robot.info.sensors.find((s) => s.kinds.includes('color'));
     const film = name.endsWith('.webm') && !cover;
-    const bytes = film
-      ? await readFile(new URL('video.webm', import.meta.url))
-      : ((camera && this.robot.item(camera)?.parts.get('color')) ?? Buffer.alloc(0));
+    const bytes = name.endsWith('.mcap')
+      ? Buffer.from('made up')
+      : film
+        ? await readFile(new URL('video.webm', import.meta.url))
+        : ((camera && this.robot.item(camera)?.parts.get('color')) ?? Buffer.alloc(0));
     // a player asks for parts of a video
     const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? [];
     const [first, last] = [Number(from ?? 0), Math.min(Number(to || Infinity), bytes.length - 1)];
@@ -478,10 +497,24 @@ export class FakeServer {
   keep(kind: MediaFile['kind'], more: Partial<MediaFile> = {}): MediaFile {
     const number = String(this.media.length + 1 + (this.video ? 1 : 0)).padStart(6, '0');
     const time = `${this.clock.date().toISOString().slice(0, 19)}Z`;
-    const name = `${kind}-${number}-${time.replace(/[-:]/g, '')}.${kind === 'video' ? 'webm' : 'jpg'}`;
+    const name = `${kind}-${number}-${time.replace(/[-:]/g, '')}.${{ video: 'webm', picture: 'jpg', recording: 'mcap' }[kind]}`;
     const file: MediaFile = { name, kind, bytes: kind === 'video' ? 11_300_000 : 41_000, time, ...more };
     this.media.unshift(file);
     return file;
+  }
+  private recorded(): RecordingState {
+    const { recording } = this;
+    const seconds = recording && (this.clock.now - recording.begun) / 1000;
+    return {
+      ...(recording &&
+        seconds !== undefined && {
+          recording: {
+            name: recording.name, seconds, longest: 1800, bytes: Math.round(seconds * 1.5e6),
+            pictures: Math.round(seconds * 14), missed: 0, waiting: false,
+          },
+        }),
+      ...(this.recordingEnded && { last: this.recordingEnded }),
+    }; // prettier-ignore
   }
   private filmed(): VideoState {
     const { video } = this;
@@ -553,7 +586,7 @@ export class FakeServer {
       this.keys = this.keys.filter((key) => key !== known);
       return undefined;
     }
-    if (this.mediaFails && /media|video/.test(what)) throw new Wrong(this.mediaFails);
+    if (this.mediaFails && /media|video|recording/.test(what)) throw new Wrong(this.mediaFails);
     if (what.startsWith('DELETE media/')) {
       this.media = this.media.filter((f) => f.name !== what.slice(13));
       return undefined;
@@ -574,6 +607,26 @@ export class FakeServer {
       case 'POST video/end':
         this.endVideo('asked');
         return this.filmed();
+      case 'GET recording':
+        return this.recorded();
+      case 'POST recording':
+        if (this.recording) throw new Wrong('busy', 'Everything is being recorded already.');
+        this.recording = { name: this.keep('recording', { bytes: 1_200_000_000 }).name, begun: this.clock.now };
+        return this.recorded();
+      case 'POST recording/end': {
+        const { recording } = this;
+        if (!recording) return this.recorded();
+        const seconds = (this.clock.now - recording.begun) / 1000;
+        this.media = this.media.map((f) => (f.name === recording.name ? { ...f, seconds } : f));
+        this.recordingEnded = { name: recording.name, why: 'asked' };
+        this.recording = undefined;
+        return this.recorded();
+      }
+      case 'GET replay':
+      case 'POST replay':
+        if (!this.replay) throw new Wrong('not_found');
+        this.replay = { ...this.replay, ...(body as SetReplay) };
+        return this.replay;
       case 'POST logout':
         this.names.delete(cookie);
         this.open = false;
@@ -634,6 +687,8 @@ export class FakeServer {
         return this.settings();
       case 'GET check':
         return this.check();
+      case 'GET logs/lines':
+        return this.logLines(new URL(request.url ?? '/', 'http://x').searchParams);
       case 'GET logs':
         return 'Log of a robot that is only a program.\n';
       case 'POST settings/battery-warning':
@@ -713,7 +768,8 @@ export class FakeServer {
       case 'POST update/restart':
         return act(() => this.clock.after(300, () => this.restart()));
       case 'POST update/power-off':
-        return act(() => this.clock.after(500, () => (this.dark = true)));
+        act(() => this.clock.after(500, () => (this.dark = !this.staysOn)));
+        return { within: 90 };
       default:
         throw new Wrong('bad_message');
     }
@@ -732,7 +788,7 @@ export class FakeServer {
     if (what === 'GET setup' && this.setup === 'own_wifi')
       return {
         code: this.wifiCode,
-        page: `https://${robot.info.name}.local`,
+        page: `http://${robot.info.name}.local`,
         networks: this.wifiList,
         network: '',
         password_kept: false,
@@ -834,6 +890,35 @@ export class FakeServer {
         })),
       ],
     };
+  }
+  private logLines(asks: URLSearchParams): LogLines {
+    this.logAsked++;
+    if (this.logFails) throw new Wrong('needs_host', this.logFails);
+    const [count, before, part] = [Number(asks.get('lines') ?? 200), asks.get('before') ?? '~', asks.get('part')];
+    this.log ??= this.started();
+    const older = this.log.filter((l) => l.time < before && (!part || l.part === part));
+    const lines = older.slice(0, count);
+    return { lines, ...(older.length > count && { before: lines.at(-1)?.time }) };
+  }
+  /** What a robot wrote since its start, 40 s ago. */
+  private started(): LogLine[] {
+    const at = (ms: number) => `${new Date(this.clock.date().getTime() - 40_000 + ms).toISOString().slice(0, -1)}000Z`;
+    const board = this.robot.status !== 'not_known';
+    const unknown = ['supply', 'joints', 'tilt', 'battery'];
+    const wrote: [LogLine['part'], string, LogLine['result']?][] = [
+      ['system', 'The setup file was applied.'], ['system', 'Finished rospider-settings.service - Robot: check and join the settings.'],
+      ['safety', board ? 'the control board answers' : 'the control board is silent; its port is opened again, once'],
+      ['camera', 'rospider-camera 0.1.3: aurora930, waiting for readers'], ['lidar', 'lidar: /dev/rospider/lidar is open'],
+      ['recorder', 'recorder: Recording goes on'], ['walking', 'motion: Connected to the guard'], ['website', 'Ready: /run/rospider/web/api.sock'],
+      ['website', 'Connected to the guard'],
+      ...this.check().items.map((i): [LogLine['part'], string, LogLine['result']] =>
+        board || !unknown.concat('board').includes(i.name) ? ['system', `${i.title}: ${i.text}`, i.ok ? 'ok' : 'wrong']
+        : i.name === 'board' ? ['system', 'Control board: Control board not responding. Turn on the robot\'s power and check the USB cable of the control board.', 'wrong']
+        : ['system', `${i.title}: Unknown while the control board is not responding.`, 'not_checked']),
+      ['wifi', 'The Wi-Fi was tried: joined.'], ['lidar', 'lidar: no whole turn for 2 s (packets: 1204 good, 3 damaged)'],
+      ['website', 'Warning: A sign-in from 192.0.2.7 had a wrong password'],
+    ]; // prettier-ignore
+    return wrote.map(([part, text, result], i) => ({ time: at(i * 700), part, text, ...(result && { result }) })).reverse(); // prettier-ignore
   }
   private check(): CheckReport {
     const items: [string, string, string][] = [

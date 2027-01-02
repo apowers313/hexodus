@@ -48,6 +48,7 @@ inline constexpr std::string_view not_installed = "not_installed";
 inline constexpr std::string_view switched_off = "switched_off";
 inline constexpr std::string_view recorder_missing = "recorder_missing";
 inline constexpr std::string_view not_found = "not_found";
+inline constexpr std::string_view replay = "replay";
 inline constexpr std::string_view wifi_wrong_password = "wifi_wrong_password";
 inline constexpr std::string_view wifi_not_found = "wifi_not_found";
 inline constexpr std::string_view wifi_no_address = "wifi_no_address";

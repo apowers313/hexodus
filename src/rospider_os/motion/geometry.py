@@ -139,8 +139,11 @@ def _mass(link: ET.Element) -> tuple[float, Array]:
     return (0.0 if mass is None else float(mass.get("value", "0"))), center
 
 
+NOWHERE, LEVEL = np.eye(4), np.eye(3)  # kept, as making them costs more than all the rest of a frame
+
+
 def _frame(place: Array, turned: Array) -> Array:
-    frame = np.eye(4)
+    frame = NOWHERE.copy()
     frame[:3, :3], frame[:3, 3] = turned, place
     return frame
 
@@ -153,4 +156,4 @@ def _rpy(angles: Array) -> Array:
 def _turn(axis: Array, angle: float) -> Array:
     x, y, z = axis
     cross = np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
-    return np.eye(3) + math.sin(angle) * cross + (1 - math.cos(angle)) * (cross @ cross)
+    return LEVEL + math.sin(angle) * cross + (1 - math.cos(angle)) * (cross @ cross)

@@ -17,7 +17,7 @@ export function entries(info: RobotInfo): Entry[] {
   const list: (Entry | false | undefined)[] = [
     { name: 'Home', to: '/', parts: [camera, scannerOf(info)].flatMap((s) => (s ? [s.name] : [])) },
     info.joints.length > 0 && { name: 'Robot', to: '/robot', parts: info.joints.map((j) => j.name) },
-    camera && { name: 'Media', to: '/media' },
+    camera && !info.replay && { name: 'Media', to: '/media' },
     { name: 'Sensors', to: '/sensors', parts: ['battery', 'tilt', ...otherSensors(info).map((s) => s.name)] },
     { name: 'Logs', to: '/logs' },
     { name: 'Settings', to: '/settings' },

@@ -352,20 +352,24 @@ test.describe('a tab that is left behind while it walks', () => {
   test.use({ turned: false }); // nobody can turn the clock of this browser
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium can be told to do this to a tab');
   const text = "document.querySelector('.bar .st strong')?.textContent ?? ''";
-  async function walking(chrome: PlainChrome, server: FakeServer): Promise<Tab> {
+  /** The robot walks when this returns. `first`: what the page is asked before, so that nothing comes between. */
+  async function walking(chrome: PlainChrome, server: FakeServer, first: string): Promise<Tab> {
     const { robot } = server;
     const tab = await chrome.open(`${server.url}/`);
     await tab.value(
       `localStorage.setItem(${JSON.stringify(`used ${server.robot.info.name}`)}, 'yes'); localStorage.setItem('told', 'yes')`,
     );
+    await tab.value('before = true');
     await tab.send('Page.reload');
+    await expect.poll(() => tab.value(`globalThis.before ? '' : ${text}`).catch(() => '')).not.toBe('');
+    await tab.value(first);
     const keep = "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Keep standing')";
     const w = { key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87, text: 'w' };
     // Time passes here, and a slow computer takes long: a robot that nobody controls lies down, and a late message ends
     // the control or the walk. Then the same is done again, as a person would.
     await expect
       .poll(async () => {
-        if (robot.stand.y > 0) return true;
+        if (robot.status === 'moving' && robot.stand.y > 0) return true; // it walks, now
         if (robot.holder === undefined) {
           // each time its minute alone begins anew, and only after a while the page asks whether it shall keep standing
           if (robot.posture !== 'standing' || robot.status !== 'watching') robot.standNow();
@@ -380,8 +384,11 @@ test.describe('a tab that is left behind while it walks', () => {
     return tab;
   }
   test('kept in the back/forward cache: the walk ends, and the page is back by itself', async ({ server, chrome }) => {
-    const tab = await walking(chrome, server);
-    await tab.value("log = []; addEventListener('pageshow', (e) => log.push(e.persisted)); 1");
+    const tab = await walking(
+      chrome,
+      server,
+      "log = []; addEventListener('pageshow', (e) => log.push(e.persisted)); 1",
+    );
     await tab.send('Page.navigate', { url: `${server.url}/icon.svg` });
     await expect.poll(() => server.robot.clients.size).toBe(0);
     const at = await atRest(server);
@@ -395,8 +402,9 @@ test.describe('a tab that is left behind while it walks', () => {
   });
 
   test('frozen and woken: the robot rests, and the page is back by itself', async ({ server, chrome }) => {
-    const tab = await walking(chrome, server);
-    await tab.value(
+    const tab = await walking(
+      chrome,
+      server,
       "log = []; for (const e of ['freeze', 'resume']) document.addEventListener(e, () => log.push(e)); 1",
     );
     await chrome.open('about:blank');
@@ -415,8 +423,7 @@ test.describe('a tab that is left behind while it walks', () => {
 
   test('thrown out of memory while the robot goes off: the same screen, when it is on again', async ({ chrome }) => {
     let server = await serve();
-    const tab = await walking(chrome, server);
-    await tab.value('navigator.serviceWorker.ready.then(() => 1)');
+    const tab = await walking(chrome, server, 'navigator.serviceWorker.ready.then(() => 1)');
     await tab.leave(); // a tab that somebody inspects is never thrown out
     await chrome.open('about:blank'); // nor the one in front
     await chrome.discard(`${server.url}/`);

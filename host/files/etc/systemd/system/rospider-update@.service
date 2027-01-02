@@ -2,6 +2,8 @@
 Description=Robot: update service, one request
 # When it is killed in the middle of a change, the good release comes back.
 OnFailure=rospider-trial-end.service
+# At shutdown the order is reversed: the guard ends first. Until then this service holds the lock that forbids arming.
+Before=rospider-guard.service
 
 [Service]
 Type=exec
@@ -10,5 +12,8 @@ ExecStart=/usr/bin/python3 -m rospider_host serve
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
+# The website asks often. What the service itself says stays in the log; that it began and ended would fill it.
+SyslogLevel=notice
+LogLevelMax=notice
 # Downloading and laying the robot down may take long. curl gives up by itself when nothing arrives.
 RuntimeMaxSec=2h

@@ -11,7 +11,7 @@ from typing import Any, Self
 from hexodus import aio
 from hexodus.errors import ConnectionLost, RobotError
 from hexodus.link import CLOSED
-from hexodus.model import Computer, Description, Event, Media, Moved, State, Velocity
+from hexodus.model import Computer, Description, Event, Media, Moved, Replay, State, Velocity
 from hexodus.sensors import Camera, Lidar, Sensor
 
 LOOK = 0.1  # seconds after which a thread that waits looks up: not every Ctrl-C, as that of a notebook, wakes it
@@ -187,6 +187,15 @@ class Robot:
         Needs no control. Not for the assistant's key."""
         self._wait(self._robot.display(text, seconds))
 
+    def shut_down(self) -> float:
+        """Lays the robot down if its motors hold it, then shuts its computer down. Only somebody at the robot can turn
+        it on again. Use the power switch only when the display says "Safe to switch off". Returns seconds: a robot that
+        still answers after them did not shut down.
+
+        Uses the control this Robot has, or takes it. Nothing is shut down when the robot does not get to lie: raises
+        Stopped, after which a person looks first, HeldByOther, ControlLost or Refused."""
+        return self._wait(self._robot.shut_down())
+
     # ------------------------------------------------------------ sensors: they wait in the thread that asks
 
     def sensor(self, name: str) -> Sensor:
@@ -202,7 +211,7 @@ class Robot:
         """The sensor named "scan"."""
         return self._robot.blocking_lidar()
 
-    # ------------------------------------------------------------ pictures and videos kept on the robot
+    # ------------------------------------------------------------ pictures, videos and recordings on the robot
 
     def media(self) -> Sequence[Media]:
         """Newest first. They are deleted on the page."""
@@ -221,8 +230,26 @@ class Robot:
         """Ends it, whoever began it, and returns when its file is finished. Without a video nothing changes."""
         self._wait(self._robot.end_video())
 
+    def record_everything(self, seconds: float | None = None) -> str:
+        """One file with color pictures, depth, lidar, motion sensor, servos, orders and events, also while the motors
+        are off. Returns its name when it has begun. It goes on without this program: for `seconds`, or until
+        end_recording() and for half an hour at most. Raises Refused, code "busy", while another one is made.
+        Not for the assistant's key."""
+        return self._wait(self._robot.record_everything(seconds))
+
+    def end_recording(self) -> None:
+        """Ends it, whoever began it, and returns when its file is finished. Without a recording nothing changes.
+        Not for the assistant's key."""
+        self._wait(self._robot.end_recording())
+
+    def replay(self, *, paused: bool | None = None, at: float | None = None) -> Replay:
+        """Only for a recording that is played in place of a robot: pauses it, lets it go on, or sends it to a place
+        in seconds since its beginning. Without arguments it only says where the recording is. Raises Refused, code
+        "not_found", with a robot."""
+        return self._wait(self._robot.replay(paused=paused, at=at))
+
     def download(self, name: str, path: str) -> None:
-        """Copies a picture (JPEG) or video (WebM) to a file on this computer."""
+        """Copies a picture (JPEG), video (WebM) or recording (MCAP) to a file on this computer."""
         self._wait(self._robot.download(name, path))
 
     # ------------------------------------------------------------ stopping and driving
@@ -310,6 +337,8 @@ class Control:
         A step: every leg has moved once. seconds=0: only comes to rest, and keeps control.
         gait: one of `description.gaits` by name; None: the robot chooses, as fits the speed. A gait that is slower than
         the speeds walks as fast as it can; `speed` of the answer says how fast.
+        `held_up` of the answer: how often it braked on the way and began again, because the walking program was late. A
+        walk of `seconds` comes out shorter for it.
         `by` of the answer says where `estimated` comes from: a walk of `meters` or `radians` is measured with the
         lidar where that can tell, else calculated from the legs, and then feet that slip are not noticed.
         A walk that ends early raises; `moved` of the error says how far it came."""

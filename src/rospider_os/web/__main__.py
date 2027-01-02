@@ -28,7 +28,7 @@ from rospider_os import paths, settings
 from rospider_os.messages.update import SetupResult
 from rospider_os.transport import notify
 from rospider_os.web import address, check, display, first_setup, updates
-from rospider_os.web.app import Web, create_app, create_setup_app
+from rospider_os.web.app import Replay, Web, create_app, create_setup_app
 from rospider_os.web.computer import addresses, has_wifi
 from rospider_os.web.door import Door, Protocol, WebSocketProtocol, local_listener, network_listener
 
@@ -203,9 +203,9 @@ async def spare_the_battery(web: Web) -> None:
         flat.clear()
 
 
-async def serve(loopback: int | None = None) -> None:
+async def serve(loopback: int | None = None, replay: Replay | None = None) -> None:
     """Until SIGTERM or SIGINT."""
-    web = Web(settings.load_joined(), read_setup())
+    web = Web(settings.load_joined(), read_setup(), replay)
     local = paths.web_socket()
     listeners: list[socket.socket] = [local_listener(local, web.door)]
     if loopback is not None:

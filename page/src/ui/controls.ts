@@ -202,12 +202,15 @@ interface Going {
   since: number;
   /** what is left of the way, for the arm */
   way: Angles[];
-  late: number;
+  /** how far the robot was from the end when it last came nearer, and when that was by its own clock: see `stuck` */
+  rest: number;
+  nearer: number;
   /** the jaws go to this angle and stop there */
   to?: number;
   /** it closes the jaws, or was told to stop while it did: something may be between them */
   closes?: boolean;
 }
+const SET_OUT = { rest: Infinity, nearer: 0 };
 /**
  * `turn`: the way the arm shall point, seen from above; without it the arm keeps its own. `wrist`: the wrist turned to
  * this angle. `tilt`: the hand pointing this way, about the point between its jaws. `line`: the point between the jaws
@@ -795,9 +798,9 @@ export class Controls {
       for (const h of [...this.held.keys()]) if (this.isArm(h)) this.held.delete(h);
       for (const [h, push] of this.pushed()) if (this.isArm(h)) push.over = true;
       if (this.drag?.what !== 'body') this.drag = null;
-      this.going.set('arm', { id, since: now, way: found.way, late: 0 });
-      if (opens) this.going.set('grip', { id: 'grip-open', since: now, way: [], late: 0 });
-    } else this.going.set(line, { id, since: now, way: [], late: 0, closes: id === 'grip-close' });
+      this.going.set('arm', { id, since: now, way: found.way, ...SET_OUT });
+      if (opens) this.going.set('grip', { id: 'grip-open', since: now, way: [], ...SET_OUT });
+    } else this.going.set(line, { id, since: now, way: [], ...SET_OUT, closes: id === 'grip-close' });
     this.begin();
   }
 
@@ -821,7 +824,7 @@ export class Controls {
       this.robot.note(no);
       return false;
     }
-    this.going.set('grip', { id: 'grip-to', since: now, way: [], late: 0, to, closes });
+    this.going.set('grip', { id: 'grip-to', since: now, way: [], ...SET_OUT, to, closes });
     return this.begin();
   }
 
@@ -1074,7 +1077,9 @@ export class Controls {
       this.going.delete('level'); // it must not go on by itself once the hand is raised
     }
     const { body } = this.around;
-    if (level && ((Math.abs(body.roll) + Math.abs(body.pitch) < 0.3 * DEG && !this.body.roll && !this.body.pitch) || this.now() - level.since > 3000)) this.going.delete('level'); // prettier-ignore
+    const off = Math.abs(body.roll) + Math.abs(body.pitch);
+    if (level && !this.body.roll && !this.body.pitch && (off < 0.3 * DEG || this.stuck(level, off, 1.5)))
+      this.going.delete('level');
     const pose = this.body;
     return Object.fromEntries(PARTS.filter((k) => this.info.pose_limits[k]).map((k) => [k, pose[k]]));
   }
@@ -1185,7 +1190,7 @@ export class Controls {
     // A hand that is tilted by its arc is held back above, by its direction. Held back here, joint by joint, the point
     // between its jaws would leave its place, and stay off it when the bead is let go.
     if (lean === undefined) q = this.notFarAhead(q, before, at, dt, now);
-    if (grip && this.grip) q = this.jaws(grip, this.grip, q, at, dt, now);
+    if (grip && this.grip) q = this.jaws(grip, this.grip, q, at, dt);
     this.arm = q;
     this.left = q;
     const sent = Object.keys(q).filter((n) => q[n] !== before[n] || q[n] !== at[n] || (n === this.grip ? grip : way));
@@ -1207,6 +1212,15 @@ export class Controls {
   /** How far the hand is tilted from its arc, with the arm as it is: as somebody has tilted it, unless something else has moved it since. */
   pointing = (at: Angles): number =>
     this.joints.every((n) => Math.abs((at[n] ?? 0) - (this.left[n] ?? Infinity)) < 5 * DEG) ? this.trim : 0;
+  /**
+   * All is sent, and the robot has come no nearer for this long. In its own time: that of a simulated robot may go slowly,
+   * and then it is on its way all the same.
+   */
+  private stuck(on: Going, rest: number, seconds: number): boolean {
+    const { now = 0 } = this.state ?? {};
+    if (rest < on.rest - 1e-4) Object.assign(on, { rest, nearer: now });
+    return now - on.nearer > seconds;
+  }
   private along(way: Going, q: Angles, at: Angles, dt: number): Angles {
     const [to] = way.way;
     if (!to) return q;
@@ -1226,7 +1240,7 @@ export class Controls {
       // where it is, and a wish that was held back (notFarAhead) may still be on its way.
       else if (
         (far < 1e-6 && this.joints.every((n) => Math.abs((to[n] ?? 0) - (at[n] ?? 0)) < DEG / 2)) ||
-        ++way.late > 20
+        this.stuck(way, Math.max(...this.joints.map((n) => Math.abs((to[n] ?? 0) - (at[n] ?? 0)))), 1)
       ) {
         this.going.delete('arm');
       }
@@ -1251,12 +1265,16 @@ export class Controls {
     if (waits && steps && !this.limited) this.limit(REST);
     return { ...q, ...Object.fromEntries(this.joints.map((n) => [n, mix(at[n] ?? 0, q[n] ?? 0, room / most)])) };
   }
-  private jaws(grip: Going, name: string, q: Angles, at: Angles, dt: number, now: number): Angles {
+  private jaws(grip: Going, name: string, q: Angles, at: Angles, dt: number): Angles {
     const [closed, open] = this.info.joints.find((j) => j.name === name)?.opening ?? [0, 0];
     const closes = grip.to === undefined ? grip.id === 'grip-close' : (grip.to - (q[name] ?? 0)) * (closed - open) > 0;
     const to = grip.to ?? (closes ? closed : open);
     const next = (q[name] ?? 0) + between(to - (q[name] ?? 0), [-GRIP_RATE * dt, GRIP_RATE * dt]);
-    if (Math.abs((at[name] ?? 0) - to) < 0.01 || (closes && this.state?.gripped) || now - grip.since > 3500)
+    if (
+      Math.abs((at[name] ?? 0) - to) < 0.01 ||
+      (closes && this.state?.gripped) ||
+      (Math.abs(next - to) < 1e-6 && this.stuck(grip, Math.abs((at[name] ?? 0) - to), 1.5))
+    )
       this.going.delete('grip');
     return { ...q, [name]: next };
   }

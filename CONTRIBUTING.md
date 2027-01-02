@@ -46,6 +46,8 @@ A test runs on a laptop, on a small computer of GitHub and beside other work. No
 
 **The tests in Python run in simulated time** ([how](tests/simulated_time/README.md)): the clock stands still while any program works, and jumps ahead when all wait. So the real safety program is held to its deadlines in full, on any computer, and no failure is excused or repeated. The rules above still hold for tests in a browser, in C++ and in the ROS sandbox, which live in real time, and they keep the others readable.
 
+**They run side by side**, in `tools/check` up to eight at once, each run with a clock and a simulated robot of its own. By hand: `tools/dev python -m pytest -n 8 --dist worksteal`. So a test takes folders from `tmp_path` or `tempfile`, a port that is free, and leaves nothing that another one needs. The seconds that pytest tells, also with `--durations=20`, are real ones. What costs them is every simulated second with a robot and every question asked in it: wait for what you need, no longer.
+
 **Library, assistant and ROS are tested with the safety program itself**: `SimulatedRobot` in `client/tests/simulated.py` runs it without physics. For a message that a real robot never sends, write a `Script` (`client/tests/script.py`). Three imitations are left, each for the tests of one program alone: the page's, `Guard` in `tests/web/fakes.py` and `Guard` in `tests/motion/test_program.py`. What a safety program does is never proved with them: `tests/web/test_with_guard.py` and the tests in `tests/system` run the real one.
 
 The browser tests of the website (`page/browser`) turn one clock, for the page and its made-up robot. It stands still while a test does something and goes on only while the test waits: with `expect`, until what it asks for is there, or with `pass(600)`, for that long. Before each step everything that is on its way between page and robot has arrived. So a silence is there only when a test makes it. Three rules:
@@ -54,7 +56,7 @@ The browser tests of the website (`page/browser`) turn one clock, for the page a
 - **Only `page/hang.ts` ends a test that hangs**, after an hour. It says nothing about speed.
 - **A browser test that fails on a slow computer has found something**: in the test, in the made-up robot or in the page. Look there.
 
-`page/simulated` tries the page on the whole simulated robot. Its clock goes with that of the computer, and waits when one of its programs is late. There, too, a test waits for what happens, never for a time.
+`page/simulated` tries the page on the whole simulated robot. Its clock is never ahead of that of the computer, and waits when one of its programs is late. The clock of the browser goes on with it, step by step (`page/simulated/time.ts`): else the page would rightly call a late robot lost. There, too, a test waits for what happens, never for a time.
 
 ## Change something
 

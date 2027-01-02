@@ -46,8 +46,19 @@ typedef struct {
   void (*close)(rospider_camera* camera);
 } rospider_camera_adapter;
 
-/* The only name an adapter exports. */
 __attribute__((visibility("default"))) const rospider_camera_adapter* rospider_camera_adapter_v1(void);
+
+/* What the maker's library says of a set, as it says it. In which units, and whether this camera fills them, is not
+ * known. */
+typedef struct {
+  int64_t rgb_exposure;
+  uint64_t capture_timestamp;
+} rospider_camera_facts;
+
+/* Of the set that next_set gave last. 0: the library said nothing. It is looked for by its name, so an adapter that was
+ * compiled before this existed goes on working: the two facts are then left out. */
+__attribute__((visibility("default"))) int32_t rospider_camera_facts_v1(const rospider_camera* camera,
+                                                                        rospider_camera_facts* facts);
 
 #ifdef __cplusplus
 }

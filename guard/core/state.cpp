@@ -223,10 +223,10 @@ json Core::state(Time now) {
   if (gamepad_ && now - gamepad_->taken < 1)
     state["gamepad"] = {
         {"taken", r3(gamepad_->taken)}, {"axes", numbers(gamepad_->axes)}, {"buttons", gamepad_->buttons}};
-  state["counters"] = {{"rounds_late", count_.rounds_late},         {"longest_round_us", count_.longest_round_us},
-                       {"plans_missed", count_.plans_missed},       {"plans_refused", count_.plans_refused},
-                       {"readings_failed", count_.readings_failed}, {"bad_checksums", count_.bad_checksums},
-                       {"messages_skipped", out_.skipped()}};
+  state["counters"] = {{"rounds_late", count_.rounds_late},     {"longest_round_us", count_.longest_round_us},
+                       {"plans_missed", count_.plans_missed},   {"held_up", count_.held_up},
+                       {"plans_refused", count_.plans_refused}, {"readings_failed", count_.readings_failed},
+                       {"bad_checksums", count_.bad_checksums}, {"messages_skipped", out_.skipped()}};
   return state;
 }
 

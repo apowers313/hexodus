@@ -412,7 +412,8 @@ class Network:
             text = f"Join the Wi-Fi {name}, password {told.wifi_code}, then open http://{OWN_ADDRESS}"
         elif told.code and (found := addresses()):
             port = "" if (self.place.run / "short-address").exists() else ":8443"
-            text = f"Open https://{name}.local{port} or https://{next(iter(found.values()))}{port}, code {told.code}"
+            web = "https" if port else "http"  # without s: Safari hangs at https and a name that it does not know
+            text = f"Open {web}://{name}.local{port} or https://{next(iter(found.values()))}{port}, code {told.code}"
         else:
             text = ""
         if text and text != getattr(self, "_said", ""):

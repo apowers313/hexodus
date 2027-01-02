@@ -269,8 +269,15 @@ Thick lines can lead to motion. Thin lines carry observations, or requests to th
 **The recorder** writes state and scans only while a servo holds and for one minute afterward, events always. It keeps at most 5 set-aside faults and stops below 2 GB of free space, once giving up its oldest minutes does not help. A fault is a stop, or a lie-down from heat, battery or a missing temperature, that the guard decided by itself.
 The recordings are MCAP files of one minute in `/var/lib/rospider/recordings/`, each with the guard's `hello` at its start, so that it can be read alone; messages are JSON with a schema that common viewers read. `contracts/recording.json` holds the format number and every field; [a how-to](docs/how-to/recordings.md) says how to copy and read them. The number at the start of a name gives the order, whatever the clock says. `faults/<number>-<time>-<reason>/` holds
 the files of the last 10 minutes before a fault. Every 2 s the data is brought to the card, and a file without a proper end is repaired at the next start, so a power cut costs about the last 2 s. A damaged place inside such a file costs that portion of 2 s, unless it is the first one, which names the topics, or the length of a portion.
-A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. Pictures are recorded by a program, not by the
-recorder; `client/examples/record_pictures.py` is a short one that saves sets in the format `camera/sources/recorded` reads.
+A fault is set aside only when it was itself recorded, so faults on a full card do not push out older ones. These recordings hold no pictures; `client/examples/record_pictures.py` is a short program that saves sets in the format `camera/sources/recorded` reads.
+
+**A recording of everything** is asked for by a person or a program, and lies with the pictures and videos in `recordings/media/`, as `recording-000014-20270102T101500Z.mcap`. It has the format and topics of the ring and, beside them, `/camera`, `/camera/color` and `/camera/depth`, also while no servo holds. State, scans and pictures have one clock, that of the robot; the metadata `clock` leads to the time of day.
+
+- **It never delays the guard or the walking program.** It only reads what they send anyway, at the recorder's low priority. Pictures are asked for one after the other, and the reading rests after each for as long as the work on it took: half a core at most, and a slow card costs pictures, counted in `missed`, never memory.
+- **State, scans and events go to the card every 2 s**, apart from the pictures. After a power cut the file gets its end at the next start of the recorder.
+- It ends like a video: when asked, after 30 minutes, or when the space for the owner's files is used up.
+
+**A replay** (`python -m rospider_os.replay FILE`) runs on a computer, not on the robot. It serves the sockets of guard, camera and lidar from the file, with all times moved to now, and starts the real web program on them. So page and Python library need no second way to read. It gives no control and refuses every order, Stop too, with `replay`: there is nothing to stop. `RobotInfo.replay` names the file, and the page then shows a bar with pause and place in the STOP button's stead, no controls, and no keys that stop or steer.
 
 **Pictures and videos for the owner** (record [0022](docs/decisions/0022-videos-in-vp8-by-the-recorder.md)) are something else than these recordings: files that a person asked for, in `recordings/media/`, kept until somebody deletes them.
 `web` asks the recorder for them over `recorder.sock` and reads the finished files itself; it writes none. A picture is the camera's JPEG as it came. A video is VP8 in a WebM file, without sound.
@@ -503,6 +510,7 @@ So 30 rounds a second is the plan. While walking with the arm at rest, the posit
 | Camera to readers | Up to 500 features of 40 B | up to 10/s | 20 kB | 0.2 MB/s |
 | Recorder to card | State, scans, events, while a servo holds | -- | -- | about 0.1 MB/s: 4 GB last about 11 hours of standing and walking |
 | Recorder to card, while a video is recorded | VP8, 4 bits a pixel and second | up to 15 pictures/s | 640 x 400 | 0.13 MB/s (measured on a laptop): 30 minutes are about 230 MB |
+| Recorder to card, while everything is recorded | JPEG as it came; depth packed without loss | up to 15 pictures/s | about 36 kB and 60 to 66 kB (real pictures, packed on a PC) | about 1.5 MB/s: 30 minutes are about 2.7 GB |
 
 ### 8.3 Push for state, pull for pictures
 
@@ -521,7 +529,7 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 | Host system | 450 MiB | 20 % |
 | Guard and motion | 150 MiB | 60 % |
 | Camera and compute | 700 MiB | 120 % |
-| Bridge, lidar, recorder | 370 MiB | 60 %, and up to 50 % more while a video is recorded |
+| Bridge, lidar, recorder | 370 MiB | 60 %, and up to 50 % more while a video is recorded, or everything |
 | Web with one viewer | 160 MiB | 50 % |
 | Assistant session | 128 MiB | 5 % |
 | **Sum** | **1958 MiB** | **315 %** |
@@ -530,7 +538,7 @@ The chosen base has 3472 MiB of usable memory (measured, see 20.3), which is wha
 
 The camera needs less than planned: the maker's set-up used about 94 percent of a core, but the library alone, called from a small program of ours, used about 6 percent
 (both measured, see 20.3). So the 120 percent above is mostly room for computed features. One entry is still at risk: a Python bridge copying raw pictures may cost much of a
-core (not measured). A video: one picture of 640 x 400 takes 2 to 4 ms on a desktop computer (measured, i9-14900). A core of the Nano is taken to be 10 to 20 times slower, so at 10 pictures a second it would need 20 to 80 percent of a core; the limit of 50 percent then lowers the number of pictures (calculated, not measured on the Nano). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
+core (not measured). A video: one picture of 640 x 400 takes 2 to 4 ms on a desktop computer (measured, i9-14900). A core of the Nano is taken to be 10 to 20 times slower, so at 10 pictures a second it would need 20 to 80 percent of a core; the limit of 50 percent then lowers the number of pictures (calculated, not measured on the Nano). Recording everything packs the depth: 1.5 ms a picture on the same computer, so 15 to 30 ms on the Nano, a fifth to nearly half of a core at 15 pictures a second (calculated, not measured on the Nano). If the sum does not hold, give up in this order: recorder, picture size, ROS raw pictures. Never the guard.
 
 ### 8.5 What the meters cost
 
@@ -1282,7 +1290,7 @@ Pydantic models, and exported as JSON Schema; the C++ reader is tested with the 
 {"t":"plan","v":1,"for":88216,"lease":"7f3a91","q1":[0.12],"q2":[0.13],"ending":[{"s":0.10,"q":[0.14]},{"s":0.35,"q":[0.10]}],"velocity_estimate":[0.09,0.0,0.0],"done":false,"gripped":false}
 ```
 
-`recorder.sock` of the recorder is not among them. The account of `web` alone may ask there: `list`, `picture`, `video`, `end_video`, `video_state`, `delete`. One question, one answer, `done` or `refused`, and the connection ends. The recorder checks the account at the other end.
+`recorder.sock` of the recorder is not among them. The account of `web` alone may ask there: `list`, `picture`, `video`, `end_video`, `video_state`, `recording`, `end_recording`, `recording_state`, `delete`. One question, one answer, `done` or `refused`, and the connection ends. The recorder checks the account at the other end.
 
 (Real plans have one number per joint, in the order that `hello` gives.) `for` is the round in which `q1` is to be sent: the round answered plus one.
 
@@ -1373,7 +1381,7 @@ Every plan on the way is checked as ever. Near the place where the foot stood, e
 - `walked`: how far the last walk with `until` is, as the walking program says; absent before the first one.
 - `walking`: only while the robot walks. Its `velocity` is the speed that the gait walks up to: that of `wish`, or less where the legs cannot do it. An own gait may leave it out.
 - `cannot`: a map from an action refused now to its error code, for example `{"stand":"locked_hot"}`, filled by the same function that refuses the command. The actions are `arm`, `walk`, `pose`, `joints`, `stand`, `lie_down`, `motors_off`, `clear_stop` and `lock`. It is answered as for a client that is in control and has armed, so `no_lease`, `held_by_other` and `not_armed` never stand here; the holder says that. Python package, ROS and the assistant's tools leave out `motors_off`, `clear_stop` and `lock`, because they may not ask for these at any time.
-- `counters`: rounds late, longest round, plans missed, plans refused, readings failed, bad checksums, messages skipped. The longest round includes its waiting: about 33.5 ms is normal at 30 rounds a second (measured on a robot, 2026-12-31).
+- `counters`: rounds late, longest round, plans missed, how often a movement was held up, plans refused, readings failed, bad checksums, messages skipped. `held_up` counts two missed plans in a row: a walk brakes then, and starts again gently with the next plan. So a client that walks by `wish` reads it before and after: what it grew by is how often this walk was held up, and why one ordered by time came less far. The answers of the Python library and of the assistant's `move` say it. The longest round includes its waiting: about 33.5 ms is normal at 30 rounds a second (measured on a robot, 2026-12-31).
 - `lost`: per joint, the readings that its servo left without an answer while it had power, since the guard started.
 
 **The other messages.**
@@ -1452,6 +1460,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   Steps are counted by the gait, because only it knows them: `legged` lets a leg that has made all of its steps stay down, so that the walk ends with every leg having moved equally often. With a gait that leaves out `steps` such an order ends at once, not reached. An order also ends unreached when nothing moves for 1 s, or the guard takes the speed away.
 - **Straight on is straight.** A foot that slips more than another turns the robot: on a carpet by 12 to 15 degrees a meter (measured on a robot, 2026-12-31). While a wish has speed but no turn, the class `Heading` turns against it, for every gait: 1 rad/s for each radian off, and never more than 0.5 rad for each meter. So a wrong sensor can bend the way and do nothing worse. Somebody who nudges the walking robot by less than 0.35 rad sees it turn back: nothing tells that from a floor that turns it.
   The motion sensor shows some turning at rest, which is learned while no joint is told to move; before that, without the sensor, and after more than 0.35 rad off, which means that somebody turned the robot, nothing is corrected.
+  On a robot, 2027-01-02, by the lidar: 4.2 m ahead in eleven pieces, each straight within 2 degrees, the longest 2.0 m. To get that, the legs turned 12 to 17 degrees to the right for each meter of their steps.
   On such a walk `velocity_estimate` tells the turning that the sensor saw, corrected or not, so `moved` shows a robot that somebody turned. Without the sensor, or when the lidar contradicts it, it tells none.
 - **The way is measured with the lidar where that can tell, and otherwise counted in steps**, for `meters` and `radians`. Feet slip: of the way by steps a robot came 73 to 77 % on a carpet, 44 to 52 % aside, and 85 to 93 % on tiles (2026-12-31). Every second scan is laid on an earlier one (`scans.py`).
   This needs about 1.2 ms on a laptop, too long for the plan loop on a small computer, so a second program does it on the other cores. Between two results steps count, each for as much as the steps before really brought. `moved` in the state then follows the measured way, also to the side.
@@ -1501,6 +1510,7 @@ The full text, with the typed robot description, is [`docs/interfaces/rospider_m
   | On the Nano, since then (1500 plans) | 5.0 ms | 9.9 ms | 10.6 ms | 16.5 ms | none |
 
   The Nano takes about 14 times as long for this as the desktop on which it was written. The faster gait does a little less than half the work a plan, in lines and in calls (counted). With the one before, about one plan a minute came late in real walks, and the second target bridged it.
+  When a way to go on breaks a rule, the plan tries the next one. What two tries share is calculated once: the arm, and the steps when only the pose or the lift differs. The dearest plan of the test takes 3030 lines of Python, one that needs no second try up to 1520. Slower legs are the last way, where the robot would halt: tried earlier they made some walks shorter.
   Small arrays cost more than what is computed in them: for one leg or one place take plain numbers and `math`, for many poses at once take numpy. `rospider_os.motion.check` measures a gait on the computer it runs on, and `tests/board/check.py` fails when 99 of 100 plans need more than half a round on the Nano.
   The program locks its memory. After start-up it calls `gc.freeze()` and switches automatic collection off; it collects only while the robot is not moving.
 
@@ -1516,6 +1526,8 @@ Every sensor program offers one socket with the same small protocol. The robot f
 - `after` asks for an item newer than that number; `wait_ms` (0 to 10000, default 500) is how long to wait for it. Without `after` the newest item is the answer. No item older than 1 s is handed out. A number larger than the newest one comes from before a restart of the sensor program and counts as left out.
 - A sensor program that has not answered 3 s after `wait_ms` hangs. Every reader takes this, and an answer that does not fit the request, for a program that has ended: it closes the connection and tries again.
 - A refusal is one line without bytes, `{"now":5124.4,"error":"no_data"}`, and the connection stays open. Codes: `no_data`, `sensor_missing`, `not_installed`, `switched_off`, `not_supported` (kind or form), `bad_message`, `busy`.
+
+`taken` of a picture is when it had come to the computer; how long before that it was exposed is not known. `library` holds what the camera's library itself says of it, `rgb_exposure` and `capture_timestamp`, unchanged and without a promise about their units; it is left out when there is nothing.
 
 All parts belong to one exposure; their bytes follow in this order, at most 8 MiB together. With `"taken_after":5123.9`, a time on the robot's clock, in place of `after`, the answer is an item taken after it.
 
@@ -1783,7 +1795,7 @@ class Control:
 
 **`hexodus.aio` is the same library for programs with an event loop**, [`docs/interfaces/hexodus/aio.pyi`](docs/interfaces/hexodus/aio.pyi): `from hexodus.aio import Robot`, then `async with Robot() as robot, await robot.control("first walk") as c: await c.arm()`. Names and arguments are the same, and a test compares them. There is one implementation: the waiting `Robot` is a cover that runs this form in its background thread, and both move the robot with `moving.py`, as the ROS bridge does. Canceling a call does what Ctrl-C does. A loop that something blocks for half a second stops the robot. Sensors, and what only the web server has, are still read in threads.
 
-Classes for recording and replay, and a transform function are left out; each can be added without breaking anything (`description.urdf` serves any kinematics library).
+A transform function is left out; it can be added without breaking anything (`description.urdf` serves any kinematics library).
 
 **Programs for `client/examples/`**, each run in every build: first ten lines; keep distance; notebook, cell by cell; stream arm targets; walk and move the arm; record joints, IMU and pictures on one time line; color and depth of one exposure; record pictures; own GPU code on gray pictures; tell
 somebody when the robot stops; read a sensor without a class; center every joint of any robot; react to errors; log what was accepted, for learning; own gait. 
@@ -1816,6 +1828,8 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `GET sensors/{name}/{kind}?as=...` | one item; the body is its bytes, the answer line of 11.6 stands in the header `Robot-Item` | page or key |
 | `POST media/picture` | takes a picture and keeps it on the robot | page or key |
 | `GET video`; `POST video`, `POST video/end` | whether a video is being recorded, for how long, and why the last one ended; begins one, for `{"seconds":30}` or until its end is asked for; ends it, answered when the file is finished | page or key |
+| `GET recording`; `POST recording`, `POST recording/end` | the same for a recording of everything, with its size and the pictures it missed | page, program; the assistant only asks how it goes on |
+| `GET replay`; `POST replay` | only for a recording that is played in place of a robot: where it is; pauses it, or goes to a place, `{"paused":true,"at":42}` | page or key |
 | `GET media`; `GET media/{name}`, `GET media/{name}/cover` | the pictures and videos on the robot and the space for more; one file, or a part of it with `Range`; a picture for a list | page or application key |
 | `DELETE media/{name}` | deletes it | page |
 | `GET settings` | settings with their origin, secrets left out; the line and reason of a mistake | page |
@@ -1824,9 +1838,11 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 | `POST settings/battery-warning` | below which charge the robot warns, `{"percent":10}`; counts from the next start | page |
 | `POST settings/lie-down-after` | how long the robot stands with nobody in control, `{"seconds":60}`; counts at once | page |
 | `GET check`, `GET logs` | system check, run now; log lines of the robot's programs and the last stops as one file, without secrets. It begins with release, own build or not, board, kernel, result of the system check, effective settings and calibration, and the path of the newest set-aside recording | page |
+| `GET logs/lines` | some of the same log lines, newest first, each with its time, its part of the robot and, for a line of the system check, the result. `lines` up to 500, `before` a time that an earlier answer gave, `part` one of `camera`, `lidar`, `walking`, `safety`, `website`, `recorder`, `wifi`, `system`. `needs_host` from a host that does not know the request | page |
 | `POST calibration` | stores the tilt sensor's rest values; refused unless stopped with motors off | page |
 | `GET self-check`; `POST self-check`, `self-check/end`, `self-check/undo` | how the check of the servos goes on, or what the last one found and set; start it (nobody in control; a robot that stands lies down first); end it in order; take back what it had set by itself (motors off, 10.5) | page |
-| `GET update`; `POST update/check`, `install`, `go-back`, `restart`, `power-off` | state of releases; look for a new one; the actions of section 15.1 | page |
+| `GET update`; `POST update/check`, `install`, `go-back`, `restart` | state of releases; look for a new one; the actions of section 15.1 | page |
+| `POST update/power-off` | shuts the computer down (15.1). Answers `within`: who still answers after so many seconds did not shut down. Refused while anybody is in control, and by the guard's lock while a servo holds, so also after a Stop of a standing robot | page, program; the assistant only within 10 s after it had control and laid the robot down |
 | WebSocket `live` | In: the messages of `web.sock` (11.4) and three of its own (below): take with optional `from_other`, release, allow_assistant, arm, keep, wish, stand, lie_down, motors_off, clear_stop, stop. Out: hello, round, state, event, result | page or key; who may send what is in 10.1 |
 | WebSocket `sensors/{name}` | the request line of 11.6; the answer is one text message with the line and one binary message per part | page or key |
 
@@ -1851,14 +1867,14 @@ HTTP under `/api/v1` for reading, settings and Stop; everything else that can le
 {"error":{"code":"held_by_other","message":"The desktop is in control since 14:02.","holder":{"kind":"page","name":"Desktop"}}}
 ```
 
-Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`, `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address`, `wifi_failed`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
+Error codes are part of the interface: `bad_message`, `not_signed_in`, `not_allowed`, `no_lease`, `held_by_other`, `not_armed`, `stopped`, `locked_hot`, `locked_battery`, `supply_off`, `outside_limits`, `too_old`, `newer_stop`, `board_not_known`, `busy`, `not_supported`, `settings_refused`, `tilted`, `joint_silent`, `joint_moving`, `on_trial`, `wrong_posture`, `not_stopped`, `part_missing`, `motion_missing`, `motors_on`, `recorder_missing`, `not_found`, `wifi_wrong_password`, `wifi_not_found`, `wifi_no_address`, `wifi_failed`, `replay`. The full table, with the codes of sensors and updates, is in `contracts/errors.json`; `message` is its sentence, or a more exact one. `no_lease` carries `reason`
 (for example `silent`; `idle`: 5 minutes without a command; `taken_over`, `lay_down`, `new_key`, `permission_ended`, `robot_restarted`) and `by`. A test compares these codes with those the Python package knows.
 
 **The page** follows its design, [`docs/page-design.md`](docs/page-design.md). Home is built around the robot's body. It works in current Chrome, Edge, Firefox and Safari on a computer, in a window at
 least 1024 pixels wide, with mouse and keyboard. One large Stop sits at the top right on every screen; it always reads "STOP" and acts on press, not on release.
 Driving is by arrow buttons or keys that must be held; letting go, a window that loses focus and a hidden page all end the walk. Who is in control is shown when it is not this computer.
 A value older than 3 periods is marked, older than 10 is replaced by "no data". Joints, limits and sensors come from `GET robot`, so another robot needs no other page. The page shows an action as possible unless `cannot` in the state names it, so it never repeats the guard's rules. Pictures have a connection of their own and never delay a wish. If the
-robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down" ends with "Computer is off. Now use the power switch."
+robot does not confirm a Stop, a red banner says "Robot may still be moving". The page says "Stopped" only after the robot has confirmed it. "Shut down", the last entry of the menu, asks once, lays a standing robot down, and then a page of its own counts the seconds that the robot named, then sends the person to the robot's display, because silence does not show that the computer is off, or says that the robot did not shut down.
 
 ### 12.4 Assistant tools (MCP)
 
@@ -1877,6 +1893,7 @@ and has the same restrictions as every program. The socket unit has `MaxConnecti
 | `request_control(reason)` | Asks on every open page; waits up to 60 s | the owner does not allow it, or no page is open |
 | `move(forward, left, turn, seconds or meters or degrees or steps)` | Sound, then at most 10 s of walking; speeds in meters and degrees a second. What would take longer is refused before it begins; at most 12 steps. Says when the robot was slowed down to its limit; reports the distance as calculated, not measured, also after an early end | no permission, not armed, stopped |
 | `posture("stand" or "lie_down")` | As named | the same |
+| `shut_down` | Lays the robot down and shuts its computer down. For when a person asks; its answer says that only somebody at the robot can turn it on again | no permission, stopped, it does not get to lie |
 | `release_control` | Gives control back | -- |
 | `stop(reason)` | Stop | never |
 
@@ -2106,11 +2123,12 @@ refuses everything else, unknown fields included:
 | `{"t":"install","version":"1.3.0"}` | fetches, checks and tries this release | not three numbers; the one that runs; lower than the highest signed release that was ever good here; not signed by our workflow; needs a newer host; not locked |
 | `{"t":"go_back"}` | first checks today's settings with the checker of the older release, as for an install, and names a line it would refuse; then tries the previous good release, already on the card | there is none; a setting would be refused; not locked |
 | `{"t":"restart"}` | restarts our programs, after a change of settings or a calibration | not locked |
-| `{"t":"power_off"}` | shuts the computer down | not locked |
+| `{"t":"power_off"}` | shuts the computer down. At the very end systemd runs `/usr/lib/systemd/system-shutdown/rospider-display`, which writes "Safe to switch off" on the display | not locked |
 | `{"t":"logs"}` | sends the last 7 days of our programs' log lines, at most 50 MB | never |
+| `{"t":"logs","lines":"200"}`, with optional `"before":"1798674752123456"` and `"part":"camera"` | sends the newest so many of the same lines, 500 at most, one JSON object each with `time`, `part` and `text`; when all of these were written at one time, all of that time, however many; those before a time in microseconds since 1970; those of one part | never |
 
-- **Answers.** One request, one answer, then the connection is closed. An action is answered as soon as it is accepted or refused, `{"t":"result","ok":true}`; how it goes on is asked with `status`, which gives `running`, `good`, `previous`, `trial`, `newest`, `host`, `doing`, `step` and `last`, and with `origin` and `previous_origin` who built the releases. The answer to `logs` gives `bytes`, and the text follows. These messages have no `v`: the host's number covers them.
-- **Lock.** The service asks the guard itself, never the page. The guard grants a lock only when every servo is known to be limp, or the servo supply is off, as on the bench; it then refuses to arm until it is restarted or the service's connection closes. So nobody can make the robot stand up between question and restart. A guard that does not answer counts as "no".
+- **Answers.** One request, one answer, then the connection is closed. An action is answered as soon as it is accepted or refused, `{"t":"result","ok":true}`; how it goes on is asked with `status`, which gives `running`, `good`, `previous`, `trial`, `newest`, `host`, `doing`, `step` and `last`, and with `origin` and `previous_origin` who built the releases. The answer to `logs` gives `bytes`, and the text follows. An older host answers `logs` with `lines` with `bad_message`. These messages have no `v`: the host's number covers them.
+- **Lock.** The service asks the guard itself, never the page. The guard grants a lock only when every servo is known to be limp, or the servo supply is off, as on the bench; it then refuses to arm until it is restarted or the service's connection closes. So nobody can make the robot stand up between question and restart. For `power_off` the service keeps the lock after the computer took the order, until the guard has ended; `Before=rospider-guard.service` makes systemd end the guard first. If the shutdown does not begin within 60 s, it gives the lock back, and `last` says so. A guard that does not answer counts as "no".
 - **Signature** (record [0025](docs/decisions/0025-releases-signed-by-github.md)). What is signed is a short list: name, version, board type, host number, size and SHA-256 of the file. GitHub signs it when `.github/workflows/release.yml` builds a version tag, and the signature lies beside the list as `NAME.list.sigstore.json`. The project keeps no key.
   - The host checks it with GitHub's own program `gh`, with the network cut off. Asked for are: our workflow, the tag of exactly this version, a computer of GitHub, an entry in the public log. `gh` compares repositories only by name, which somebody else could take one day, so the host itself compares the **number** of the repository. All of that must stand in one and the same record.
   - The rule is `/usr/lib/rospider-host/trusted-build.json`. Every `host/install` replaces it. A fork has another number: its release is refused, with its name in the answer.
@@ -2132,7 +2150,7 @@ refuses everything else, unknown fields included:
   the guard. A patch release runs `tests/board/` only; the full list of section 17 is for minor releases.
 - **Kernel of the Nano.** It follows one long-term series: 7.3, supported to October 2028 [S10]. The GPU driver builds and runs on it (20.3). The next choice would be 6.18, supported to December 2028. If neither works, the README says so, and the Nano belongs behind a home router like the fallback.
 - **What is the owner's** has a partition of its own on a newly written Nano card, `robot-data`: recordings with pictures and videos, `/home` and `/srv`. Both systems show it in the same places, and `put-on-spare` leaves it alone. A system that cannot open it starts all the same; it waits 30 s for it, which begin after the check of the system's own partition, however long that takes. A card without it works as before: then `put-on-spare` copies all of that but the recordings. In both cases it lists, before it writes anything, what will not be carried over: packages, and files and links in `/etc`, `/usr/local`, `/opt`, `/root`, the tables of cron and `/home` that are newer than the system.
-- **A cut of the power at any moment** must leave a Nano that starts. Its running system is opened read-only, checked and repaired, and then opened for writing. The first partition, which the old kernel in the built-in memory opens for writing, is written only for moments. A system that the starter cannot read is left for the other one. For ten minutes after a start, once a minute, a new system asks whether it is healthy: no failed unit, a network, and guard and web program that answer.
+- **A cut of the power at any moment** must leave a Nano that starts. Its running system is opened read-only, checked and repaired, and then opened for writing. The first partition, which the old kernel in the built-in memory opens for writing, is written only for moments. A system that the starter cannot open it repairs, with `e2fsck` on that first partition, and only when that does not help it takes the other one: on a new card there is none. The reason is the first block of an ext4 partition. Its checksum stands in another sector than most of what changes, and the kernel tests it before it reads the journal, so a write of it that was cut off closes the whole partition. The first partition itself nobody could repair. On a newly written card it has no such checksums, and half a block does no harm. A repair that is cut off begins again at the next start. So that it has little to lose, `make-image` has put the large folders in order, which the first repair would do otherwise. For ten minutes after a start, once a minute, a new system asks whether it is healthy: no failed unit, a network, and guard and web program that answer.
 - **Only the Nano's host has an automatic way back.** On other boards a second memory card is the way back. This is a known gap: automatic host rollback on four kinds of board is more than two people can keep alive (judgment).
 - On the fallback the 4.9 kernel gets no security fixes. Such a robot belongs behind a home router and nowhere else.
 
@@ -2263,7 +2281,7 @@ Killing a program between two steps does not show what never reached the card. `
 - **The same answer on any computer.** The clock of the emulated computer follows the instructions it has executed, 1 ns for each (`-icount shift=0`), about as fast as the Nano. So every time limit of the real programs and of systemd holds there as on the robot, however slow the computer below is. Only while all its processors wait, for the disk or for a time to pass, does its clock go with the real one: only an answer of the real disk that takes as long as a time limit of those programs could still disturb it. When it has reported, it switches itself off. KVM could do none of this, so it is not used.
 
 - **Four stories, with the real code:** the first start with a filled-in setup file; password, Wi-Fi and settings stored while the recorder writes and the camera takes pictures and videos; a release installed as from the page, left again, and tried once more by hand; `put-on-spare`, the first start of the new system with the files of the owner, its trial and its mark.
-- **The cut.** QEMU keeps a log of every write and flush of the disk. A cut is a place in this log: the disk gets all that was flushed before it, and of the later writes none, some, some broken off after a sector, or all. So one story gives thousands of cuts. Another seed takes other ones; the same seed and log (`--again`) give the same disks.
+- **The cut.** QEMU keeps a log of every write and flush of the disk. A cut is a place in this log: the disk gets all that was flushed before it, and of the later writes none, some, some broken off after a sector, or all. In one of five cuts the last write is to the first block of a file system and breaks off in its middle. A computer that has started four times without coming up counts as lost. So one story gives thousands of cuts. Another seed takes other ones; the same seed and log (`--again`) give the same disks.
 - **What the programs had been told** stands in the same log, on a partition of its own. So the test knows what had been called stored when the power went.
 - **A check that takes long.** Once the check of the system's own partition takes 100 s, as on a worn card. The owner's data must be there all the same: the 30 s in which its partition must appear begin after that check.
 - **After each cut** the computer starts from this disk. It must come up without a failed unit, on a system that may run then, with one of the two noted as good. SSH, setup file, password with Wi-Fi, settings and release are the old or the new ones, and what was called stored is there. The recorder repairs its files without a gap, and no half-written file is left lying. A new system that is still on trial is cut once more, and the good one must come back, unless the new one had been marked good by then.
@@ -2271,7 +2289,7 @@ Killing a program between two steps does not show what never reached the card. `
 - **Without cuts**, one more run brings an own build over the real SSH service and `sudo` with `deploy/side-load`, also with a connection that ends in the middle.
 - **Proof that a cut loses something:** each run also writes a file with a flush and one without. After the cut the first is whole and the second is not.
 
-**Only the real card can show:** a card that breaks its promise to have stored something, or damages other places when its power fails; the kernel 4.9 in the built-in memory opening the first partition after a cut; the kernel of the Nano, its handover and its watchdog; how long a repair takes there; servos and sensors. The real camera and guard programs do not run here either.
+**Only the real card can show:** a card that breaks its promise to have stored something, or damages other places when its power fails; the kernel 4.9 in the built-in memory opening the first partition after a cut, and the repair of a system under it; the kernel of the Nano, its handover and its watchdog; how long a repair takes there; servos and sensors. The real camera and guard programs do not run here either.
 
 ---
 

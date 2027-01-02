@@ -17,7 +17,12 @@ namespace {
 
 using Error = std::array<char, ROSPIDER_CAMERA_ERROR_SIZE>;
 
-const rospider_camera_adapter& load(const std::string& folder) {
+struct Adapter {
+  const rospider_camera_adapter& functions;
+  decltype(&rospider_camera_facts_v1) facts;  // null in one that was compiled before there were any
+};
+
+Adapter load(const std::string& folder) {
   const std::string path = folder + "/librospider_camera_aurora930.so";
   // RTLD_LOCAL: its private copies of JPEG and USB libraries stay out of the way of ours. Never unloaded.
   void* const library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
@@ -32,7 +37,7 @@ const rospider_camera_adapter& load(const std::string& folder) {
   if (adapter == nullptr || adapter->abi_version != ROSPIDER_CAMERA_ABI_VERSION) {
     throw SourceError(error::not_installed, path + " was compiled for another version of this program");
   }
-  return *adapter;
+  return {*adapter, reinterpret_cast<decltype(&rospider_camera_facts_v1)>(dlsym(library, "rospider_camera_facts_v1"))};
 }
 
 void check(rospider_camera_result result, const Error& text) {
@@ -57,8 +62,11 @@ std::string plugged_in(const std::string& usb_devices) {
 
 class Adapted : public Source {
  public:
-  Adapted(const rospider_camera_adapter& adapter, std::string usb_devices)
-      : adapter_(adapter), usb_devices_(std::move(usb_devices)), place_(plugged_in(usb_devices_)) {
+  Adapted(const Adapter& adapter, std::string usb_devices)
+      : adapter_(adapter.functions),
+        facts_(adapter.facts),
+        usb_devices_(std::move(usb_devices)),
+        place_(plugged_in(usb_devices_)) {
     Error text{};
     rospider_camera_lens lens{};
     check(adapter_.open(&camera_, &lens, text.data()), text);
@@ -89,6 +97,9 @@ class Adapted : public Source {
     set->width = got.width;
     set->height = got.height;
     set->lens = lens_;
+    if (rospider_camera_facts facts{}; facts_ != nullptr && facts_(camera_, &facts) != 0) {
+      set->facts = LibraryFacts{facts.rgb_exposure, facts.capture_timestamp};
+    }
     if (got.width > 0 && got.height > 0 && got.width <= kMaxSide && got.height <= kMaxSide) {
       const auto* const depth = reinterpret_cast<const uint8_t*>(got.depth);
       set->color.assign(got.color, got.color + set->pixels() * 3 / 2);
@@ -100,6 +111,7 @@ class Adapted : public Source {
 
  private:
   const rospider_camera_adapter& adapter_;
+  decltype(&rospider_camera_facts_v1) facts_;
   std::string usb_devices_, place_;
   rospider_camera* camera_ = nullptr;
   Lens lens_;

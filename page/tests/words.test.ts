@@ -156,6 +156,12 @@ it('names a silent control board as the fault, and not as a lost connection', as
   const { state, faults } = await words('noBoard');
   expect(state).toBe('Control board offline');
   expect(faults[0]).toBe('warning: Control board not responding');
+  const more = (silent: string[]) => faultsNow(line.live.view, line.robot.info, { silent, mistakes: [] })[0]?.more;
+  expect(more([])).toContain(
+    'That is normal while its power switch is off: the servos have no power then. Lidar, camera and logs work without the control board.',
+  );
+  expect(more(['camera'])).toContain(' Lidar and logs work without the control board.'); // it promises nothing of a camera that is silent
+  expect(more(['scan', 'camera'])).toContain(' Logs work without the control board.');
 });
 it('says what the robot did until its feet are down, and never that the arm moves', async () => {
   await words('standing');
@@ -254,6 +260,26 @@ it('logs who made the robot lie down, and one stop once', async () => {
     void line.live.clearStop(false);
     await pass(500);
   }
+});
+it('does not log a control board without power as a stop of everything', async () => {
+  await words('noBoard');
+  const log = new History();
+  const by = { kind: 'guard' as const, name: 'guard' };
+  log.readEvent(
+    { t: 'event', now: 1, round: 1, what: 'stopped', by, reason: 'board_silent' },
+    line.live.view,
+    line.robot.info,
+  );
+  log.readStops(
+    { stops: [{ time: '2026-01-02T03:04:05Z', boot: 'x', round: 1, now: 1, by, reason: 'board_silent' }] } as never,
+    'Mac',
+  );
+  const entry = {
+    text: 'Control board stopped responding',
+    more: 'That is normal when the power switch is turned off.',
+    from: 'Robot',
+  };
+  expect(log.log).toEqual([expect.objectContaining(entry), expect.objectContaining(entry)]);
 });
 it('tells in the log that control ended because the servos lost their power', async () => {
   await pass(300);

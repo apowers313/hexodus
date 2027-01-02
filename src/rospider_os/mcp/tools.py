@@ -59,11 +59,13 @@ A move lasts at most 10 seconds, longer where feet slip on the way to a distance
 distance, an angle, steps or seconds. The answer says whether the way was measured with the lidar or calculated from the
 legs, where slipping feet are not noticed. Look again after each move.
 The robot sees nothing behind it, and no stairs or table edges.
+shut_down turns the robot off, and nobody can turn it on from afar: only when a person asks for it.
 Only a person can clear a stop. stop asks software to act; it is not an emergency stop."""
 
 READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 KEEPS = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 MOVES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+ENDS = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 
 Speed = Annotated[float, Field(allow_inf_nan=False)]
 # Told to the assistant, but checked by us: the answer to a wrong one is then a sentence, not that of the checker.
@@ -208,7 +210,7 @@ class Assistant:
             moved = self.control().walk(*asked, meters=meters, radians=radians, steps=steps, gait=gait)
             walked = f"Walked {ends[given[0]]:g} {given[0]}"
         else:
-            seconds = 2.0 if seconds is None else seconds
+            unit, seconds = "seconds", 2.0 if seconds is None else seconds
             if not 0 < seconds <= LONGEST:
                 raise ToolError(f"A move lasts more than 0 and at most {LONGEST:g} seconds, not {seconds:g}.")
             moved = self.control().walk(*asked, seconds=seconds, gait=gait)
@@ -224,6 +226,12 @@ class Assistant:
             f"{way[0]:.2f} m forward, {way[1]:.2f} m to the left, "
             f"turned {math.degrees(way[2]):.0f} degrees to the left."
         )
+        if moved.held_up:
+            times = "once" if moved.held_up == 1 else f"{moved.held_up} times"
+            text += (
+                f" It was held up {times} on the way, because its walking program was late: it braked and began again."
+                f"{' That is why it came less far.' if unit == 'seconds' else ''}"
+            )
         if math.dist(asked, speed) > SAME_SPEED:
             text += (
                 f" That was too fast for this {'gait' if gait else 'robot'}, so it was slowed down to "
@@ -240,6 +248,17 @@ class Assistant:
         control.lie_down()
         self._control = None
         return "The robot lies, and its motors are off. The permission has ended with it."
+
+    def shut_down(self) -> str:
+        self.control()
+        self.robot().shut_down()
+        self._control = None
+        return (
+            "The robot lies, and its computer is shutting down. Tell the person: when the robot's display says "
+            '"Safe to switch off", turn off the power switch. '
+            "Only somebody at the robot can turn it on again, with that switch. You cannot, "
+            "and until then no tool works."
+        )
 
     def release_control(self) -> str:
         if self._control is None:
@@ -433,6 +452,15 @@ def make_server() -> MCPServer[None]:
     async def posture(to: Literal["stand", "lie_down"]) -> str:
         """Stands up or lies down. After lying down the motors are off and the permission has ended."""
         return await or_else(lambda: session.posture(to), session.release_control)
+
+    @server.tool(annotations=ENDS)
+    async def shut_down() -> str:
+        """Lays the robot down and shuts its computer down. Use it only when a person asks you to turn the robot off,
+        never on your own, and not to end a task or a fault. Needs control, as moving does.
+
+        Only somebody at the robot can turn it on again. When it cannot lie down, as after a stop, nothing is shut
+        down, and the answer says why."""
+        return await or_else(session.shut_down, session.release_control)
 
     @server.tool(annotations=MOVES)
     async def release_control() -> str:

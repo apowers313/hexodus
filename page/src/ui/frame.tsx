@@ -6,8 +6,10 @@ import { type Pop, useApp } from './app.ts';
 import { useAsked } from './asked.ts';
 import { BannerLine, bannerNow, BannerPanel, isOpen } from './banner.tsx';
 import { entries, entryOf } from './screens.ts';
+import { useShutDown } from './shut-down.tsx';
 import { Sign } from './signs.tsx';
 import { play } from './sound.ts';
+import { ReplayBar } from './replay.tsx';
 import { Bar } from './status.tsx';
 
 export const STOPS_HERE = 'STOP (Esc)';
@@ -16,11 +18,12 @@ export const STOPS_HERE = 'STOP (Esc)';
 
 const askUpdate = () => api.update();
 function MenuItems() {
-  const { info, path, faultList, go } = useApp();
+  const { info, path, faultList, go, live } = useApp();
   const here = entryOf(info, path);
   const [update] = useAsked(askUpdate);
   const newer = update?.newest && update.newest.version !== update.running;
-  return entries(info).map(({ name, to, parts = [] }) => {
+  const [why, shutDown] = useShutDown();
+  const list = entries(info).map(({ name, to, parts = [] }) => {
     const wrong = faultList.find((f) => f.parts.some((p) => parts.includes(p)));
     return (
       <button type="button" key={to} aria-current={here?.to === to ? 'page' : undefined} onClick={() => go(to)}>
@@ -33,6 +36,15 @@ function MenuItems() {
       </button>
     );
   });
+  return (
+    <>
+      {list}
+      <button type="button" className="last" aria-disabled={why ? true : undefined} onClick={() => (why ? live.note(why) : shutDown())}>
+        <span>Shut down...</span>
+        <Sign name="power" />
+      </button>
+    </>
+  ); // prettier-ignore
 }
 const ROOM = matchMedia('(min-width: 1000px)');
 const onRoom = (tell: () => void) => {
@@ -278,7 +290,7 @@ export function Frame({
   });
   return (
     <div className="robot">
-      <StopButton />
+      {!info.replay && <StopButton />}
       <a className="skip" href="#main" onClick={(e) => {
           e.preventDefault();
           main.current?.focus();
@@ -297,6 +309,7 @@ export function Frame({
       <main id="main" tabIndex={-1} inert={dead && path !== '/'} ref={main}>
         {children}
       </main>
+      {info.replay && <ReplayBar />}
       {pop && <PopOver key={pop.label} pop={pop} close={close} />}
       <Toast />
       <Announcements />
