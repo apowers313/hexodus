@@ -67,6 +67,21 @@ def test_it_starts_and_brakes_gently() -> None:
     assert np.abs(np.diff(speeds)).max() <= 0.8 * DT + 1e-9
 
 
+@pytest.mark.parametrize("velocity", [(0, 0.04, 0), (0, -0.05, 0), (0, 0.1, 0), (0.07, -0.006, 0)])
+def test_a_walk_never_breaks_off_by_itself(velocity: tuple[float, float, float]) -> None:
+    """On a robot, 2027-01-02, it halted twice within three seconds of a start. The knee of a foot that came back from
+    farther away than in a steady walk would have needed a few percent more speed than it may have."""
+    test, rng = trial(), np.random.default_rng(1)
+    for _ in range(10):  # each from where the one before has left the feet
+        ramp, rounds = int(rng.integers(1, 20)), int(rng.integers(60, 200))
+        for i in range(rounds):  # as a thumb pushes a joystick
+            part = min(1.0, (i + 1) / ramp)
+            test.go(walking(test, *(part * v for v in velocity)), 1)
+        assert all(plan.aims for plan in test.plans[-rounds:])  # it goes on with its steps
+        test.go(walking(test, 0, 0, 0), 20)
+    test.look()
+
+
 def test_the_owners_speed_is_the_limit() -> None:
     own = dataclasses.replace(OWN, walk_speed=0.06)
     test = Trial(legged.Body, ROBOT, own, STANDING, 0)
@@ -372,11 +387,15 @@ def test_a_plan_costs_the_same_however_long_the_robot_walks() -> None:
         x, y, turn = 0.15 * math.sin(i / 50), 0.1 * math.sin(i / 37 + 1), 0.5 * math.sin(i / 91)
         made.append(test.body.plan(test.observation(), walking(test, x, y, turn), None))
 
-    for i in range(2 * 2300):  # the same wishes twice, 77 seconds each: a plan that has to try several ways is rare
+    for i in range(2 * 2300):  # the same wishes twice, 77 seconds each
         costs.append(work(lambda i=i: plan(i % 2300)))
         test.use(made.pop().first, LastPlan("first"))
-    first, last = np.array(costs[1:2300]).max(0), np.array(costs[2300:]).max(0)  # without the very first: it sets up
-    assert (last <= 1.1 * first).all(), f"lines and bytes of the dearest plan: {first} at first, {last} later"
+    parts = np.array(costs[1:2300]), np.array(costs[2300:])  # without the very first: it sets up
+    first, last = (np.percentile(part, 99, axis=0) for part in parts)
+    assert (last <= 1.1 * first).all(), f"lines and bytes of a plan: {first} at first, {last} later"
+    # One in a hundred tries several ways, and how many is chance. Even that one has a limit.
+    dearest = np.array(costs[1:]).max(0)
+    assert (dearest <= 3 * first).all(), f"lines and bytes of the dearest plan: {dearest}, of others {first}"
 
 
 def test_a_robot_without_six_such_legs_is_refused() -> None:
