@@ -283,6 +283,33 @@ def test_the_system_is_made_at_github_only_after_the_owner_has_said_yes_to_the_f
     assert "(needs.sign-system.result == 'success' || vars.NVIDIA_FILES != 'yes')" in jobs["draft"]
 
 
+def test_only_what_decides_the_kernel_makes_it_be_built_anew(tmp_path: Path) -> None:
+    nano = tmp_path / "nano"
+    nano.mkdir()
+    shutil.copytree(NANO / "kernel", nano / "kernel")
+    for file in ("common.sh", "versions.env"):
+        shutil.copy(NANO / file, nano)
+    subprocess.run(["git", "init", "-q", nano], check=True)
+
+    def name() -> str:
+        subprocess.run(["git", "-C", nano, "add", "-A"], check=True)
+        environment = os.environ | {"NANO_WORK": str(tmp_path / "work")}
+        return subprocess.run(
+            [nano / "kernel/finished", "name"], env=environment, capture_output=True, text=True
+        ).stdout
+
+    versions, first = (nano / "versions.env").read_text(), name()
+    for word in re.findall(r"^(\w+)=", versions, re.M):
+        (nano / "versions.env").write_text(re.sub(rf"^{word}=", f"{word}=9", versions, flags=re.M))
+        starter = word.startswith(("KEXEC", "BUSYBOX", "LIBC", "E2FSCK", "ZLIB"))
+        assert (name() == first) == starter, word
+    (nano / "versions.env").write_text(versions)
+    assert name() == first
+    with (nano / "kernel/config").open("a") as settings:
+        settings.write("# one more\n")
+    assert name() != first
+
+
 GH = """#!/usr/bin/env python3
 import json, pathlib, subprocess, sys
 here, given = pathlib.Path(__file__).parent, sys.argv[1:]

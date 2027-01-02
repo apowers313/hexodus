@@ -8,7 +8,8 @@
 set -euo pipefail
 . "$(dirname "$0")/../common.sh"
 cd "$here"
-files=$(git ls-files -s kernel common.sh versions.env) # their contents, by git's own checksums
+# The contents by git's own checksums, and of the versions all but those of the card's starter, which is no part of the kernel.
+files=$(git ls-files -s kernel common.sh; grep -vE '^(KEXEC|BUSYBOX|LIBC|E2FSCK|E2FSCK_AMD64|ZLIB)_(URL|SHA256)=|^ *(#|$)' versions.env)
 [[ $files == *kernel/config* ]] || { echo "git does not know the files of the kernel" >&2; exit 2; }
 name=kernel-$(sha256sum <<< "$files" | cut -c1-32).tar
 cd "$work"
