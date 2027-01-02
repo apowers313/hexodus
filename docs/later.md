@@ -149,6 +149,20 @@ the stand over a board at the height of the floor, then standing on the floor, w
 - The four joysticks of **Home** pushed to the rim: full speed of the legs and of the hand, with the gentle start, on the floor the robot will walk on. Before, a joystick began at half of it.
   A small joystick at its ring turns its one servo so that the hand goes 0.12 m/s, as where it is led, and by 60 degrees a second at most (`HAND` and `TURN` in `page/src/ui/controls.ts`): look whether the robot shakes.
 
+## What owners add: containers
+
+Decided on 2027-01-02: what an owner adds to the robot goes into containers, because that keeps things neat, contained and reproducible. Spot (Boston Dynamics) and BlueOS do it that way too. Nothing of this is built.
+
+- **A project is one folder with one file** that says what it needs and what it starts. Any robot can build it again from that. It lies on the partition `robot-data`, which no newer system touches, can start with the robot, and starts again after a crash.
+- **A workspace to try things out**, in which `sudo apt install` works. What proves useful there goes into the file of a project.
+- **On the website and through MCP:** run a container from an address, or from an image that the owner uploads. Choose which devices it gets, such as the graphics processor, a camera, a USB device or sound. See what runs, its log and what it uses; stop it, start it and remove it.
+- **Safety:** a container reaches the robot only as any other program does, with an application key of its own. It never gets the sockets inside the robot, the bus of the servos or the control board, also not as a device to choose. It has limits for memory and processor time, so that walking and the safety program keep theirs.
+- **Who may start one:** a container is a program of somebody else on the robot. An assistant may propose one, but the owner says yes on the website, and sees address, devices and rights first. An address is kept with the checksum of its image, so that it does not become another program unnoticed.
+- **To find out first:** podman with systemd units, distrobox, or both; what it costs on a Nano with 4 GB in memory and on the card; whether ROS 2, the graphics processor and USB devices work in it.
+- **What an owner changes in the system itself** (`apt`, `/etc`, `/usr/local`) is only listed by a system update today, and then left behind. A second way to try: copy the whole running system to the other partition, upgrade the copy, and start it on trial. Until then the guide to updates must say plainly what stays behind.
+- **For all of this** the published system file of every version must be kept: a later update can tell from it what an owner has changed.
+- **Each release says which parts have really changed**, under its one version number.
+
 ## To decide: keep or drop
 
 - `ros.transport = "zenoh"`, the second way for ROS programs to reach each other, beside Fast DDS. Nobody is known to use it.

@@ -30,5 +30,5 @@ The website says "Run the host script first" when a version needs newer programs
 
 The website updates the programs of the robot. The operating system below them, with the kernel and the drivers, is a second thing, and changes seldom. The [list of changes](../../CHANGELOG.md) says when a version needs a newer one. Two ways:
 
-- **Over SSH**, for those who have [a key](jetson-nano.md#the-key-for-ssh): [a newer system, on the running robot](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot). Your things stay.
+- **Over SSH**, for those who have [a key](jetson-nano.md#the-key-for-ssh): [a newer system, on the running robot](../../boards/jetson-nano/README.md#a-newer-system-on-the-running-robot). Your files, settings, Wi-Fi, photos and videos stay. **Packages that you installed with `apt`, and system files that you changed, do not come along.** The program lists them before it writes anything, and they stay on the old system until the next newer one. So write down what you install.
 - **With a new card**: [save your own files](repair.md#start-again-on-a-new-card), then [write the newest card image](jetson-nano.md).
