@@ -47,7 +47,6 @@ export async function enter(page: Page) {
   await page.getByLabel('Password').fill(PAGE_PASSWORD);
   await page.keyboard.press('Enter');
   await button(page, 'Continue').click();
-  await expect(state(page)).toContainText('Motors off');
 }
 /** Every note that the page has shown since it was opened: each stands there for a moment only. */
 export const notes = (page: Page) => page.evaluate(() => (window as unknown as { notes: string[] }).notes);
@@ -56,21 +55,25 @@ export const notes = (page: Page) => page.evaluate(() => (window as unknown as {
  * The reports of the robot wait meanwhile, and what is pressed right after that says "seen" of an old one: the robot
  * refuses it.
  */
-export async function fresh(page: Page) {
-  await expect(page.locator('canvas')).toBeVisible();
+async function fresh(page: Page) {
+  const none = page.getByText("This browser can't display the 3D model."); // Firefox without a display
+  await expect(page.locator('canvas').or(none).first()).toBeVisible();
   const now = Number(await atRobot('round'));
   await expect.poll(() => page.evaluate(() => (window as unknown as { round: number }).round)).toBeGreaterThan(now);
 }
-export async function stand(page: Page) {
+/** One press, and what comes of it. A note says why nothing does, and ends the test. Returns how many notes stood before. */
+export async function presses(page: Page, press: () => Promise<void>, shown: RegExp) {
+  await expect(page.locator('.toast')).toHaveCount(0); // the same note twice would look like one
   await fresh(page);
-  await turn(page, 'Stand up');
-  await expect(state(page)).toHaveText('Standing');
+  const { length } = await notes(page);
+  await press();
+  const happened = async () => shown.test((await state(page).textContent()) ?? '');
+  await expect.poll(async () => (await happened()) || (await notes(page)).length > length).toBe(true);
+  expect((await notes(page)).slice(length)).toEqual([]);
+  return length;
 }
-export async function lie(page: Page) {
-  await fresh(page);
-  await turn(page, 'Lie down');
-  await expect(state(page)).toContainText('Motors off');
-}
+export const stand = (page: Page) => presses(page, () => turn(page, 'Stand up'), /^Standing$/);
+export const lie = (page: Page) => presses(page, () => turn(page, 'Lie down'), /Motors off/);
 /** A page that has signed in to the robot, which lies where it began: one fault fails one test, not all after it. */
 export const test = base.extend<{ entered: undefined }>({
   entered: [
@@ -79,6 +82,7 @@ export const test = base.extend<{ entered: undefined }>({
       page.on('pageerror', (error) => wrong.push(error.message));
       await atRobot('home');
       await enter(page);
+      await expect(state(page)).toContainText('Motors off');
       await use(undefined);
       expect(wrong).toEqual([]);
     },

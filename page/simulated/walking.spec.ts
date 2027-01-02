@@ -1,9 +1,10 @@
 // The page with the real guard, walking, web, lidar and camera program. Every test leaves the robot lying, without a stop.
 import { expect, type Page } from '@playwright/test';
 import { clearable, holdMouse, panelOf, plays } from '../browser/setup.ts';
+import type { RobotInfo } from '../src/contract/http.ts';
 import type { LiveOut } from '../src/contract/live.out.ts';
 import { wifi } from './wifi.ts';
-import { atRobot, button, fresh, goTo, lie, notes, PAGE_ADDRESS, PAGE_PASSWORD, stand, state, test } from './hands.ts';
+import { atRobot, button, enter, goTo, lie, notes, PAGE_ADDRESS, presses, stand, state, test } from './hands.ts';
 
 test('walks, and does not go on without camera or lidar', async ({ page }) => {
   await goTo(page, 'Home');
@@ -64,13 +65,23 @@ test('walks by a joystick, faster the farther it is pushed', async ({ page }) =>
 
 test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({ page }) => {
   const air = await wifi(PAGE_ADDRESS);
+  // A robot without a camera: with one, a walk also ends when pictures come late, and a slow computer makes them late.
+  await page.route('**/api/v1/robot', async (route) => {
+    const answer = await route.fetch();
+    const info = (await answer.json()) as RobotInfo;
+    await route.fulfill({
+      response: answer,
+      json: { ...info, sensors: info.sensors.filter(({ kinds }) => !kinds.includes('color')) },
+    });
+  });
   await page.goto(air.address); // the same computer at another port: it stays signed in
   await button(page, 'Continue').click();
   await goTo(page, 'Home');
   await stand(page);
-  await expect(page.locator('.cam img')).toBeVisible();
   const rests = () => atRobot('until it rests');
   const offline = () => expect(state(page)).toHaveText('No connection');
+  // After 3 s by its own clock the page gives the connection up. A robot that is simulated slowly may not rest until then.
+  const short = () => Promise.race([rests(), offline()]);
   /** An open question of the browser stops the whole page, as a browser with much to do does. */
   const busy = async () => {
     page.once('dialog', (question) => void rests().then(() => question.accept()));
@@ -81,20 +92,17 @@ test('a short gap in the Wi-Fi, or in the browser, takes nothing away', async ({
   const walks = async () => {
     await page.keyboard.up('w');
     await expect(state(page)).toHaveText('Standing');
-    await fresh(page);
-    const { length } = await notes(page);
-    await page.keyboard.down('w');
-    const walking = async () => (await state(page).textContent())?.includes('Walking forward');
-    await expect.poll(async () => (await walking()) || (await notes(page)).length > length).toBe(true);
-    expect((await notes(page)).slice(length)).toEqual([]); // or it says here why it does not walk
-    return length;
+    return presses(page, () => page.keyboard.down('w'), /Walking forward/);
   };
-  for (const happens of [() => air.gap(rests), () => air.gap(offline), busy]) {
+  for (const happens of [() => air.gap(short), () => air.gap(offline), busy]) {
     const before = await walks();
     await happens();
     await expect(state(page)).toHaveText('Standing'); // with the key still down
-    await expect.poll(async () => (await notes(page)).slice(before).join()).toContain('Press again');
-    await expect(button(page, 'Walk forward')).toBeVisible();
+    await expect.poll(async () => (await notes(page)).length).toBeGreaterThan(before);
+    expect((await notes(page))[before]).toContain('Press again');
+    const walk = button(page, 'Walk forward');
+    await expect(walk.or(button(page, 'Take control')).first()).toBeVisible();
+    expect(await walk.isVisible()).toBe(true); // it is still in control
     await walks();
     await page.keyboard.up('w');
     await expect(state(page)).toHaveText('Standing');
@@ -131,10 +139,7 @@ test('a second computer learns who has control', async ({ page, browser }) => {
   await stand(page);
   const context = await browser.newContext();
   const second = await context.newPage();
-  await second.goto(PAGE_ADDRESS);
-  await second.getByLabel('Password').fill(PAGE_PASSWORD);
-  await second.keyboard.press('Enter');
-  await button(second, 'Continue').click();
+  await enter(second);
   await expect(second.getByText(/^(Mac|\w+ PC)( \d+)? is in control\.$/)).toBeVisible();
   await button(second, 'Take control').click();
   await expect(page.getByText(/^(Mac|\w+ PC)( \d+)? is in control\.$/)).toBeVisible();
