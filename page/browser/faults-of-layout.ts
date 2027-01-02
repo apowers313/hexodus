@@ -192,7 +192,8 @@ export function faultsOfLayout({ zoomed, signIn }: { zoomed: boolean; signIn: bo
     const plate = document.querySelector('.home .l-plate');
     if (plate && !document.querySelector('#pop')) {
       const r = plate.getBoundingClientRect();
-      for (const [x, y] of [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]] as const)
+      // 3 px in: its corners are round, and Firefox counts its outline to its box
+      for (const [x, y] of [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + 3, r.bottom - 3], [r.right - 3, r.bottom - 3]] as const)
         if (!document.elementFromPoint(x, y)?.closest('.l-plate, .l-dist')) out.add('the distance on the map is cut off or covered');
     } // prettier-ignore
     // while the robot can be driven the middle of the picture is in view
