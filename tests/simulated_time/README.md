@@ -25,7 +25,7 @@ With `SIMULATED_TIME_TELL=1` it says at the end how much time went by in there, 
 - **It says nothing about the robot's computer.** Whether that one keeps its times is measured there: `tests/board/check.py`,
   `tests/robot/key_to_servo.py`.
 
-The tests of the page on the whole simulated robot (`page/simulated`) have a browser outside, which keeps the real clock. For them there is
+The tests of the page on the whole simulated robot (`page/simulated`) have a browser outside, whose clock `page/simulated/time.ts` turns together with that of the robot. For them there is
 `simulated-time --beside-real COMMAND...`: the time of the robot still waits for everybody who works, so no answer of the
 simulated board comes too late, but it is never ahead of the real one.
 
