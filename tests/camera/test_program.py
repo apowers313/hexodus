@@ -23,7 +23,7 @@ from PIL import Image
 from hexodus.wire import clock
 from hexodus.wire.lines import Lines
 from hexodus.wire.messages import Refusal
-from hexodus.wire.messages.sensors import SensorRequest
+from hexodus.wire.messages.sensors import LibraryFacts, SensorRequest
 from hexodus.wire.sensors import SensorReader
 from patience import HANG, happens, until
 from rospider_os.compute import FEATURE
@@ -337,7 +337,9 @@ async def test_the_adapter_and_a_camera_that_comes_and_goes(start: Start, tmp_pa
     assert await refused(reader, ask({"depth": "raw"})) == "sensor_missing"
     state.write_text("works")
     assert set(np.frombuffer(await _soon(reader, ask({"depth": "raw"})), "<u2")) == {1234}
-    lens = (await reader.ask(ask({"gray": "raw"}))).item.parts[0].lens
+    item = (await reader.ask(ask({"gray": "raw"}))).item
+    assert item.library == LibraryFacts(rgb_exposure=1234, capture_timestamp=2**64 - 1)
+    lens = item.parts[0].lens
     assert lens and lens.distortion == [0.1, 0.2, 0.3, 0.4, 0.5]
     state.write_text("silent")  # the library works, but no pictures come: 5 s
     await _gone(reader)

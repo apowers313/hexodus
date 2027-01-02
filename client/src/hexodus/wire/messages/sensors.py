@@ -69,11 +69,19 @@ class Part(Message):
         return self
 
 
+class LibraryFacts(Message):
+    """What the library of the camera's maker says of the pictures, as it says it. The units are not known."""
+
+    rgb_exposure: int
+    capture_timestamp: int
+
+
 class SensorItem(Message):
     number: Round
     now: Seconds
-    taken: Seconds
+    taken: Seconds  # of pictures: when they had come to the computer, and not when they were exposed
     frame: str  # a link of robot.urdf
+    library: Maybe[LibraryFacts] = None  # left out when there are none
     parts: Annotated[list[Part], Field(min_length=1, max_length=8)]
 
     @model_validator(mode="after")

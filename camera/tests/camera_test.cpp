@@ -196,7 +196,13 @@ TEST_CASE("the camera that falls off its USB cable is missed at once, not after 
   say(folder / "camera", "works");
   REQUIRE(::setenv("CAMERA_STAND_IN", folder.c_str(), 1) == 0);
   const auto camera = open_aurora930(CAMERA_ADAPTER_STAND_IN, folder);
-  CHECK(camera->next(0.2) != nullptr);
+  const Set set = camera->next(0.2);
+  REQUIRE(set != nullptr);
+  CHECK(set->facts.value().rgb_exposure == 1234);
+  // an adapter that the owner compiled before there were facts goes on giving pictures
+  const Set older = open_aurora930(CAMERA_ADAPTER_STAND_IN "-before-facts", folder)->next(0.2);
+  REQUIRE(older != nullptr);
+  CHECK_FALSE(older->facts.has_value());
   say(folder / "camera", "silent");
   CHECK(camera->next(0.05) == nullptr);  // it is still there, so it may only be slow
   say(device / "devnum", "8");           // it came back: the library holds a device that is no more

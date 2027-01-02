@@ -26,5 +26,8 @@ sudo camera/sources/aurora930/build LIBRARY_FOLDER /opt/rospider/camera
   needs 1 to 5 s to find the camera again, the library 1.5 s to start.
 - The time of a picture is the moment when it reached the computer. Exposure, working out the depth and transfer lie
   before it; how long they take is not measured.
+- Beside it the library gives two numbers, `rgb_exposure` and `capture_timestamp`. They are passed on as `library` in
+  each answer, as they are: their units, and whether this camera fills them at all, are not known. An adapter compiled
+  before this was added goes on working without them; compile it again to have them.
 - The adapter asks for color and depth at 640 by 400, with depth laid over color and in millimeters. It changes nothing
   that is stored in the camera.
