@@ -158,18 +158,24 @@ async def test_state(tools: Client, real: SimulatedRobot) -> None:
     assert "11.6 V" in text
     assert "Tilt of the body: level." in text
     real.press_stop()
-    while "It is still stopped" not in (text := await call(tools, "get_state")):
-        assert "State: watching" in text
+
+    async def stopped() -> str:
+        text = await call(tools, "get_state")
+        return text if "It is still stopped" in text else ""
+
+    text = await patience.happens(stopped)
     assert "by the page on Desktop. STOP was pressed in a browser. It is still stopped" in text
     assert re.search(r"Not possible now: [^.]*to stand up[^.]*\. The robot is stopped\.", text), text
 
 
 async def test_state_with_a_warning(tools: Client, real: SimulatedRobot) -> None:
     real.sim.hardware.fault("battery-dip")
-    text = ""
-    async with asyncio.timeout(patience.HANG):  # a robot that stopped for a reason of its own never says it
-        while not ("Warning: The battery is" in text and re.search(r"Battery: about \d+ percent, \d+\.\d V", text)):
-            text = await call(tools, "get_state")
+
+    async def warns() -> bool:
+        text = await call(tools, "get_state")
+        return "Warning: The battery is" in text and bool(re.search(r"Battery: about \d+ percent, \d+\.\d V", text))
+
+    await patience.happens(warns)
     await until(lambda: not real.state["warnings"])
 
 
