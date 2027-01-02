@@ -5,7 +5,7 @@ import type { RobotInfo } from '../contract/http.ts';
 import type { State } from '../contract/live.out.ts';
 import type { Motion, Wish } from '../robot/live.ts';
 import {
-  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, arc, lead, mix, pushed, sinks, slide, standing, wayTo, worse,
+  type Angles, type Around, between, type Body, chain, DEG, type Hand, handLow, handOf, arc, lead, mix, pushed, sinks, slide, standing, toward, wayTo, worse,
 } from '../robot/hand.ts'; // prettier-ignore
 import { angle, poseNow, poseTitle } from '../robot/moves.ts';
 import type { Session } from '../robot/session.ts';
@@ -86,6 +86,7 @@ const TURN: Record<Speed, number> = { Slow: 15 * DEG, Normal: 30 * DEG, Fast: 60
 const BODY_RATE = { height: 0.025, roll: 10 * DEG, pitch: 10 * DEG };
 const POSE_RATE = 40 * DEG;
 const GRIP_RATE = 0.8;
+const NEAR = 0.025; // meters a second at which the hand arrives at the end of its way down; 0.1 m before it, it has its own speed
 const HANDLE = 90 * DEG; // a second: the wrist that follows its ring
 const LEAN = 45 * DEG; // and the hand that follows its arc: its wrist then goes about as fast as a hand that is led
 const ROOM = 350; // milliseconds that the arm's target may be ahead of the arm
@@ -152,10 +153,13 @@ interface Going {
 }
 /**
  * `turn`: the way the arm shall point, seen from above; without it the arm keeps its own. `wrist`: the wrist turned to
- * this angle. `tilt`: the hand pointing this way, about the point between its jaws. Radians.
+ * this angle. `tilt`: the hand pointing this way, about the point between its jaws. `line`: the point between the jaws
+ * straight to r, z with the hand pointing along f all the way, as down to the floor and back. `roll`: the wrist turned
+ * so at the same time. Radians.
  */
 export type Drag =
-  | { what: 'hand'; r: number; z: number; turn?: number }
+  | { what: 'hand'; r: number; z: number; turn?: number; roll?: number }
+  | { what: 'line'; r: number; z: number; turn: number; f: number; roll?: number }
   | { what: 'body'; to: Partial<Body> }
   | { what: 'wrist' | 'tilt'; to: number };
 
@@ -286,6 +290,8 @@ export class Controls {
   bodyNow = () => this.body ?? this.around?.body;
   /** Height and tilt as the robot has them. */
   standsNow = () => this.around?.body;
+  /** Body and feet as the arm has to keep clear of them; undefined while the robot does not stand. */
+  aroundNow = () => this.around;
   /** Where the arm is led to, or is. */
   armNow = () => this.arm ?? this.angles();
 
@@ -709,7 +715,9 @@ export class Controls {
       this.pivot = undefined;
     }
     this.drag = drag;
-    return this.motion !== null || this.begin();
+    if (!this.motion) return this.begin();
+    this.show(); // it may have taken the arm from a stored position, and whoever asks shall know at once
+    return true;
   }
   /** Walking on a curve that a pointer draws on the lidar picture. */
   steer(curve: Curve, from = ''): boolean {
@@ -926,9 +934,10 @@ export class Controls {
   private reach(axis: Map<Axis, number>, dt: number, now: number): Angles | undefined {
     const drag = this.drag?.what === 'hand' ? this.drag : undefined;
     const turned = this.drag?.what === 'wrist' || this.drag?.what === 'tilt' ? this.drag : undefined;
+    const line = this.drag?.what === 'line' ? this.drag : undefined;
     const [way, grip] = [this.going.get('arm'), this.going.get('grip')];
     const jogs = [...axis.keys()].some((a) => a in { out: 1, up: 1, tilt: 1, base: 1, wrist: 1 } || a.startsWith('joint:')); // prettier-ignore
-    if (!drag && !turned && !way && !grip && !jogs) return undefined;
+    if (!drag && !turned && !line && !way && !grip && !jogs) return undefined;
     const at = this.angles();
     if (!at) return undefined;
     const { hand, around } = this;
@@ -955,7 +964,22 @@ export class Controls {
     };
     const lean = turned?.what === 'tilt' ? turned.to : undefined;
     const pushes = (['out', 'up', 'tilt', 'base'] as const).some((a) => axis.has(a));
-    if (hand && around && (pushes || drag || lean !== undefined)) {
+    if (hand && around && line) {
+      // Down to the floor and back: straight, and without tilting. The nearer its end, the slower: what stands there is
+      // touched softly. The base turns first, if it must at all.
+      const { tip } = chain(hand, q);
+      const far = Math.hypot(line.r - tip.r, line.z - tip.z);
+      const pace = Math.min(HAND[speed], NEAR + far);
+      const by = toward(hand, q, line, dt, { pace, swing: TURN[speed] });
+      if (Math.abs(by.turn) > 1e-5) one(hand.yaw, by.turn);
+      else if (far > 1e-5) {
+        const next = slide(hand, title, q, { r: by.r, z: by.z }, line.f, around, dt, true);
+        q = next.q ?? q;
+        if (next.why) this.limit(next.why);
+      }
+      this.trim = this.trimOf(hand, q);
+      this.level = undefined;
+    } else if (hand && around && (pushes || drag || lean !== undefined)) {
       const { f, tip } = chain(hand, q);
       const push = { turn: strength(axis, 'base'), r: strength(axis, 'out'), z: strength(axis, 'up') };
       const held = strength(axis, 'tilt') * TURN[speed] * dt;
@@ -990,8 +1014,9 @@ export class Controls {
     } // prettier-ignore
     else if (hand) one(hand.yaw, strength(axis, 'base') * TURN[speed] * dt);
     one(hand?.roll, strength(axis, 'wrist') * 1.5 * TURN[speed] * dt);
-    if (turned?.what === 'wrist' && hand?.roll)
-      one(hand.roll, between(turned.to - (q[hand.roll] ?? 0), [-HANDLE * dt, HANDLE * dt]));
+    const roll = turned?.what === 'wrist' ? turned.to : (drag ?? line)?.roll;
+    if (roll !== undefined && hand?.roll)
+      one(hand.roll, between(roll - (q[hand.roll] ?? 0), [-HANDLE * dt, HANDLE * dt]));
     for (const [a, by] of axis)
       if (a.startsWith('joint:')) {
         const name = a.slice(6);

@@ -1,0 +1,279 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chain, DEG, handOf } from '../src/robot/hand.ts';
+import type { Vec } from '../src/robot/shape.ts';
+import { readUrdf } from '../src/robot/shape.ts';
+import { Controls } from '../src/ui/controls.ts';
+import { seenAt, Take } from '../src/ui/take.ts';
+import { draw, HEIGHT, LENS, WIDTH } from '../fake/room.ts';
+import { type Laid, lay } from '../fake/mockup/things.ts';
+import { Line, pass } from './line.ts';
+
+let line: Line;
+let c: Controls;
+let take: Take;
+let end: () => void;
+let ticks: ReturnType<typeof setInterval>;
+beforeEach(async () => {
+  vi.useFakeTimers();
+  line = new Line();
+  line.robot.standNow();
+  line.robot.poseNow('look_ahead');
+  c = new Controls({ live: line.live, info: line.robot.info, shape: readUrdf(line.robot.urdf) }, () => Date.now());
+  end = c.start();
+  take = new Take(c, line.robot.info);
+  ticks = setInterval(() => take.tick(), 50);
+  await pass(300);
+  void line.live.take();
+  await pass(300);
+});
+afterEach(() => {
+  clearInterval(ticks);
+  end();
+  line.end();
+  vi.useRealTimers();
+});
+const things = (list: Laid[]) => lay(line.robot, list);
+/** Passes time until this holds, and says whether it did. Counted in steps, so a slow computer changes nothing. */
+const until = async (holds: () => boolean, seconds = 30) => {
+  for (let k = 0; k < seconds * 10 && !holds(); k++) await pass(100);
+  return holds();
+};
+const looks = async () => {
+  take.look();
+  expect(await until(() => !take.get().goes)).toBe(true);
+  await pass(500);
+};
+/** Holds the button until it has done what it does. */
+const holds = async () => {
+  take.hold();
+  expect(await until(() => take.get().ended !== '')).toBe(true);
+  const { ended } = take.get();
+  take.release();
+  await pass(300);
+  return ended;
+};
+const tip = () => {
+  const { info } = line.robot;
+  const hand = handOf(info, readUrdf(line.robot.urdf));
+  if (!hand) throw new Error('no arm');
+  return chain(hand, Object.fromEntries(info.joints.map((j, i) => [j.name, line.robot.measured[i] ?? 0])));
+};
+/**
+ * Presses on the middle of what the camera's picture shows in this color, as a finger does: where it truly lies is used for
+ * nothing. Of two such things, the one with more of it in the picture.
+ */
+const COLORS = {
+  red: (r: number, g: number, b: number) => r > 105 && g < 0.7 * r && b < 0.5 * r,
+  blue: (r: number, g: number, b: number) => b > 90 && r < 0.6 * b && g < 0.75 * b,
+};
+const presses = async (color: keyof typeof COLORS) => {
+  const { robot } = line;
+  const seat = robot.seat(robot.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
+  if (!seat) throw new Error('no camera');
+  const rgba = draw(robot.stand, seat, robot.round, robot.things());
+  const left = new Set<number>();
+  for (let k = 0; k < WIDTH * HEIGHT; k++) if (COLORS[color](rgba[4 * k] ?? 0, rgba[4 * k + 1] ?? 0, rgba[4 * k + 2] ?? 0)) left.add(k);
+  let most: number[] = [];
+  for (const from of left) {
+    const [blob, next] = [[] as number[], [from]];
+    left.delete(from);
+    for (let k = next.pop(); k !== undefined; k = next.pop()) {
+      blob.push(k);
+      for (const n of [k - 1, k + 1, k - WIDTH, k + WIDTH]) if (left.delete(n)) next.push(n);
+    }
+    if (blob.length > most.length) most = blob;
+  }
+  expect(most.length).toBeGreaterThan(40);
+  const mean = (of: (k: number) => number) => most.reduce((sum, k) => sum + of(k), 0) / most.length;
+  expect(take.press(seat, LENS, mean((k) => k % WIDTH), mean((k) => Math.floor(k / WIDTH)))).toBe(true);
+  await pass(100);
+}; // prettier-ignore
+const over = () => tip().tip.z + (c.aroundNow()?.body.height ?? 0);
+
+describe('taking from the floor', () => {
+  it('looks at the floor from above, and the mark is where the hand points', async () => {
+    await looks();
+    expect(over()).toBeCloseTo(0.15, 2);
+    const at = take.get().at;
+    expect(at?.[0]).toBeCloseTo(0.2, 2);
+    expect(at?.[1]).toBeCloseTo(0, 2);
+    expect(take.get().does).toBe('take');
+  });
+  it.each([[0.2, 0], [0.16, 0.01], [0.26, 0.03], [0.24, -0.05]])('takes a block %f ahead and %f to the left by one hold', async (ahead, left) => {
+    const [block] = things([{ kind: 'block', at: [ahead, left] }]);
+    await looks();
+    await presses('red');
+    expect(take.get().does).toBe('take');
+    expect(await holds()).toBe('Holding');
+    expect(block?.taken).toBe(true);
+    expect(over()).toBeGreaterThan(0.14); // and it is brought up again
+  }); // prettier-ignore
+  it('stops within 20 mm when the button comes up, and goes on from there', async () => {
+    const [block] = things([{ kind: 'block', at: [0.22, 0] }]);
+    await looks();
+    await presses('red');
+    take.hold();
+    expect(await until(() => take.get().step === 'down')).toBe(true);
+    await pass(1200);
+    const at = over();
+    take.release();
+    await pass(600); // what was ordered already is still done
+    const was = over();
+    expect(at - was).toBeLessThan(0.02);
+    expect(was).toBeGreaterThan(0.045);
+    expect(was).toBeLessThan(0.14);
+    await pass(2000);
+    expect(over()).toBeCloseTo(was, 3);
+    expect(await holds()).toBe('Holding');
+    expect(block?.taken).toBe(true);
+    expect(over()).toBeGreaterThan(0.14);
+  });
+  it.each([0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5].flatMap((turn) => [[turn, 0.21, 0], [turn, 0.24, -0.05]] as const))('takes a pen that lies turned by %f degrees, %f ahead and %f to the left, once the bars lie across it', async (turn, ahead, left) => {
+    const [pen] = things([{ kind: 'pen', at: [ahead, left], turn }]);
+    await looks();
+    await presses('blue');
+    // the handle led across the pen; the jaws come down with the pen across their line at the turn of the arm there
+    const swing = Math.atan2(left, ahead - (handOf(line.robot.info, readUrdf(line.robot.urdf))?.x ?? 0));
+    take.turnTo((((180 - turn) % 180) - 90) * DEG + swing);
+    const before = [...line.robot.commanded];
+    await pass(300);
+    expect(line.robot.commanded).toEqual(before); // and nothing has moved by that
+    expect(await holds()).toBe('Holding');
+    expect(pen?.taken).toBe(true);
+  }); // prettier-ignore
+  it('puts what it holds into a cup', async () => {
+    const [block] = things([
+      { kind: 'block', at: [0.19, 0.03] },
+      { kind: 'cup', at: [0.24, -0.04] },
+    ]);
+    await looks();
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    // a finger on the middle of the cup's mouth: what the jaws hold hides a part of the cup
+    const seat = line.robot.seat(line.robot.info.sensors.find((s) => s.kinds.includes('color'))?.frame ?? '');
+    const mouth = seat && seenAt(seat, LENS, [0.24, -0.04, 0.07 - (c.aroundNow()?.body.height ?? 0)]);
+    expect(mouth && take.press(seat, LENS, ...mouth)).toBe(true);
+    await pass(100);
+    expect(take.get().does).toBe('put');
+    expect(await holds()).toBe('Put down');
+    expect(block?.taken).toBe(false);
+    const [x, y, z] = block?.place.at ?? [0, 0, 0];
+    // in the room: x to the right, y ahead. All of the block is within the walls, whose inner sides are 39 mm from the middle
+    expect(Math.abs(x - 0.04)).toBeLessThan(0.021);
+    expect(Math.abs(y - 0.24)).toBeLessThan(0.021);
+    expect(z).toBeCloseTo(0.024, 3); // on the bottom of the cup
+  });
+  it('walks to a mark that is out of reach, and then takes', async () => {
+    const [block] = things([{ kind: 'block', at: [0.2, 0.12] }]);
+    await looks();
+    await presses('red');
+    expect(take.get().does).toBe('walk');
+    expect(await holds()).toBe('Check the mark');
+    expect(Math.abs(take.get().at?.[1] ?? 1)).toBeLessThan(0.03); // the mark has stayed on its place of the floor
+    expect(take.get().does).toBe('take');
+    expect(await holds()).toBe('Holding');
+    expect(block?.taken).toBe(true);
+  });
+  // twenty places before the robot, five of them so far to a side or ahead that the arm alone does not get there
+  const PLACES: [number, number][] = [
+    [0.16, 0], [0.18, 0.02], [0.2, -0.03], [0.22, 0.04], [0.24, -0.05], [0.26, 0.05], [0.27, -0.02], [0.17, -0.01], [0.19, 0.01], [0.21, 0],
+    [0.23, 0.03], [0.25, -0.04], [0.26, 0], [0.22, -0.02], [0.2, 0.03], [0.21, 0.12], [0.2, -0.13], [0.33, 0], [0.31, 0.08], [0.18, 0.09],
+  ]; // prettier-ignore
+  it.each(PLACES)('takes a block %f ahead and %f to the left in two holds at most', async (ahead, left) => {
+    const [block] = things([{ kind: 'block', at: [ahead, left] }]);
+    await looks();
+    await presses('red');
+    const first = take.get().does;
+    expect(['take', 'walk']).toContain(first);
+    if (first === 'walk') {
+      expect(await holds()).toBe('Check the mark');
+      await presses('red'); // as the note asks
+    }
+    expect(take.get().does).toBe('take');
+    expect(await holds()).toBe('Holding');
+    expect(block?.taken).toBe(true);
+  });
+  it.each(['close', 'up'] as const)('goes on lifting when the button came up during %s', async (step) => {
+    const [block] = things([{ kind: 'block', at: [0.2, 0] }]);
+    await looks();
+    await presses('red');
+    take.hold();
+    expect(await until(() => take.get().step === step)).toBe(true);
+    await pass(step === 'up' ? 800 : 100);
+    take.release();
+    await pass(1000);
+    expect(take.get().does).toBe(step === 'up' ? 'lift' : 'take');
+    take.hold();
+    let lowest = 1;
+    expect(await until(() => ((lowest = Math.min(lowest, step === 'up' && !block?.taken ? 0 : 1)), take.get().ended !== ''))).toBe(true);
+    expect(lowest).toBe(1); // it was not let go of on the way
+    expect(take.get().ended).toBe('Holding');
+    expect(block?.taken).toBe(true);
+    expect(over()).toBeGreaterThan(0.14);
+  }); // prettier-ignore
+  it('goes to the floor view also while the arm is on its way elsewhere', async () => {
+    await looks();
+    take.leave();
+    c.go('go-look_ahead');
+    await pass(500);
+    await looks();
+    expect(over()).toBeCloseTo(0.15, 2);
+    expect(take.get().does).toBe('take');
+  });
+  it('offers the way back where the hand does not point at the floor', async () => {
+    c.go('go-look_ahead');
+    await pass(300);
+    expect(take.get().does).toBe('look');
+    take.hold();
+    expect(await until(() => !take.get().goes)).toBe(true);
+    take.release();
+    await pass(300);
+    expect(take.get().does).toBe('take');
+  });
+  it('keeps the mark while a key turns the wrist, and not when one moves the hand', async () => {
+    await looks();
+    take.markAt([0.24, -0.04, 0] as Vec);
+    await pass(200);
+    c.press('arm-roll-left', 'key U');
+    await pass(500);
+    c.letGo('arm-roll-left', 'key U', false);
+    await pass(500);
+    expect(take.get().set).toBe(true);
+    expect(take.get().at?.[0]).toBeCloseTo(0.24, 2);
+    c.press('arm-out', 'key I');
+    await pass(800);
+    c.letGo('arm-out', 'key I', false);
+    await pass(300);
+    expect(take.get().set).toBe(false);
+  });
+  it('takes a block also with servos that give way under the arm', async () => {
+    const [block] = things([{ kind: 'block', at: [0.22, 0.02] }]);
+    const { robot } = line;
+    const elbow = robot.info.joints.findIndex((j) => j.name === c.hand?.tilts[1]);
+    const sign = c.hand?.signs[1] ?? 1;
+    // what a robot was measured to do: the elbow stands 0.038 rad from where it is ordered to be, on the heavy side
+    const serve = (robot as unknown as { serve: () => void }).serve.bind(robot);
+    (robot as unknown as { serve: () => void }).serve = () => {
+      serve();
+      if (typeof robot.commanded[elbow] === 'number') robot.measured[elbow] = robot.commanded[elbow] + sign * 0.038;
+    };
+    await pass(500);
+    await looks();
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    expect(block?.taken).toBe(true);
+  });
+  it('hands over what it holds: a stored position, and the jaws open', async () => {
+    const [block] = things([{ kind: 'block', at: [0.2, 0] }]);
+    await looks();
+    await presses('red');
+    expect(await holds()).toBe('Holding');
+    c.go('go-reach_forward');
+    expect(await until(() => c.get().pose === '')).toBe(true);
+    expect(block?.taken).toBe(true);
+    expect(over()).toBeGreaterThan(0.2);
+    c.go('grip-open');
+    await pass(2500);
+    expect(block?.taken).toBe(false);
+  });
+});

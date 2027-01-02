@@ -562,6 +562,97 @@ export function tipOf(hand: Hand, q: Angles, past = 0): Vec {
   const [yaw, r] = [q[hand.yaw] ?? 0, tip.r + past * Math.sin(f)];
   return [hand.x + r * Math.cos(yaw), hand.y + r * Math.sin(yaw), tip.z + past * Math.cos(f)];
 }
+// ---------------------------------------------------------------- down to the floor
+
+/** The way of a hand that takes something from the floor: turned to it, over it, and down along the line that it points. */
+export interface Descent {
+  turn: number;
+  /** where the hand points all the way down */
+  f: number;
+  /** where the point between the jaws is over the place, and where it is when the jaws are at the floor */
+  top: Point;
+  low: Point;
+}
+/** The arm with its tip at r, z pointing along f, elbow up and no joint past its end; undefined where there is none. */
+export function postureAt(hand: Hand, q: Angles, turn: number, r: number, z: number, f: number): Angles | undefined {
+  for (const bend of bends(hand, r, z, f)) {
+    const to = { ...q, [hand.yaw]: turn };
+    hand.tilts.forEach((n, k) => (to[n] = near(bend[k] ?? 0)));
+    if ((to[hand.tilts[1]] ?? 0) * hand.signs[1] < 0) continue;
+    if (hand.tilts.every((n) => to[n] === between(to[n] ?? 0, hand.limits[n] ?? [0, 0]))) return to;
+  }
+  return undefined;
+}
+/**
+ * The way down to a place on the floor, in the axes of the body. The hand stands `high` over the floor, pointing as its arc
+ * has it there and turned by `trim`, so that the line it points along meets the floor at the place. It then goes down that
+ * line without tilting. So what the camera on the hand shows under the jaws is what they close on. A sentence where the arm
+ * cannot do that: the place is out of reach, or body or legs are in the way. `through`: so high over the place the line goes
+ * through it, not on the floor itself. The hand leans, so at the height of its jaws it would else be short of the place.
+ */
+export function descent(
+  hand: Hand,
+  q: Angles,
+  [x, y]: Vec,
+  around: Around,
+  high: number,
+  trim = 0,
+  through = 0,
+): Descent | string {
+  const [dx, dy] = [x - hand.x, y - hand.y];
+  const [turn, far] = [Math.atan2(dy, dx), Math.hypot(dx, dy)];
+  if (turn !== between(turn, hand.limits[hand.yaw] ?? [0, 0])) return OUT;
+  const { body } = around;
+  const floor = -(body.height - x * Math.sin(body.pitch) + y * Math.sin(body.roll));
+  // the point between the jaws on that line, so far before the floor
+  const at = (f: number, back: number): Point => ({
+    r: far - back * Math.sin(f),
+    z: floor + through - back * Math.cos(f),
+  });
+  // the direction in which the hand, over the place, points at it: steeper makes the arc flatter, so there is one
+  const off = (f: number) => {
+    const top = at(f, (high - through) / -Math.cos(f));
+    return arc(hand, top.r, top.z) + trim - f;
+  };
+  let [flat, steep] = [110 * DEG, 200 * DEG];
+  while (steep - flat > 0.2 * DEG) {
+    const middle = (flat + steep) / 2;
+    if (off(middle) > 0) flat = middle;
+    else steep = middle;
+  }
+  const f = (flat + steep) / 2;
+  const long = (high - through) / -Math.cos(f);
+  const free = (back: number) => {
+    const p = at(f, back);
+    const to = postureAt(hand, q, turn, p.r, p.z, f);
+    if (!to) return OUT;
+    // clear of body and legs by a little more than it must be; the floor is the floor
+    const hits = [...touches(hand, to, around, body, KEEPS / 2)].filter(
+      ([part, deep]) => part !== AT_FLOOR || deep > KEEPS / 2,
+    );
+    return hits.sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  };
+  const first = free(long);
+  if (first) return first === AT_FLOOR ? OUT : first;
+  // down the line as far as the floor lets the jaws
+  let [good, bad] = [long, through / Math.cos(f)];
+  while (good - bad > 0.001) {
+    const middle = (good + bad) / 2;
+    if (free(middle)) bad = middle;
+    else good = middle;
+  }
+  // the jaws must come down to the floor itself, and all of the line must be free
+  const low = at(f, good);
+  const ends = postureAt(hand, q, turn, low.r, low.z, f);
+  if (!ends || lowest(hand, ends, body) > 0.012) return free(bad) === AT_FLOOR ? OUT : free(bad) || OUT;
+  for (let k = 1; k < 6; k++) {
+    const why = free(mix(good, long, k / 6));
+    if (why) return why === AT_FLOOR ? OUT : why;
+  }
+  return { turn, f, top: at(f, long), low };
+}
+export const OUT = 'Out of reach';
+
 // ---------------------------------------------------------------- over body and legs
 // Seen from its own axis the arm has a ground: over every turn and distance a height from which on it is clear in its arc.
 // What bars the hand is all below it, as under a crane. So there is always a way: up, over, and down on the other side.

@@ -662,10 +662,10 @@ export function robot3d(host: HTMLElement, tells: Tells) {
     zoom: (times: number) => look((eye, first) => nearer(eye, times, first)),
     /** From this side, wherever the eye was: radians round the robot, 0 is straight ahead of it, and above the floor. */
     from: (around: number, above: number) => look((eye) => turned({ ...eye, around, above: 0 }, 0, above)),
-    /** Back to the first view, fitted to the robot as it is now. */
+    /** Back to the first view: fitted to the robot as it is now, and in a small panel the very one it had. */
     reset: () => {
       own = undefined;
-      fit();
+      if (!shows?.small) fit();
       tells.drawn?.(model, first);
       again();
     },

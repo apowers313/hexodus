@@ -1,17 +1,19 @@
 // The robot of the mockups: robot3d.ts as the website has it, on a robot that is only a program. Between them are the
 // website's own controls and its own connection, so the arm here goes as fast, as far and as softly as on the website.
-import { aimAt, type Angles, between, chain, DEG, type Hand, handOf, landing, tipOf } from '../../src/robot/hand.ts';
+import { aimAt, type Angles, chain, DEG, type Hand, handOf, landing, tipOf } from '../../src/robot/hand.ts';
 import { HEAT, heatOf } from '../../src/robot/heat.ts';
 import type { Part } from '../../src/robot/model.ts';
 import { poseNow } from '../../src/robot/moves.ts';
-import { inward, outward, type Vec } from '../../src/robot/shape.ts';
+import { inward, type Vec } from '../../src/robot/shape.ts';
 import { Controls, goPose, pointerOf, type Speed, type StickName } from '../../src/ui/controls.ts';
 import style from '../../src/ui/robot3d.css?inline';
 import { robot3d, type Shows } from '../../src/ui/robot3d.ts';
+import { floorAt as floorSeen, JAWS, seenAt as seenIn, Take } from '../../src/ui/take.ts';
 import type { Color, Colors } from '../../src/ui/scene.ts';
 import { Block } from '../block.ts';
 import { Line } from '../line.ts';
 import { draw, HEIGHT, LENS, WIDTH } from '../room.ts';
+import { type Laid, lay } from './things.ts';
 
 export { HEAT, heatOf };
 /** The CSS color of a temperature by the limit of its own part. */
@@ -31,6 +33,8 @@ export interface Options {
   temps?: Record<string, number | null>;
   /** blocks on the floor to take, each with its meters ahead and to the left */
   blocks?: [ahead: number, left: number][];
+  /** what lies on the floor */
+  things?: Laid[];
   /** milliseconds between two reports; left out: 100, as of the real robot */
   every?: number;
 }
@@ -86,6 +90,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
   const { info, looks: shape } = fake;
   const controls = new Controls({ live: line.live, info, shape });
   const end = controls.start();
+  const take = new Take(controls, info);
   const arm = handOf(info, shape) as Hand;
   const byTitle = new Map(info.joints.flatMap((j) => [[j.name, j.name], [j.title, j.title && j.name], [String(j.servo), j.name]])); // prettier-ignore
   const named = (name: string) => byTitle.get(name) ?? name;
@@ -96,6 +101,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
   fake.poseNow(options.arm ?? (pose === 'standing' ? 'look_ahead' : 'carry'));
 
   fake.blocks = (options.blocks ?? []).map(([ahead, left]) => new Block(-left, ahead));
+  const loose = lay(fake, options.things ?? []);
 
   const limitOf = (joint: string) => info.joints.find((j) => j.name === joint)?.temperature?.[1] ?? 80;
   const paint = (): Shows['paintOf'] => (part: Part) => {
@@ -118,9 +124,9 @@ export function robot(host: HTMLElement, options: Options = {}) {
     (LENS.fy * y) / z + LENS.cy,
   ];
   /** The jaws' landing place in the camera's picture with the wrist turned so: its middle, its turn in radians, its width. */
-  const markOf = (q: Angles) => {
+  const markOf = (q: Angles, high = 0) => {
     const [seat, body] = [eye(), controls.standsNow()];
-    const lines = seat && body ? landing(arm, info, shape, q, body).map((line) => line.map((p) => inward(seat, p))) : [];
+    const lines = seat && body ? landing(arm, info, shape, q, { ...body, height: body.height - high }).map((line) => line.map((p) => inward(seat, p))) : [];
     const [a, b] = lines.map((line) => line.map(seenAt));
     if (!a?.[0] || !a[1] || !b?.[0] || !b[1] || lines.flat().some(([, , far]) => far < 0.02)) return undefined;
     const [m, n] = [a, b].map(([p, r]) => [((p?.[0] ?? 0) + (r?.[0] ?? 0)) / 2, ((p?.[1] ?? 0) + (r?.[1] ?? 0)) / 2]) as [number[], number[]]; // prettier-ignore
@@ -132,12 +138,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
     const [seat, body] = [eye(), controls.standsNow()];
     if (!seat || !body) return undefined;
     const over = (p: Vec) => p[2] + body.height - p[0] * Math.sin(body.pitch) + p[1] * Math.sin(body.roll);
-    const ray: Vec = [(u - LENS.cx) / LENS.fx, (v - LENS.cy) / LENS.fy, 1];
-    const [from, to] = [seat.at, outward(seat, ray)];
-    const falls = over(from) - over(to);
-    const far = over(from) / falls;
-    if (falls < 0.05 || far * Math.hypot(...ray) > 0.8) return undefined;
-    return from.map((p, k) => p + ((to[k] ?? 0) - p) * far) as Vec;
+    return floorSeen(seat, over, LENS, u, v);
   };
   const view = robot3d(host, {
     point: (part) => {
@@ -206,6 +207,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
     said = why;
     handlers.state?.(Object.fromEntries(info.joints.map((j, i) => [j.name, state.measured[i] ?? 0])));
   }, 100);
+  const takes = setInterval(() => take.tick(), 50);
   let heard = -1;
   let told = -Infinity;
   let fast = requestAnimationFrame(function next() {
@@ -294,6 +296,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
         out: tip.r * 1000, up: tip.z * 1000, points: f / DEG, swing: (q[arm.yaw] ?? 0) / DEG, wrist: (q[arm.roll ?? ''] ?? 0) / DEG,
         grip: (100 * ((q[grip?.name ?? ''] ?? 0) - closed)) / (open - closed), holds: fake.gripped, blocks,
         pose: poseNow(info, line.live.view.state) ?? '', going: controls.get().pose, on: controls.get().on, moves: fake.status === 'moving',
+        things: loose.map((t) => ({ taken: t.taken, at: t.place.at })), stand: { ...fake.stand },
       };
     }, // prettier-ignore
     /** Draws what the camera sees from where it truly is. Gives where the jaws come down, as the path of a drawing. */
@@ -328,20 +331,18 @@ export function robot(host: HTMLElement, options: Options = {}) {
     mark: () => marked && { at: marked.at, turn: marked.turn / DEG, apart: marked.apart },
     /**
      * The bead of the ring round that mark: the line from jaw to jaw shall stand at this angle in the picture, in degrees.
-     * The jaws are alike, so the wrist takes the shorter way. `first`: the finger has just come down.
+     * Nothing moves by that: the wrist goes there with the next hold.
      */
-    ring: (by: PointerEvent, angle: number, first: boolean) => {
-      const q = measured();
-      const roll = q[arm.roll ?? ''] ?? 0;
-      const [is, then] = [markOf(q), markOf({ ...q, [arm.roll ?? '']: roll + 0.2 })];
+    ring: (angle: number) => {
+      const q = take.over();
+      const roll = q?.[arm.roll ?? ''] ?? 0;
+      const [is, then] = q ? [markOf(q), markOf({ ...q, [arm.roll ?? '']: roll + 0.2 })] : [];
       if (!is || !then || !arm.roll) return false;
       const near = (a: number, turn: number) => a - turn * Math.round(a / turn);
       const way = Math.sign(near(then.turn - is.turn, 2 * Math.PI)) || 1;
-      const to = roll + way * near(angle * DEG - is.turn, Math.PI);
-      const limits = arm.limits[arm.roll] ?? [0, 0];
-      const free = [to, to + Math.PI, to - Math.PI].filter((a) => a === between(a, limits));
-      const best = free.sort((a, b) => Math.abs(a - roll) - Math.abs(b - roll))[0] ?? between(to, limits);
-      return controls.dragTo({ what: 'wrist', to: best }, first ? pointerOf(by) : '');
+      // the jaws are alike: the shorter way round
+      take.turnTo(roll + way * near(angle * DEG - is.turn, Math.PI));
+      return true;
     },
     /**
      * A finger pulls at the floor in the picture of `look`: what it touched first stays under it, so the hand goes the
@@ -356,6 +357,44 @@ export function robot(host: HTMLElement, options: Options = {}) {
       const to = aimAt(arm, q, [tip[0] + pulled[0] - at[0], tip[1] + pulled[1] - at[1], chain(arm, q).tip.z]);
       return controls.dragTo({ what: 'hand', ...to }, first ? pointerOf(by) : '');
     },
+    /** Taking from the floor: a mark on the floor, and one button that is held. */
+    take: {
+      /** The arm goes to where the hand looks at the floor from above; the same again cancels. */
+      look: () => take.look(),
+      hold: () => take.hold(),
+      release: () => take.release(),
+      /** Puts the mark where this point of the camera's picture (256 by 160) shows the floor; false where it shows none. */
+      mark: (u: number, v: number) => take.press(eye(), LENS, u, v),
+      leave: () => take.leave(),
+      /**
+       * What the page draws into the camera's picture, in its 256 by 160: the mark, the two lines where the jaws come
+       * down with their turn in degrees, the edge of the floor that the hand can take from, and what the button does.
+       */
+      seen: () => {
+        const [seat, body, shown] = [eye(), controls.standsNow(), take.get()];
+        const inPicture = (p: Vec) => (seat ? seenIn(seat, LENS, p) : undefined);
+        // the mark is where the finger was, the bars at the height at which the jaws take hold
+        const high = take.rise();
+        const level = body && { ...body, height: body.height - JAWS };
+        const over = take.over();
+        const edge = take.zone().map(([x, y, z]) => inPicture([x, y, z + high]));
+        const lines =
+          seat && level && over ? landing(arm, info, shape, over, level).map((l) => l.map((p) => inPicture(p))) : [];
+        const jaws = over && markOf(over, JAWS);
+        return {
+          ...shown,
+          at: shown.at && inPicture([shown.at[0], shown.at[1], shown.at[2] + high]),
+          jaws:
+            jaws && lines.flat().every(Boolean)
+              ? { turn: jaws.turn / DEG, apart: jaws.apart, lines: lines as [number, number][][] }
+              : undefined,
+          zone:
+            edge.every(Boolean) && edge.length > 2
+              ? `M${edge.map((p) => p?.map((v) => v.toFixed(1)).join(' ')).join('L')}Z`
+              : '',
+        };
+      },
+    },
     /** The finger of `ring` or `pull` is up. */
     drop: (by: PointerEvent) => controls.lift(pointerOf(by)),
     /** The jaws go to this opening, 0 to 100, and stop there. */
@@ -366,6 +405,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
     /** everything that moves stops at once */
     halt: () => {
       asked = undefined;
+      take.cancel();
       controls.letGoAll();
     },
     view: (what: 'first' | 'above' | 'side' | 'left' | 'right' | 'in' | 'out') => {
@@ -385,6 +425,7 @@ export function robot(host: HTMLElement, options: Options = {}) {
     },
     end: () => {
       clearInterval(watch);
+      clearInterval(takes);
       cancelAnimationFrame(fast);
       dark.removeEventListener('change', recolor);
       end();
