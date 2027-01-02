@@ -240,6 +240,25 @@ def test_control_by_services(bridge: Launched, robot: SimulatedRobot, program: P
     assert not {n for n in names if "clear" in n or "motors" in n}
 
 
+@pytest.mark.parametrize("end, why", [("stop", "the robot was stopped"), ("take_over", "control was lost")])
+def test_a_wait_for_a_robot_that_can_no_longer_do_it_ends_at_once(
+    ready: dict[str, Any], robot: SimulatedRobot, program: Program, end: str, why: str
+) -> None:
+    program.driven = program.got["control_state"]
+    try:
+        program.until(lambda: program.driven[-1].in_control)
+        begun = robot.round
+        if end == "stop":
+            robot.press_stop()
+        else:
+            robot.take_over()
+        with pytest.raises(AssertionError, match=f"it cannot happen any more: {why}"):
+            program.until(lambda: False)
+        assert robot.round - begun < 300, "seconds, not the time after which a test hangs"
+    finally:
+        program.driven = []
+
+
 def test_walking_by_cmd_vel(ready: dict[str, Any], robot: SimulatedRobot, program: Program, cmd_vel: Any) -> None:
     states, odom = program.got["control_state"], program.listen("odom", Odometry)
     wait_until(lambda: odom)

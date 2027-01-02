@@ -27,6 +27,7 @@ from rospider_os import settings
 from simulated import SimulatedRobot
 
 TREE = Path(__file__).parents[3]
+ENDED = ("lay_down", "released")  # control, by the program itself
 SMALL = TREE / "tests/robots/small/robot.toml"
 
 
@@ -62,6 +63,7 @@ class Program:
         self._thread.start()
         self.got: dict[str, list[Any]] = {}
         self._actions: dict[str, Any] = {}
+        self.driven: list[Any] = []  # the states of a robot that must neither stop nor get out of control
 
     def close(self) -> None:
         self._executor.shutdown()
@@ -95,14 +97,34 @@ class Program:
         buffer = Buffer()
         listener = TransformListener(buffer, self.node)
         latest = Time()  # of those that arrive from now on
-        wait_until(lambda: buffer.can_transform(frame, link, latest))
+        self.until(lambda: buffer.can_transform(frame, link, latest))
         self.forget(listener.unregister)
         return buffer.lookup_transform(frame, link, latest).transform
 
-    @staticmethod
-    def wait(future: Any) -> Any:
-        wait_until(future.done)
+    def wait(self, future: Any) -> Any:
+        self.until(future.done)
         return future.result()
+
+    def until(self, done: Callable[[], object]) -> Any:
+        """`wait_until`, which fails at once when `driven` has stopped or is out of control: what the test waits for
+        then never comes."""
+
+        def found() -> object:
+            if result := done():
+                return result
+            assert not (why := self._lost()), f"it cannot happen any more: {why}"
+            return None
+
+        return wait_until(found)
+
+    def _lost(self) -> str:
+        if not self.driven:
+            return ""
+        last = self.driven[-1]
+        if last.status == "stopped":
+            return f"the robot was stopped, {last.last_stop_reason}, by {last.last_stop_kind} {last.last_stop_name}"
+        had = not last.in_control and any(state.in_control for state in self.driven)
+        return f"control was lost, {last.last_end_reason}" if had and last.last_end_reason not in ENDED else ""
 
     def now(self, ago: float = 0.0) -> Any:
         nanoseconds = time.time_ns() - int(ago * 1e9)

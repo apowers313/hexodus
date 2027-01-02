@@ -11,7 +11,7 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
 from std_srvs.srv import Trigger
 
-from conftest import Launched, Program, Repeated, speed, wait_until
+from conftest import Launched, Program, Repeated, speed
 
 pytestmark = pytest.mark.skipif("HEXODUS_PARTS_MISSING" not in os.environ, reason="needs ros/simulated.py")
 
@@ -21,16 +21,17 @@ def test_it_walks_and_offers_only_what_is_there(program: Program, tmp_path: Path
     try:
         states = program.listen("control_state", ControlState, kept=True)
         odom, scans = program.listen("odom", Odometry), program.listen("scan", LaserScan)
-        wait_until(lambda: states and states[-1].status != "not_known" and scans)
+        program.until(lambda: states and states[-1].status != "not_known" and scans)
+        program.driven = states
         assert program.call(TakeControl, "take_control").ok
         assert program.call(Trigger, "arm").success and program.call(Trigger, "stand").success
-        wait_until(lambda: states[-1].posture == "standing" and states[-1].status == "ready")
+        program.until(lambda: states[-1].posture == "standing" and states[-1].status == "ready")
         walk = program.node.create_publisher(TwistStamped, "cmd_vel", 1)
-        wait_until(walk.get_subscription_count)
+        program.until(walk.get_subscription_count)
         first, message = odom[-1], TwistStamped()
         message.twist.linear.x = 0.08
         with Repeated(program, walk, message):
-            wait_until(lambda: odom[-1].pose.pose.position.x - first.pose.pose.position.x > 0.15)
+            program.until(lambda: odom[-1].pose.pose.position.x - first.pose.pose.position.x > 0.15)
         assert speed(first, odom[-1]) < 0.09
         names = {name for name, _ in program.node.get_topic_names_and_types()}
         names |= {name for name, _ in program.node.get_service_names_and_types()}
